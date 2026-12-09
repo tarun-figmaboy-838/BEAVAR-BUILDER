@@ -68,10 +68,10 @@ const CRANE_RIG = Object.freeze({
   trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley.webp', width: 200, height: 98.4, top: -0.8 }),
   /**
    * The operator cabin (art 600 x 546, shown at 300 x 273), hung under the jib on a steel mount, its
-   * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-clear`
+   * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-seatless`
    * is the supplied cabin with its dashboard painted out: the operator's own joystick box is the control.
    */
-  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-clear.webp', frontSrc: 'assets/images/crane-v2/operator-cabin-front.webp', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
+  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-seatless.webp', frontSrc: 'assets/images/crane-v2/operator-cabin-front.webp', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
   /** Steel mount from the jib down to the cabin's back plate. */
   cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */
@@ -6799,11 +6799,11 @@ const { prefersReducedMotion } = __require('js/core/motion.js');
 // beaver at his joystick box). The sheets were generated separately (Figma AI) and aligned frame by frame to
 // idle[0], so poses switch without the beaver jumping and no per-sheet nudge is needed.
 const BUILDER_FRAME_SOURCES = [
-  'assets/images/characters/operator/beaver-idle-atlas.webp',
-  'assets/images/characters/operator/beaver-talk-atlas.webp',
-  'assets/images/characters/operator/beaver-happy-atlas.webp',
-  'assets/images/characters/operator/beaver-sad-atlas.webp',
-  'assets/images/characters/operator/beaver-actions-atlas.webp',
+  'assets/images/characters/operator/beaver-idle-seated.webp',
+  'assets/images/characters/operator/beaver-talk-seated.webp',
+  'assets/images/characters/operator/beaver-happy-seated.webp',
+  'assets/images/characters/operator/beaver-sad-seated.webp',
+  'assets/images/characters/operator/beaver-actions-seated.webp',
 ];
 const SHEET_FIT = BUILDER_FRAME_SOURCES.map(() => ({ scale: 1, x: 0, y: 0 }));
 /** Talking: only the mouth moves (closed, open, wide, smile), in an uneven, speech-like rhythm. */
@@ -12132,22 +12132,20 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
 
     async count(screen) {
       setState('DEMONSTRATING');
-      // One light at a time: on "closed" a light runs once round the whole outline (back to where it started, no
-      // flash); only when it is home are the sides counted, each lit on its own as its number appears.
-      let closedDone = Promise.resolve();
+      // One tracing only (user: a first, empty tracing and then a second with numbers read as a double): on "3" the
+      // sides are counted, each lit on its own as its number appears, one after another.
       let counting = Promise.resolve();
       const SIDE_MS = canvas.traceMs.side;                      // emphasiseSides runs its light along a side in this time
       const countSides = async () => {
-        await closedDone;
         for (const i of SIDE_ORDER) {
-          canvas.emphasiseSides([i]);                           // this side forward, its light runs along it
-          audio.play('bloop');
+          canvas.emphasiseSides([i]);                           // the side is traced first...
+          await pause(SIDE_MS);
+          audio.play('bloop');                                  // ...then its number pops, then the next side
           await canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1));
-          await pause(SIDE_MS);                                 // its light has finished before the next side is counted
+          await pause(250);
         }
       };
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
-        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); closedDone = pause(SIDE_MS * 3 + 120).then(() => canvas.clearEmphasis()).catch(() => {}); } },
         { phrase: '3', run: () => { counting = countSides(); } },
       ] });
       setState('NARRATING');

@@ -575,22 +575,20 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
 
     async count(screen) {
       setState('DEMONSTRATING');
-      // One light at a time: on "closed" a light runs once round the whole outline (back to where it started, no
-      // flash); only when it is home are the sides counted, each lit on its own as its number appears.
-      let closedDone = Promise.resolve();
+      // One tracing only (user: a first, empty tracing and then a second with numbers read as a double): on "3" the
+      // sides are counted, each lit on its own as its number appears, one after another.
       let counting = Promise.resolve();
       const SIDE_MS = canvas.traceMs.side;                      // emphasiseSides runs its light along a side in this time
       const countSides = async () => {
-        await closedDone;
         for (const i of SIDE_ORDER) {
-          canvas.emphasiseSides([i]);                           // this side forward, its light runs along it
-          audio.play('bloop');
+          canvas.emphasiseSides([i]);                           // the side is traced first...
+          await pause(SIDE_MS);
+          audio.play('bloop');                                  // ...then its number pops, then the next side
           await canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1));
-          await pause(SIDE_MS);                                 // its light has finished before the next side is counted
+          await pause(250);
         }
       };
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
-        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); closedDone = pause(SIDE_MS * 3 + 120).then(() => canvas.clearEmphasis()).catch(() => {}); } },
         { phrase: '3', run: () => { counting = countSides(); } },
       ] });
       setState('NARRATING');

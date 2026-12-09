@@ -10,7 +10,7 @@ from collections import deque
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SRC = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-clear.png")
+SRC = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-seatless.png")
 OUT = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-front.png")
 FRAME_DEPTH = 14          # art px of frame kept in front, measured inward from the dark window ring
 

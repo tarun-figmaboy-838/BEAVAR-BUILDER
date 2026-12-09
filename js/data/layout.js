@@ -23,10 +23,10 @@ export const CRANE_RIG = Object.freeze({
   trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley.png', width: 200, height: 98.4, top: -0.8 }),
   /**
    * The operator cabin (art 600 x 546, shown at 300 x 273), hung under the jib on a steel mount, its
-   * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-clear`
+   * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-seatless`
    * is the supplied cabin with its dashboard painted out: the operator's own joystick box is the control.
    */
-  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-clear.png', frontSrc: 'assets/images/crane-v2/operator-cabin-front.png', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
+  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-seatless.png', frontSrc: 'assets/images/crane-v2/operator-cabin-front.png', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
   /** Steel mount from the jib down to the cabin's back plate. */
   cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */

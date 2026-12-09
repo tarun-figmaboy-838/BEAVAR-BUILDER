@@ -5,11 +5,11 @@ import { prefersReducedMotion } from '../core/motion.js';
 // beaver at his joystick box). The sheets were generated separately (Figma AI) and aligned frame by frame to
 // idle[0], so poses switch without the beaver jumping and no per-sheet nudge is needed.
 export const BUILDER_FRAME_SOURCES = [
-  'assets/images/characters/operator/beaver-idle-atlas.png',
-  'assets/images/characters/operator/beaver-talk-atlas.png',
-  'assets/images/characters/operator/beaver-happy-atlas.png',
-  'assets/images/characters/operator/beaver-sad-atlas.png',
-  'assets/images/characters/operator/beaver-actions-atlas.png',
+  'assets/images/characters/operator/beaver-idle-seated.png',
+  'assets/images/characters/operator/beaver-talk-seated.png',
+  'assets/images/characters/operator/beaver-happy-seated.png',
+  'assets/images/characters/operator/beaver-sad-seated.png',
+  'assets/images/characters/operator/beaver-actions-seated.png',
 ];
 const SHEET_FIT = BUILDER_FRAME_SOURCES.map(() => ({ scale: 1, x: 0, y: 0 }));
 /** Talking: only the mouth moves (closed, open, wide, smile), in an uneven, speech-like rhythm. */
