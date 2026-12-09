@@ -75,7 +75,7 @@ const CRANE_RIG = Object.freeze({
   /** Steel mount from the jib down to the cabin's back plate. */
   cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */
-  cabWindow: Object.freeze({ left: 36, top: 173, width: 144, height: 144 }),   // the operator sits on the seat (his joystick box on a floor post)
+  cabWindow: Object.freeze({ left: 23, top: 165.4, width: 170.7, height: 170.7 }),   // the operator sits on the seat (his joystick box on a floor post)
   /** A glow centred on the beacon painted on the cab roof; it pulses while the crane moves. */
   cabBeacon: Object.freeze({ left: -6.3, top: 63.5, size: 90 }),
   claw: Object.freeze({
@@ -322,32 +322,49 @@ function createGameLoop() {
   return { createGameLoop };
 });
 __define('js/core/asset-loader.js', function () {
-/** Preloads raster assets before the game starts. Optional assets may be missing (documented hooks). */
-function preloadImages(entries, onProgress) {
+/**
+ * Preloads raster assets before they are needed. Optional assets may be missing (documented hooks).
+ * A request that stalls (slow or flaky mobile data) never holds the game: after `timeoutMs` it is asked for once
+ * more, and if it is still not here after a second wait it is let go (counted as `late`; the browser keeps
+ * fetching it and the picture appears when it lands). A failed request is retried once before it counts as missing.
+ */
+function preloadImages(entries, onProgress, { timeoutMs = 9000 } = {}) {
   const loaded = new Set();
   const missing = new Set();
+  const late = new Set();
   let finished = 0;
 
   const tasks = entries.map(({ key, src, optional = false }) =>
     new Promise((resolve) => {
-      const image = new Image();
-      const done = (ok) => {
+      let settled = false;
+      let tries = 0;
+      let timer = 0;
+      const done = (outcome) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         finished += 1;
-        (ok ? loaded : missing).add(key);
-        onProgress?.(finished / entries.length, key, ok);
+        ({ ok: loaded, late, missing })[outcome].add(key);
+        if (outcome === 'missing' && !optional) console.error(`[assets] missing required asset: ${src}`);
+        onProgress?.(finished / entries.length, key, outcome !== 'missing');
         resolve();
       };
-      image.onload = () => done(true);
-      image.onerror = () => {
-        if (!optional) console.error(`[assets] missing required asset: ${src}`);
-        done(false);
+      const attempt = () => {
+        tries += 1;
+        const image = new Image();
+        image.decoding = 'async';
+        image.onload = () => done('ok');
+        image.onerror = () => (tries < 2 ? attempt() : done('missing'));
+        clearTimeout(timer);
+        timer = setTimeout(() => (tries < 2 ? attempt() : done('late')), timeoutMs);
+        // a retry asks afresh (the same address would wait on the stalled request)
+        image.src = tries > 1 ? `${src}${src.includes('?') ? '&' : '?'}retry=1` : src;
       };
-      image.decoding = 'async';
-      image.src = src;
+      attempt();
     })
   );
 
-  return Promise.all(tasks).then(() => ({ loaded, missing }));
+  return Promise.all(tasks).then(() => ({ loaded, missing, late }));
 }
   return { preloadImages };
 });
@@ -9261,14 +9278,39 @@ function placeClearOfEachOther(vertices, points, texts, degrees, fontSize) {
  * unit (the lengths' unit: 'cm', or 'm' on the bridge plan);
  * highlight: 'equal' | 'right' | 'obtuse' | 'acute' (the defining sides / angles drawn stronger).
  */
-function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = false, square = true, stroke = 6, labelSize = 22, radius = 34, pxPerCm = PX_PER_CM, unit = 'cm', highlight = null, className = '' } = {}) {
+/**
+ * A corner's arc keeps one size against its lines, as on the live triangle (a 70 px arc on a 10 px line): a thick
+ * line on a small arc swallowed a narrow corner's mark (QA: a 30° arc showed as a sliver).
+ */
+const ARC_PER_STROKE = 7;
+/** One arc size for every card's figure (the picks, the label boards): fixed, the same in every corner and card. */
+const CARD_ARC_RADIUS = 48;
+const markRadius = (radius, stroke) => Math.max(radius, stroke * ARC_PER_STROKE);
+
+function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = false, square = true, stroke = 6, labelSize = 22, radius: baseRadius = 34, pxPerCm = PX_PER_CM, unit = 'cm', highlight = null, className = '' } = {}) {
+  const radius = markRadius(baseRadius, stroke);
   const m = measure(vertices, pxPerCm);
   const g = svgEl('g', { class: `ws-figure-group ${className}`.trim() });
   const angleHue = valueHues(m.shownDeg);
   const sideHue = valueHues(m.shownCm);
   const showAngles = labels === 'angles' || labels === 'both';
 
-  // Corner marks UNDER the sides: a slice rimmed by its arc, or the right-angle square.
+  // Layered as the live triangle: every side's pale rim first, then the corner marks, then every side's ink. A side's
+  // rim drawn over its neighbour's ink cut a pale seam into each joint, and rims over the marks parted the slice
+  // and its arc from the lines; now the slice and the arc run right up to the ink.
+  const rims = svgEl('g', { class: 'ws-figure__sides ws-figure__rims' });
+  const sides = svgEl('g', { class: 'ws-figure__sides' });
+  for (let i = 0; i < 3; i += 1) {
+    const [x1, y1] = vertices[i];
+    const [x2, y2] = vertices[(i + 1) % 3];
+    const attrs = { x1: fmt(x1), y1: fmt(y1), x2: fmt(x2), y2: fmt(y2), 'data-index': i };
+    const strong = highlight === 'equal' && m.equalSides[i];
+    rims.appendChild(svgEl('line', { ...attrs, class: 'ws-figure__edge', style: `stroke-width:${fmt(stroke + 3)}` }));
+    sides.appendChild(svgEl('line', { ...attrs, class: `ws-figure__body${strong ? ' is-strong' : ''}`, style: `stroke-width:${fmt(stroke)}` }));
+  }
+  g.appendChild(rims);
+
+  // Corner marks over the rims, UNDER the ink: a slice rimmed by its arc, or the right-angle square.
   const corners = svgEl('g', { class: 'ws-figure__marks' });
   for (let i = 0; i < 3; i += 1) {
     const isRight = m.rightAt === i;
@@ -9285,18 +9327,6 @@ function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = fals
     }
   }
   g.appendChild(corners);
-
-  const sides = svgEl('g', { class: 'ws-figure__sides' });
-  for (let i = 0; i < 3; i += 1) {
-    const [x1, y1] = vertices[i];
-    const [x2, y2] = vertices[(i + 1) % 3];
-    const attrs = { x1: fmt(x1), y1: fmt(y1), x2: fmt(x2), y2: fmt(y2), 'data-index': i };
-    const strong = highlight === 'equal' && m.equalSides[i];
-    sides.append(
-      svgEl('line', { ...attrs, class: 'ws-figure__edge', style: `stroke-width:${fmt(stroke + 3)}` }),
-      svgEl('line', { ...attrs, class: `ws-figure__body${strong ? ' is-strong' : ''}`, style: `stroke-width:${fmt(stroke)}` }),
-    );
-  }
   g.appendChild(sides);
 
   const marks = svgEl('g', { class: 'ws-figure__ticks' });
@@ -9323,7 +9353,8 @@ function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = fals
  * the text's extent along the side's normal: its width on an upright side, its height on a flat one). Angles:
  * inside the corner, along its bisector (QA row 25).
  */
-function labelLayout(vertices, m, { labels, arcs, square, stroke, labelSize, radius, unit = 'cm' }) {
+function labelLayout(vertices, m, { labels, arcs, square, stroke, labelSize, radius: baseRadius, unit = 'cm' }) {
+  const radius = markRadius(baseRadius, stroke);   // the arc the drawing really uses, so a value clears it
   const out = [];
   if (labels === 'sides' || labels === 'both') {
     for (let i = 0; i < 3; i += 1) {
@@ -9436,7 +9467,7 @@ function buildTriangleFigure(spec, { width = 260, height = 200, pad = 34, maxSca
   svg.appendChild(drawn.group);
   return { svg, vertices, measured: drawn.measured, scale };
 }
-  return { insideLabelPoint, drawTriangleGroup, placeSpec, fitScale, fitRow, buildTriangleFigure };
+  return { insideLabelPoint, CARD_ARC_RADIUS, drawTriangleGroup, placeSpec, fitScale, fitRow, buildTriangleFigure };
 });
 __define('js/learning/triangle-canvas.js', function () {
 /**
@@ -9458,6 +9489,9 @@ const DEFAULT_VISIBLE = Object.freeze({ sides: true, vertices: true, sideLabels:
 
 /** Every corner mark is the same size, big enough to read at a glance. */
 const CORNER_RADIUS = 70;
+/** How long the light takes to run along one side / round one corner: slow enough to follow (user: "look fast"). */
+const TRACE_SIDE_MS = 1000;
+const TRACE_CORNER_MS = 800;
 /** The right-angle square: the same share of the corner as on the card figures. */
 const SQUARE = CORNER_RADIUS * 0.72;
 const ANGLE_FONT = 30;
@@ -9839,41 +9873,68 @@ function createTriangleCanvas({ host, width, height, audio }) {
     return order.filter((i) => indices.includes(i));
   }
   /**
-   * One light at a time per side / corner: naming a part traces it, and a pulse on the same part a moment later
-   * must not run a second light over the first (the "duplicate tracing" seen on L02 and the discover screens).
+   * The light: every highlight runs a light along the named part, ONE AT A TIME, in the order asked (clockwise when
+   * several are named at once). A part already lit, or waiting for its turn, is not lit again, and its number gives
+   * one small pop as its own light starts (never a second pop, never a flash of the line). A new emphasis cancels the
+   * lights still waiting but lets the running one finish; a new screen (clearTools) removes everything.
+   * (User: "tracing animation look randomly play and duplicate flashing".)
    */
-  const traceUntil = new Map();
-  function claimTrace(key, delay, duration) {
+  let lightsFreeAt = 0;                 // when the last queued light ends
+  let runningUntil = 0;                 // when the light now running ends
+  const lightKeys = new Map();          // part -> when its light ends
+  const lightTimers = new Set();
+  function queueLight(key, duration, run) {
+    if (reduced()) return;
     const now = performance.now();
-    if ((traceUntil.get(key) ?? 0) > now + delay) return false;
-    traceUntil.set(key, now + delay + duration);
-    return true;
+    if ((lightKeys.get(key) ?? 0) > now) return;
+    const start = Math.max(now, lightsFreeAt);
+    lightsFreeAt = start + duration;
+    lightKeys.set(key, lightsFreeAt);
+    const timer = setTimeout(() => {
+      lightTimers.delete(timer);
+      runningUntil = performance.now() + duration;
+      run();
+    }, start - now);
+    lightTimers.add(timer);
   }
-  /** A light runs along side i, clockwise round the triangle (a named side). */
-  function traceSide(index, { delay = 0, duration = 900 } = {}) {
-    if (reduced() || !claimTrace(`side${index}`, delay, duration)) return;
-    const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
-    runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), delay, duration);
-  }
-  /** The same light round the mark of corner i (along the square's two edges on a right angle). */
-  function traceAngle(index, { delay = 0, duration = 700 } = {}) {
-    if (reduced() || !claimTrace(`angle${index}`, delay, duration)) return;
-    let d = cornerArc(points, index);
-    if (measured.rightAt === index) {
-      const [p, q, r] = squarePoints(points, index, SQUARE).split(' ');
-      d = `M ${p} L ${q} L ${r}`;
+  const lightPending = (key) => (lightKeys.get(key) ?? 0) > performance.now();
+  function cancelLights({ all = false } = {}) {
+    lightTimers.forEach((timer) => clearTimeout(timer));
+    lightTimers.clear();
+    lightKeys.clear();
+    if (all) {
+      runningUntil = 0;
+      fxLayer.querySelectorAll('.ws-trace').forEach((el) => el.remove());
     }
-    runTrace(svgEl('path', { class: 'ws-trace', d, pathLength: 1 }), delay, duration);
+    lightsFreeAt = Math.max(runningUntil, 0);
   }
-  function runTrace(el, delay, duration) {
+  /** A light runs along side i, clockwise round the triangle (a named side); its length pops as it starts. */
+  function traceSide(index, { duration = TRACE_SIDE_MS } = {}) {
+    queueLight(`side${index}`, duration, () => {
+      const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
+      runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), duration);
+      playClassAnimation(sideLabels[index].group, 'is-pulse', 700);
+    });
+  }
+  /** The same light round the mark of corner i (along the square's two edges on a right angle); its value pops. */
+  function traceAngle(index, { duration = TRACE_CORNER_MS } = {}) {
+    queueLight(`angle${index}`, duration, () => {
+      let d = cornerArc(points, index);
+      if (measured.rightAt === index) {
+        const [p, q, r] = squarePoints(points, index, SQUARE).split(' ');
+        d = `M ${p} L ${q} L ${r}`;
+      }
+      runTrace(svgEl('path', { class: 'ws-trace', d, pathLength: 1 }), duration);
+      playClassAnimation(angles[index].group, 'is-pulse', 700);
+    });
+  }
+  function runTrace(el, duration) {
     el.style.strokeDasharray = '1 1';
     el.style.strokeDashoffset = '1';
-    setTimeout(() => {
-      fxLayer.appendChild(el);
-      const anim = el.animate?.([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.6 }, { strokeDashoffset: 0, opacity: 0 }],
-        { duration, easing: 'ease-out', fill: 'both' });
-      (anim?.finished ?? Promise.resolve()).catch(() => {}).finally(() => el.remove());
-    }, delay);
+    fxLayer.appendChild(el);
+    const anim = el.animate?.([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }],
+      { duration, easing: 'cubic-bezier(0.35, 0, 0.35, 1)', fill: 'both' });
+    (anim?.finished ?? Promise.resolve()).catch(() => {}).finally(() => el.remove());
   }
   /** A few small sparks at a point (a snap, a success). */
   function sparkleAt([x, y], { count = 6 } = {}) {
@@ -9956,7 +10017,7 @@ function createTriangleCanvas({ host, width, height, audio }) {
     const length = vec.dist(start, end);
     const n = outwardNormal(points, index);
     const s = vec.dot(n, vec.perp(dir)) >= 0 ? 1 : -1;                  // which side of the blade's line is outside
-    const OFFSET = 9;                                                    // the blade lies close along the side: its outer edge stays inside the length's 34 px gap
+    const OFFSET = 16;                                                   // a strip of paper between the side and the blade (the length only shows once the tape has gone)
     const BLADE = 24;                                                    // a hand tool's blade: about 0.45 of the case
     const GAP = 15;                                                      // the case's slot sits this far before the zero mark, clear of the corner's dot
     const TUCK = 6;                                                      // the blade starts inside the case, so it always runs out of the slot
@@ -9996,16 +10057,17 @@ function createTriangleCanvas({ host, width, height, audio }) {
     setOut(0);
     sides[index].group.classList.add('is-measuring');
     await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 500);
-    audio?.play('tapeOut', { seconds: 1.8 });
-    await tween({ duration: reduced() ? 0 : 1800, ease: easings.outCubic ?? easings.mechanical, signal, onUpdate: setOut });
+    // Pulled out at an even pace (a soft start and a soft stop, no long crawl at the end that reads as stuck).
+    audio?.play('tapeOut', { seconds: 1.5 });
+    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: setOut });
     setOut(length);
     audio?.play('tapeLock');
     group.classList.add('is-locked');
-    await wait(reduced() ? 0 : 1000, signal);                         // the reading is held on the blade at the corner
+    await wait(reduced() ? 0 : 600, signal);                          // the reading is held on the blade at the corner
     audio?.play('tapeIn');
-    await tween({ duration: reduced() ? 0 : 750, ease: easings.inOutCubic, signal, onUpdate: (t) => setOut(length * (1 - t)) });
+    await tween({ duration: reduced() ? 0 : 700, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * (1 - t)) });
     group.classList.add('is-leaving');
-    await wait(reduced() ? 0 : 450, signal);
+    await wait(reduced() ? 0 : 350, signal);
     group.remove();
     clip.remove();
     // Only once the tape has gone does the length pop out of the side (the tool and the number never share the side).
@@ -10022,8 +10084,8 @@ function createTriangleCanvas({ host, width, height, audio }) {
    * A protractor is set on corner i: its centre on the vertex, its zero line along one side and its half-disc
    * over the inside of the angle (on a lower corner the zero line is the base, so it never hangs below the shape).
    * It is a hand tool, about a sixth of the shorter side. A pointer sweeps from 0 along the scale to the other side
-   * (the scale is the reading), the protractor lifts off as the corner's mark is drawn in, and only then does the
-   * value pop into its place in the corner: the tool and the number are never on the paper together.
+   * (the scale is the reading) while the corner's arc grows with it, the same way round; the protractor lifts off and
+   * only then does the value pop into its place in the corner: the tool and the number are never there together.
    */
   async function measureAngle(index, { signal } = {}) {
     const V = points[index];
@@ -10060,9 +10122,8 @@ function createTriangleCanvas({ host, width, height, audio }) {
     // Clear acrylic: a glare along the rim, then the centre pin.
     group.appendChild(svgEl('path', { class: 'ws-protractor__glare', d: `M ${P(at(0.35, R - 6))} A ${R - 6} ${R - 6} 0 0 ${sweep} ${P(at(1.15, R - 6))}` }));
     group.appendChild(svgEl('circle', { class: 'ws-protractor__centre', cx: fmt(V[0]), cy: fmt(V[1]), r: 6 }));
-    const reading = svgEl('path', { class: 'ws-protractor__reading' });
     const needle = svgEl('line', { class: 'ws-protractor__needle', x1: fmt(V[0]), y1: fmt(V[1]) });
-    group.append(reading, needle);
+    group.append(needle);
     toolLayer.appendChild(group);
 
     const a = angles[index];
@@ -10070,13 +10131,19 @@ function createTriangleCanvas({ host, width, height, audio }) {
       const off = vec.mul(vec.add(u, e2), -lift);
       group.setAttribute('transform', `translate(${fmt(off[0])} ${fmt(off[1])}) rotate(${fmt(spin)} ${fmt(V[0])} ${fmt(V[1])})`);
     };
+    // The corner's own arc and fill are drawn WITH the needle, from the side the zero line lies on (the same way
+    // round), so the mark grows as the angle is read (user: "the arc drew come late and not sync").
+    const fromU = u === frame.u;
+    const markPts = fromU ? points : points.map((p, k) => (k === (index + 1) % 3 ? points[(index + 2) % 3] : k === (index + 2) % 3 ? points[(index + 1) % 3] : p));
     const setReading = (phi) => {
       const tip = at(phi, R + 10);
       needle.setAttribute('x2', fmt(tip[0])); needle.setAttribute('y2', fmt(tip[1]));
-      const r = R * 0.46;
-      reading.setAttribute('d', phi < 0.01 ? '' : `M ${P(V)} L ${P(at(0, r))} A ${r} ${r} 0 0 ${sweep} ${P(at(phi, r))} Z`);
+      const f = Math.max(0.02, Math.min(1, phi / theta));
+      a.arc.setAttribute('d', cornerArc(markPts, index, CORNER_RADIUS, f));
+      a.wedge.setAttribute('d', wedgePath(markPts, index, CORNER_RADIUS, f));
     };
-    setReading(0);
+    const rest = at(0, R + 10);                                      // the needle starts on the zero line (never unset)
+    needle.setAttribute('x2', fmt(rest[0])); needle.setAttribute('y2', fmt(rest[1]));
     angleClass(a, 'is-measuring', true);                             // the corner's "?" fades as the protractor comes
     // Set onto the corner: it comes in turned and lifted, then settles with its zero line on the first side.
     audio?.play('protractorSlide');
@@ -10090,19 +10157,21 @@ function createTriangleCanvas({ host, width, height, audio }) {
     setPose(0, 0);
     audio?.play('tapeLock');
     await wait(reduced() ? 0 : 400, signal);
-    // The needle sweeps from 0 to the other side: the protractor's own scale is the reading (no number beside it).
+    // The needle sweeps from 0 to the other side and the corner's arc grows with it: the scale is the reading
+    // (no number beside it).
+    setReading(0);
+    setHidden(a.arc, false);
+    setHidden(a.wedge, false);
     audio?.play('protractorSweep', { seconds: 1.8 });
     await tween({ duration: reduced() ? 0 : 1800, ease: easings.inOutCubic, signal, onUpdate: (t) => setReading(theta * t) });
     setReading(theta);
+    a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS));
+    a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS));
     await wait(reduced() ? 0 : 900, signal);                          // the reading is held on the scale
-    // Lift it off: the corner's mark is drawn in under it as it goes.
-    setHidden(a.arc, false);
-    setHidden(a.wedge, false);
-    await tween({ duration: reduced() ? 0 : 800, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+    // Lift it off: the arc it drew stays.
+    await tween({ duration: reduced() ? 0 : 700, ease: easings.inOutCubic, signal, onUpdate: (t) => {
       group.style.opacity = String(1 - t);
       setPose(0, 36 * t);
-      a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS, Math.max(0.02, t)));
-      a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS, Math.max(0.02, t)));
     } });
     group.remove();
     angleClass(a, 'is-measuring', false);
@@ -10237,34 +10306,39 @@ function createTriangleCanvas({ host, width, height, audio }) {
     /** Removes any tool or trace left by a screen that was skipped mid-measure. */
     clearTools() {
       toolLayer.replaceChildren();
-      fxLayer.querySelectorAll('.ws-trace').forEach((el) => el.remove());
+      cancelLights({ all: true });
       defs.querySelectorAll("clipPath").forEach((el) => el.remove());   // the tape's clips only: the steel gradient stays (without it the blade drew transparent)
     },
     clearTones() {
       for (const el of [...sides, ...sideLabels]) delete el.group.dataset.tone;
     },
     /** Names some sides: they stand out, the others step back, and a light runs along each named one. */
+    /** The lights' timing, so the flow waits for one to finish before the next starts. */
+    traceMs: Object.freeze({ side: TRACE_SIDE_MS, corner: TRACE_CORNER_MS }),
     emphasiseSides(indices) {
       sides.forEach((s, i) => s.group.classList.toggle('is-emphasis', indices.includes(i)));
       sideLabels.forEach((l, i) => l.group.classList.toggle('is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      clockwise(indices).forEach((i, n) => traceSide(i, { delay: n * 560, duration: 560 }));     // one after another, clockwise
+      clockwise(indices).forEach((i) => traceSide(i));     // queued: one after another, clockwise
     },
     emphasiseAngles(indices) {
       angles.forEach((a, i) => angleClass(a, 'is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      clockwise(indices, { corners: true }).forEach((i, n) => traceAngle(i, { delay: n * 480, duration: 480 }));
+      clockwise(indices, { corners: true }).forEach((i) => traceAngle(i));
     },
     clearEmphasis() {
+      cancelLights();                                   // the lights still waiting go; the running one finishes
       for (const s of sides) s.group.classList.remove('is-emphasis');
       for (const l of sideLabels) l.group.classList.remove('is-emphasis');
       for (const a of angles) angleClass(a, 'is-emphasis', false);
       tri.classList.remove('is-focusing');
     },
-    pulseSide: (i) => { traceSide(i); return playClassAnimation(sides[i].group, 'is-pulse', 620); },
-    pulseSideLabel: (i) => playClassAnimation(sideLabels[i].group, 'is-pulse', 620),
-    pulseAngle: (i) => { traceAngle(i); playClassAnimation(angles[i].mark, 'is-pulse', 700); return playClassAnimation(angles[i].group, 'is-pulse', 700); },
-    pulseAll: () => playClassAnimation(tri, 'is-closed', 620),
+    /** Light side i (queued; its length pops as its light starts). No flash of the line. */
+    pulseSide: (i) => traceSide(i),
+    /** A length's pop: none of its own if its side's light is lit or waiting (it pops with the light). */
+    pulseSideLabel: (i) => (lightPending(`side${i}`) ? undefined : playClassAnimation(sideLabels[i].group, 'is-pulse', 700)),
+    /** Light corner i (queued; its value pops as its light starts). No flash of the arc. */
+    pulseAngle: (i) => traceAngle(i),
     /** The question marks in the corners pop in one after another. */
     async popQuestionMarks({ signal } = {}) {
       for (const i of [0, 2, 1]) {
@@ -10367,11 +10441,16 @@ __define('js/learning/workshop-widgets.js', function () {
  * All are CSS and SVG (no images). Before an answer every option looks the same: no colour, size or motion
  * gives the answer away.
  */
-const { buildTriangleFigure, drawTriangleGroup } = __require('js/learning/triangle-figure.js');
+const { buildTriangleFigure, drawTriangleGroup, CARD_ARC_RADIUS } = __require('js/learning/triangle-figure.js');
 const { svgEl } = __require('js/learning/triangle-draw.js');
 const { playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
-/** The lesson's widgets use no images (kept as an export for the boot's preload list). */
-const WIDGET_IMAGES = [];
+/**
+ * Every image the lesson's widgets paint (styles/learning.css and the tape), preloaded while the title and the hook
+ * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
+ * first tap (they blinked blank while they loaded).
+ */
+const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame', 'sort-bin', 'tape-case']
+  .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduced = () => prefersReducedMotion();
@@ -10594,7 +10673,8 @@ function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     button.setAttribute('aria-label', `Triangle ${card.id}`);
     // Angle values inside the corners, thin lines, room round the figure.
     // Inside the card's frame (24 px): the figure never runs under it.
-    const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 26, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: 32 });
+    // As big as the card allows (no small-shape cap: each card is looked at on its own), one fixed arc size.
+    const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 12, maxScale: Infinity, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: CARD_ARC_RADIUS });
     button.append(figure.svg);   // picked / right is the card's lift and glow (gold, green): no tick icon
     place(button, { left: 35 + index * 380, top: 92 });
     button.addEventListener('click', () => {
@@ -10610,10 +10690,15 @@ function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     return button;
   });
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  // The cards pop onto the sheet one after another, each with its pop (ws-card-pop, POP_GAP apart in the CSS); the
+  // entrance is held for its whole length, so the last card is never cut off mid-pop.
+  const POP_GAP = 170;
+  buttons.forEach((_, i) => setTimeout(() => audio?.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 120 + i * POP_GAP));
+  const entered = enter(root, 'is-entering', reduced() ? 0 : 560 + (buttons.length - 1) * POP_GAP + 60);
   return {
     element: root,
     buttons,
+    entered,
     get selection() { return new Set(selection); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** After a wrong CHECK: wrong picks shake red and clear (they can be picked again); right picks stay. */
@@ -10735,14 +10820,14 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
       hostEl: overlayEl,
       enabled: () => enabled && !sorted.has(card.id),
       onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
-      onMove: (dx, dy) => {
+      onMove: (dx, dy, event) => {
         node.style.translate = `${dx}px ${dy}px`;
-        const over = trayUnder(node);
+        const over = trayUnder(node, event);
         trays.forEach((t) => t.classList.toggle('is-over', t === over));
       },
-      onEnd: (moved) => {
+      onEnd: (moved, event) => {
         node.classList.remove('is-dragging');
-        const over = moved ? trayUnder(node) : null;
+        const over = moved ? trayUnder(node, event) : null;
         trays.forEach((t) => t.classList.remove('is-over'));
         if (over) { drop(card.id, over.dataset.bin); return; }
         node.style.translate = '';
@@ -10754,11 +10839,25 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
   });
   const cardEl = (id) => cardEls.find((c) => c.dataset.card === id);
 
-  function trayUnder(node) {
+  /**
+   * The tray a dragged card is dropped in: the one under the finger, else the one the card covers most (at least a
+   * fifth of the card over it). Not the card's centre: a big card held by its top can cover a tray while its centre
+   * is still above it, and it bounced home (user: "when i drag card bounce back?").
+   */
+  function trayUnder(node, event = null) {
+    if (event) {
+      const hit = trays.find((t) => { const b = t.getBoundingClientRect(); return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom; });
+      if (hit) return hit;
+    }
     const r = node.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    return trays.find((t) => { const b = t.getBoundingClientRect(); return cx > b.left - 20 && cx < b.right + 20 && cy > b.top - 60 && cy < b.bottom + 20; }) ?? null;
+    let best = null;
+    let bestArea = r.width * r.height * 0.2;
+    for (const t of trays) {
+      const b = t.getBoundingClientRect();
+      const area = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
+      if (area > bestArea) { best = t; bestArea = area; }
+    }
+    return best;
   }
   function select(id) {
     if (!enabled || sorted.has(id)) return;
@@ -10773,13 +10872,15 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
     const tray = trayOf(binId);
     sorted.add(id);
     node.classList.remove('is-selected', 'is-dragging');
-    const inTray = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId).length - 1;
-    const total = cards.filter((x) => x.answer === binId).length;          // the bin's cards sit centred in it
+    // The cards in a bin sit centred in it: one card in the middle; when the next arrives they make room side by side.
+    const inBin = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId);
+    const inTray = inBin.length - 1;
+    const total = cards.filter((x) => x.answer === binId).length;
     const t = boxIn(overlayEl, tray);
-    const rowLeft = t.left + (t.width - (total * 104 + (total - 1) * 14)) / 2;
+    const rowLeft = t.left + (t.width - (inBin.length * 104 + (inBin.length - 1) * 14)) / 2;
     node.style.translate = '';
     node.classList.add('is-sorted');
-    place(node, { left: Math.round(rowLeft + inTray * 118), top: Math.round(t.top + 14), width: 104, height: 104 });
+    inBin.forEach((c, n) => place(cardEl(c), { left: Math.round(rowLeft + n * 118), top: Math.round(t.top + 14), width: 104, height: 104 }));
     node.disabled = true;
     tray.classList.add('is-receiving');
     setTimeout(() => tray.classList.remove('is-receiving'), 520);
@@ -10811,9 +10912,12 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
   }
 
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  // The deal (ws-deal 620 ms, 120 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
+  const dealMs = Math.max(620 + (cards.length - 1) * 120, 300 + (bins.length - 1) * 90 + 460) + 60;
+  const entered = enter(root, 'is-entering', reduced() ? 0 : dealMs);
   return {
     element: root,
+    entered,
     get sorted() { return new Set(sorted); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** Help: card `id` is carried into its tray for the learner. */
@@ -10861,7 +10965,7 @@ function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete 
     card.type = 'button';
     card.dataset.shape = shape.id;
     card.setAttribute('aria-label', `Triangle ${shape.id}`);
-    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
+    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: CARD_ARC_RADIUS });
     const slots = element('div', 'ws-label-card__slots', '<span class="ws-slot" data-by="sides"></span><span class="ws-slot" data-by="angles"></span>');
     card.append(figure.svg, slots);
     place(card, { left: lefts[index], top: 20, width: W, height: H });
@@ -10952,9 +11056,10 @@ function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete 
     setTimeout(() => node.classList.remove('is-returning'), 460);
   }
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  const entered = enter(root, 'is-entering', reduced() ? 0 : 460 + (tagEls.length - 1) * 80 + 60);   // ws-rise-in, 80 ms apart
   return {
     element: root,
+    entered,
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** Help: every tag still loose is carried to its triangle. */
     async assistAll({ hand } = {}) {
@@ -11542,6 +11647,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
   let current = null;
   let state = 'ENTERING';
   let feedbackState = 'ready';
+  let prepared = null;           // how the screen got its triangle: 'kept', 'morphed' (too small to keep), 'new' (QA)
   let live = {};                             // widgets of the running screen, for the QA hooks
   let dock = null;                           // the answer tags that carry over L19 → L22
   let plan = null;                           // the recap's bridge plan and its cards, kept by the handoff
@@ -11697,10 +11803,29 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       return;
     }
     const room = roomOf(screen);
+    prepared = 'new';
     const shown = canvas.visible.sides;
     const keepable = screen.keep && shown && (!screen.requires || classificationOf(screen.requires) === screen.requires);
+    if (keepable && screen.kind === 'drag' && screen.goal) {
+      // A kept shape far from the goal (a flat isosceles under an equilateral apex) would need the camera so far out
+      // that the shape sits small at the foot of an empty sheet: it eases into the screen's own start shape instead,
+      // framed big (user: "shape look very small").
+      const shapeK = cameraFor(room, canvas.points, screen).k;
+      const goalK = cameraFor(room, framed(screen, canvas.points), screen).k;
+      if (goalK < shapeK * 0.8) {
+        prepared = 'morphed';
+        const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
+        canvas.setVisible(startVisibility(screen), { merge: false });
+        await Promise.all([
+          canvas.morphTo(pts, { duration: 950, signal: signal() }),
+          canvas.moveCamera(cameraFor(room, framed(screen, pts), screen), { duration: 950, signal: signal() }),
+        ]);
+        return;
+      }
+    }
     if (keepable) {
       // The same triangle: only the camera moves to frame it for this screen.
+      prepared = 'kept';
       canvas.setVisible(startVisibility(screen), { merge: false });
       await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
       return;
@@ -11788,7 +11913,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     setTimeout(() => audio.play('sparkle'), reduced() ? 0 : 600);
   }
   const optionEl = (options, text) => [...options.element.querySelectorAll('.ws-option')].find((b) => b.textContent.trim() === text);
-  async function pulseLabelsInOrder(indices, gapMs = 750) {
+  async function pulseLabelsInOrder(indices, gapMs = canvas.traceMs.side + 80) {     // one light at a time
     for (const i of indices) {
       canvas.pulseSide(i);
       canvas.pulseSideLabel(i);
@@ -11796,7 +11921,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       await pause(gapMs);
     }
   }
-  async function pulseAnglesInOrder(indices, gapMs = 750) {
+  async function pulseAnglesInOrder(indices, gapMs = canvas.traceMs.corner + 80) {
     for (const i of indices) {
       canvas.pulseAngle(i);
       audio.play('bloop');
@@ -11807,9 +11932,9 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
   /** Points the learner back at the measurements the answer rests on. */
   async function reinforce(kind) {
     const m = canvas.measured;
-    if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER, 480);
-    else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER, 480);
-    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices(), 750); }
+    if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER);
+    else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER);
+    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices()); }
     else if (kind === 'rightAngle' && m.rightAt >= 0) { canvas.emphasiseAngles([m.rightAt]); await pulseAnglesInOrder([m.rightAt]); }
     else if (kind === 'obtuseAngle' && m.obtuseAt >= 0) { canvas.emphasiseAngles([m.obtuseAt]); await pulseAnglesInOrder([m.obtuseAt]); }
     await pause(200);
@@ -12001,24 +12126,28 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     async draw(screen) {
       setState('DEMONSTRATING');
       await canvas.drawIn({ signal: signal() });
-      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => { canvas.pulseAll(); canvas.sparkleVertices(); } }] });
+      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => canvas.sparkleVertices() }] });   // its corners twinkle (the outline's light is L02's "closed")
       await settle(screen.narration);
     },
 
     async count(screen) {
       setState('DEMONSTRATING');
+      // One light at a time: on "closed" a light runs once round the whole outline (back to where it started, no
+      // flash); only when it is home are the sides counted, each lit on its own as its number appears.
+      let closedDone = Promise.resolve();
       let counting = Promise.resolve();
+      const SIDE_MS = canvas.traceMs.side;                      // emphasiseSides runs its light along a side in this time
       const countSides = async () => {
+        await closedDone;
         for (const i of SIDE_ORDER) {
-          canvas.emphasiseSides([i]);
-          canvas.pulseSide(i);
+          canvas.emphasiseSides([i]);                           // this side forward, its light runs along it
           audio.play('bloop');
           await canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1));
-          await pause(600);
+          await pause(SIDE_MS);                                 // its light has finished before the next side is counted
         }
       };
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
-        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); canvas.pulseAll(); setTimeout(() => canvas.clearEmphasis(), 500); } },
+        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); closedDone = pause(SIDE_MS * 3 + 120).then(() => canvas.clearEmphasis()).catch(() => {}); } },
         { phrase: '3', run: () => { counting = countSides(); } },
       ] });
       setState('NARRATING');
@@ -12098,7 +12227,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       let comparing = Promise.resolve();
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
         { phrase: 'All three angles', run: () => { comparing = eachAngle(); } },
-        { phrase: 'acute', run: () => { canvas.emphasiseAngles([0, 1, 2]); CORNER_ORDER.forEach((i) => canvas.pulseAngle(i)); } },
+        { phrase: 'acute', run: () => canvas.emphasiseAngles([0, 1, 2]) },      // the light goes round the corners one by one
       ] });
       setState('NARRATING');
       await withSignal(spoken.finished, signal());
@@ -12144,18 +12273,18 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
             canvas.pulseSide(i);
             canvas.pulseSideLabel(i);
             audio.play('bloop');
-            await pause(720);
+            await pause(canvas.traceMs.side + 80);
           }
         }
         if (screen.highlightEqual) {
           const equal = equalSideIndices();
           canvas.emphasiseSides(equal);
-          await pulseLabelsInOrder(equal, 720);
+          await pulseLabelsInOrder(equal);
         }
         if (screen.highlightAngles) {
           const which = screen.highlightAngles === 'right' ? [m.rightAt] : screen.highlightAngles === 'obtuse' ? [m.obtuseAt] : screen.highlightAngles;
           canvas.emphasiseAngles(which.filter((i) => i >= 0));
-          await pulseAnglesInOrder(which.filter((i) => i >= 0), 720);
+          await pulseAnglesInOrder(which.filter((i) => i >= 0));
         }
       };
       const cues = [
@@ -12232,22 +12361,17 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       const nameFigure = (k) => {
         if (tags[k]) return;
         const f = screen.figures[k];
-        canvas.figures[k].group.classList.add('is-named');
-        canvas.figures.forEach((g, i) => g.group.classList.toggle('is-receding', i !== k && !tags[i]));
-        audio.play('stamp');
+        audio.play('stamp');                                  // the drawn shapes stay put: only the name tag pops
         tags[k] = createBadge({ overlayEl: board.overlayEl, text: f.name, tone: f.tone, at: { left: Math.round(items[k].cx), top: Math.round(items.bottom + 18), center: true } });
       };
       await narrate(screen.narration, { cues: screen.figures.map((f, k) => ({ phrase: f.cue, run: () => nameFigure(k) })) });
       screen.figures.forEach((_, k) => nameFigure(k));
-      canvas.figures.forEach((g) => g.group.classList.remove('is-receding'));
       await settle(screen.narration);
     },
 
     /** CFU01: every triangle on the bench, three trays below; a wrong tray is spoken to; help after three. */
     async sort(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       const misses = new Map();
       let failures = 0;
       let busy = false;
@@ -12279,8 +12403,15 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         onAllSorted: () => resolveDone(),
       });
       live.sorter = sorter;
-      // The deal: a soft card-flick per card as each lands (ws-deal, 120 ms apart).
+      sorter.setEnabled(false);
+      // The deal first: a soft card-flick per card as each lands (ws-deal, 120 ms apart); then the question is asked
+      // over the dealt cards; then they can be sorted.
       screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 120));
+      await withSignal(sorter.entered, signal());
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      sorter.setEnabled(true);
       async function onMiss(card) {
         if (busy) return;
         busy = true;
@@ -12328,15 +12459,20 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
 
     /** CFU03: pick every acute-angled triangle; CHECK; wrong or missing picks are spoken to; help after three. */
     async multi(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       let resolveChecked;
       let checked = new Promise((resolve) => { resolveChecked = resolve; });
+      // The cards pop in first, then the question is asked over them (as the answer screens), then they can be picked.
       const grid = createMultiGrid({ overlayEl: board.overlayEl, cards: screen.cards, audio, onChange: (selection) => check.setEnabled(selection.size > 0) });
+      grid.setEnabled(false);
       const check = createPillButton({ overlayEl: board.overlayEl, text: LEARNING_COPY.check, tone: 'check', at: { center: true, top: FOOT }, enabled: false, onPress: () => { audio.play('uiTap'); resolveChecked(); } });
       live.grid = grid;
       live.check = check;
+      await withSignal(grid.entered, signal());
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      grid.setEnabled(true);
       ghostGuide(pointAt('.ws-pick'), { firstMs: 7000 });
       let failures = 0;
       let assisted = false;
@@ -12478,9 +12614,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
 
     /** CFU06: two triangles, four tags; each triangle takes one tag for its sides and one for its angles. */
     async label(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       let failures = 0;
       let busy = false;
       let resolveDone;
@@ -12500,6 +12634,12 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         onComplete: () => resolveDone(),
       });
       live.labels = boardEl;
+      boardEl.setEnabled(false);
+      await withSignal(boardEl.entered, signal());       // the boards and tags in first, then the question over them
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      boardEl.setEnabled(true);
       async function onMiss() {
         if (busy) return;
         busy = true;
@@ -12742,6 +12882,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         measured: canvas.measured,
         points: canvas.points,
         camera: canvas.camera,
+        prepared,
         results: JSON.parse(JSON.stringify(results)),
       }),
       dragTarget(vertexIndex) {
@@ -13429,6 +13570,11 @@ const CRITICAL_IMAGES = [
   'assets/images/fx/ripple-2.webp',
   ...(DRONE_INTRO ? DRONE_SHOTS.map((shot) => shot.src) : []),
   ...STEEL_IMAGES,
+].map((src) => ({ key: src, src }));
+
+/** Not drawn before Play: fetched while the title plays; a screen that shows them waits for them when it opens
+ *  (never for long: a stalled picture is let go after a retry, see preloadImages). */
+const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
   ...BRIDGE_SHOT_IMAGES,
@@ -13445,9 +13591,10 @@ function queryElements() {
   };
 }
 
-function whenImageReady(image) {
+function whenImageReady(image, timeoutMs = 12000) {
   if (!image || (image.complete && image.naturalWidth)) return Promise.resolve();
   return new Promise((resolve) => {
+    setTimeout(resolve, timeoutMs);          // a stalled backdrop never holds the game (it shows when it lands)
     image.addEventListener('load', resolve, { once: true });
     image.addEventListener('error', () => {
       console.error('[assets] required asset failed to load:', image.currentSrc || image.src);
@@ -13605,6 +13752,11 @@ async function boot() {
     whenImageReady(els.stage.querySelector('.backdrop img')),
   ]);
   if (missing.size) console.error('[assets] required assets failed to load:', [...missing]);
+  const laterImages = preloadImages(LATER_IMAGES).then(({ missing: lost }) => {
+    if (lost.size) console.error('[assets] assets failed to load:', [...lost]);
+  });
+  // Every screen after the title opens once its pictures are in (or let go): the title never waits for them.
+  const afterLater = (screen) => ({ ...screen, async enter(payload) { await laterImages; return screen.enter(payload); } });
 
   const craneDom = buildCraneDom(els.crane, els.platform);
   buildEnvironment({ waterLayer: els.water });
@@ -13641,13 +13793,13 @@ async function boot() {
   const startScreen = new URLSearchParams(location.search).get('start');
   const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
   screenManager.register('title', createTitleScreen(context));
-  screenManager.register('meet-builder', createMeetBuilderScreen(context));
-  screenManager.register('help-needed', createHelpNeededScreen(context));
-  screenManager.register('hook', createHookScreen(context));
-  screenManager.register('learning', createLearningScreen(context));
-  screenManager.register('how-to-play', createHowToPlayScreen(context));
-  screenManager.register('gameplay', createGameplayScreen(context));
-  screenManager.register('complete', createCompletionScreen(context));
+  screenManager.register('meet-builder', afterLater(createMeetBuilderScreen(context)));
+  screenManager.register('help-needed', afterLater(createHelpNeededScreen(context)));
+  screenManager.register('hook', afterLater(createHookScreen(context)));
+  screenManager.register('learning', afterLater(createLearningScreen(context)));
+  screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));
+  screenManager.register('gameplay', afterLater(createGameplayScreen(context)));
+  screenManager.register('complete', afterLater(createCompletionScreen(context)));
 
   loop.add(crane.update);
   loop.add(camera.update);

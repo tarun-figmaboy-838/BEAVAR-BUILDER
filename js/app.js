@@ -68,6 +68,11 @@ const CRITICAL_IMAGES = [
   'assets/images/fx/ripple-2.png',
   ...(DRONE_INTRO ? DRONE_SHOTS.map((shot) => shot.src) : []),
   ...STEEL_IMAGES,
+].map((src) => ({ key: src, src }));
+
+/** Not drawn before Play: fetched while the title plays; a screen that shows them waits for them when it opens
+ *  (never for long: a stalled picture is let go after a retry, see preloadImages). */
+const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
   ...BRIDGE_SHOT_IMAGES,
@@ -84,9 +89,10 @@ function queryElements() {
   };
 }
 
-function whenImageReady(image) {
+function whenImageReady(image, timeoutMs = 12000) {
   if (!image || (image.complete && image.naturalWidth)) return Promise.resolve();
   return new Promise((resolve) => {
+    setTimeout(resolve, timeoutMs);          // a stalled backdrop never holds the game (it shows when it lands)
     image.addEventListener('load', resolve, { once: true });
     image.addEventListener('error', () => {
       console.error('[assets] required asset failed to load:', image.currentSrc || image.src);
@@ -244,6 +250,11 @@ async function boot() {
     whenImageReady(els.stage.querySelector('.backdrop img')),
   ]);
   if (missing.size) console.error('[assets] required assets failed to load:', [...missing]);
+  const laterImages = preloadImages(LATER_IMAGES).then(({ missing: lost }) => {
+    if (lost.size) console.error('[assets] assets failed to load:', [...lost]);
+  });
+  // Every screen after the title opens once its pictures are in (or let go): the title never waits for them.
+  const afterLater = (screen) => ({ ...screen, async enter(payload) { await laterImages; return screen.enter(payload); } });
 
   const craneDom = buildCraneDom(els.crane, els.platform);
   buildEnvironment({ waterLayer: els.water });
@@ -280,13 +291,13 @@ async function boot() {
   const startScreen = new URLSearchParams(location.search).get('start');
   const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
   screenManager.register('title', createTitleScreen(context));
-  screenManager.register('meet-builder', createMeetBuilderScreen(context));
-  screenManager.register('help-needed', createHelpNeededScreen(context));
-  screenManager.register('hook', createHookScreen(context));
-  screenManager.register('learning', createLearningScreen(context));
-  screenManager.register('how-to-play', createHowToPlayScreen(context));
-  screenManager.register('gameplay', createGameplayScreen(context));
-  screenManager.register('complete', createCompletionScreen(context));
+  screenManager.register('meet-builder', afterLater(createMeetBuilderScreen(context)));
+  screenManager.register('help-needed', afterLater(createHelpNeededScreen(context)));
+  screenManager.register('hook', afterLater(createHookScreen(context)));
+  screenManager.register('learning', afterLater(createLearningScreen(context)));
+  screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));
+  screenManager.register('gameplay', afterLater(createGameplayScreen(context)));
+  screenManager.register('complete', afterLater(createCompletionScreen(context)));
 
   loop.add(crane.update);
   loop.add(camera.update);

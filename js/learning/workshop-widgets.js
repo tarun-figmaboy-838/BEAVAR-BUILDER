@@ -5,12 +5,17 @@
  * All are CSS and SVG (no images). Before an answer every option looks the same: no colour, size or motion
  * gives the answer away.
  */
-import { buildTriangleFigure, drawTriangleGroup } from './triangle-figure.js';
+import { buildTriangleFigure, drawTriangleGroup, CARD_ARC_RADIUS } from './triangle-figure.js';
 import { svgEl } from './triangle-draw.js';
 import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
-/** The lesson's widgets use no images (kept as an export for the boot's preload list). */
-export const WIDGET_IMAGES = [];
+/**
+ * Every image the lesson's widgets paint (styles/learning.css and the tape), preloaded while the title and the hook
+ * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
+ * first tap (they blinked blank while they loaded).
+ */
+export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame', 'sort-bin', 'tape-case']
+  .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduced = () => prefersReducedMotion();
@@ -233,7 +238,8 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     button.setAttribute('aria-label', `Triangle ${card.id}`);
     // Angle values inside the corners, thin lines, room round the figure.
     // Inside the card's frame (24 px): the figure never runs under it.
-    const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 26, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: 32 });
+    // As big as the card allows (no small-shape cap: each card is looked at on its own), one fixed arc size.
+    const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 12, maxScale: Infinity, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: CARD_ARC_RADIUS });
     button.append(figure.svg);   // picked / right is the card's lift and glow (gold, green): no tick icon
     place(button, { left: 35 + index * 380, top: 92 });
     button.addEventListener('click', () => {
@@ -249,10 +255,15 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     return button;
   });
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  // The cards pop onto the sheet one after another, each with its pop (ws-card-pop, POP_GAP apart in the CSS); the
+  // entrance is held for its whole length, so the last card is never cut off mid-pop.
+  const POP_GAP = 170;
+  buttons.forEach((_, i) => setTimeout(() => audio?.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 120 + i * POP_GAP));
+  const entered = enter(root, 'is-entering', reduced() ? 0 : 560 + (buttons.length - 1) * POP_GAP + 60);
   return {
     element: root,
     buttons,
+    entered,
     get selection() { return new Set(selection); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** After a wrong CHECK: wrong picks shake red and clear (they can be picked again); right picks stay. */
@@ -374,14 +385,14 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
       hostEl: overlayEl,
       enabled: () => enabled && !sorted.has(card.id),
       onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
-      onMove: (dx, dy) => {
+      onMove: (dx, dy, event) => {
         node.style.translate = `${dx}px ${dy}px`;
-        const over = trayUnder(node);
+        const over = trayUnder(node, event);
         trays.forEach((t) => t.classList.toggle('is-over', t === over));
       },
-      onEnd: (moved) => {
+      onEnd: (moved, event) => {
         node.classList.remove('is-dragging');
-        const over = moved ? trayUnder(node) : null;
+        const over = moved ? trayUnder(node, event) : null;
         trays.forEach((t) => t.classList.remove('is-over'));
         if (over) { drop(card.id, over.dataset.bin); return; }
         node.style.translate = '';
@@ -393,11 +404,25 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
   });
   const cardEl = (id) => cardEls.find((c) => c.dataset.card === id);
 
-  function trayUnder(node) {
+  /**
+   * The tray a dragged card is dropped in: the one under the finger, else the one the card covers most (at least a
+   * fifth of the card over it). Not the card's centre: a big card held by its top can cover a tray while its centre
+   * is still above it, and it bounced home (user: "when i drag card bounce back?").
+   */
+  function trayUnder(node, event = null) {
+    if (event) {
+      const hit = trays.find((t) => { const b = t.getBoundingClientRect(); return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom; });
+      if (hit) return hit;
+    }
     const r = node.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    return trays.find((t) => { const b = t.getBoundingClientRect(); return cx > b.left - 20 && cx < b.right + 20 && cy > b.top - 60 && cy < b.bottom + 20; }) ?? null;
+    let best = null;
+    let bestArea = r.width * r.height * 0.2;
+    for (const t of trays) {
+      const b = t.getBoundingClientRect();
+      const area = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
+      if (area > bestArea) { best = t; bestArea = area; }
+    }
+    return best;
   }
   function select(id) {
     if (!enabled || sorted.has(id)) return;
@@ -412,13 +437,15 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
     const tray = trayOf(binId);
     sorted.add(id);
     node.classList.remove('is-selected', 'is-dragging');
-    const inTray = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId).length - 1;
-    const total = cards.filter((x) => x.answer === binId).length;          // the bin's cards sit centred in it
+    // The cards in a bin sit centred in it: one card in the middle; when the next arrives they make room side by side.
+    const inBin = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId);
+    const inTray = inBin.length - 1;
+    const total = cards.filter((x) => x.answer === binId).length;
     const t = boxIn(overlayEl, tray);
-    const rowLeft = t.left + (t.width - (total * 104 + (total - 1) * 14)) / 2;
+    const rowLeft = t.left + (t.width - (inBin.length * 104 + (inBin.length - 1) * 14)) / 2;
     node.style.translate = '';
     node.classList.add('is-sorted');
-    place(node, { left: Math.round(rowLeft + inTray * 118), top: Math.round(t.top + 14), width: 104, height: 104 });
+    inBin.forEach((c, n) => place(cardEl(c), { left: Math.round(rowLeft + n * 118), top: Math.round(t.top + 14), width: 104, height: 104 }));
     node.disabled = true;
     tray.classList.add('is-receiving');
     setTimeout(() => tray.classList.remove('is-receiving'), 520);
@@ -450,9 +477,12 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
   }
 
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  // The deal (ws-deal 620 ms, 120 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
+  const dealMs = Math.max(620 + (cards.length - 1) * 120, 300 + (bins.length - 1) * 90 + 460) + 60;
+  const entered = enter(root, 'is-entering', reduced() ? 0 : dealMs);
   return {
     element: root,
+    entered,
     get sorted() { return new Set(sorted); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** Help: card `id` is carried into its tray for the learner. */
@@ -500,7 +530,7 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
     card.type = 'button';
     card.dataset.shape = shape.id;
     card.setAttribute('aria-label', `Triangle ${shape.id}`);
-    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
+    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: CARD_ARC_RADIUS });
     const slots = element('div', 'ws-label-card__slots', '<span class="ws-slot" data-by="sides"></span><span class="ws-slot" data-by="angles"></span>');
     card.append(figure.svg, slots);
     place(card, { left: lefts[index], top: 20, width: W, height: H });
@@ -591,9 +621,10 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
     setTimeout(() => node.classList.remove('is-returning'), 460);
   }
   overlayEl.appendChild(root);
-  enter(root, 'is-entering', 560);
+  const entered = enter(root, 'is-entering', reduced() ? 0 : 460 + (tagEls.length - 1) * 80 + 60);   // ws-rise-in, 80 ms apart
   return {
     element: root,
+    entered,
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
     /** Help: every tag still loose is carried to its triangle. */
     async assistAll({ hand } = {}) {

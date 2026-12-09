@@ -30,7 +30,7 @@ export const CRANE_RIG = Object.freeze({
   /** Steel mount from the jib down to the cabin's back plate. */
   cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */
-  cabWindow: Object.freeze({ left: 36, top: 173, width: 144, height: 144 }),   // the operator sits on the seat (his joystick box on a floor post)
+  cabWindow: Object.freeze({ left: 23, top: 165.4, width: 170.7, height: 170.7 }),   // the operator sits on the seat (his joystick box on a floor post)
   /** A glow centred on the beacon painted on the cab roof; it pulses while the crane moves. */
   cabBeacon: Object.freeze({ left: -6.3, top: 63.5, size: 90 }),
   claw: Object.freeze({

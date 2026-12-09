@@ -90,14 +90,39 @@ function placeClearOfEachOther(vertices, points, texts, degrees, fontSize) {
  * unit (the lengths' unit: 'cm', or 'm' on the bridge plan);
  * highlight: 'equal' | 'right' | 'obtuse' | 'acute' (the defining sides / angles drawn stronger).
  */
-export function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = false, square = true, stroke = 6, labelSize = 22, radius = 34, pxPerCm = PX_PER_CM, unit = 'cm', highlight = null, className = '' } = {}) {
+/**
+ * A corner's arc keeps one size against its lines, as on the live triangle (a 70 px arc on a 10 px line): a thick
+ * line on a small arc swallowed a narrow corner's mark (QA: a 30° arc showed as a sliver).
+ */
+const ARC_PER_STROKE = 7;
+/** One arc size for every card's figure (the picks, the label boards): fixed, the same in every corner and card. */
+export const CARD_ARC_RADIUS = 48;
+const markRadius = (radius, stroke) => Math.max(radius, stroke * ARC_PER_STROKE);
+
+export function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs = false, square = true, stroke = 6, labelSize = 22, radius: baseRadius = 34, pxPerCm = PX_PER_CM, unit = 'cm', highlight = null, className = '' } = {}) {
+  const radius = markRadius(baseRadius, stroke);
   const m = measure(vertices, pxPerCm);
   const g = svgEl('g', { class: `ws-figure-group ${className}`.trim() });
   const angleHue = valueHues(m.shownDeg);
   const sideHue = valueHues(m.shownCm);
   const showAngles = labels === 'angles' || labels === 'both';
 
-  // Corner marks UNDER the sides: a slice rimmed by its arc, or the right-angle square.
+  // Layered as the live triangle: every side's pale rim first, then the corner marks, then every side's ink. A side's
+  // rim drawn over its neighbour's ink cut a pale seam into each joint, and rims over the marks parted the slice
+  // and its arc from the lines; now the slice and the arc run right up to the ink.
+  const rims = svgEl('g', { class: 'ws-figure__sides ws-figure__rims' });
+  const sides = svgEl('g', { class: 'ws-figure__sides' });
+  for (let i = 0; i < 3; i += 1) {
+    const [x1, y1] = vertices[i];
+    const [x2, y2] = vertices[(i + 1) % 3];
+    const attrs = { x1: fmt(x1), y1: fmt(y1), x2: fmt(x2), y2: fmt(y2), 'data-index': i };
+    const strong = highlight === 'equal' && m.equalSides[i];
+    rims.appendChild(svgEl('line', { ...attrs, class: 'ws-figure__edge', style: `stroke-width:${fmt(stroke + 3)}` }));
+    sides.appendChild(svgEl('line', { ...attrs, class: `ws-figure__body${strong ? ' is-strong' : ''}`, style: `stroke-width:${fmt(stroke)}` }));
+  }
+  g.appendChild(rims);
+
+  // Corner marks over the rims, UNDER the ink: a slice rimmed by its arc, or the right-angle square.
   const corners = svgEl('g', { class: 'ws-figure__marks' });
   for (let i = 0; i < 3; i += 1) {
     const isRight = m.rightAt === i;
@@ -114,18 +139,6 @@ export function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs
     }
   }
   g.appendChild(corners);
-
-  const sides = svgEl('g', { class: 'ws-figure__sides' });
-  for (let i = 0; i < 3; i += 1) {
-    const [x1, y1] = vertices[i];
-    const [x2, y2] = vertices[(i + 1) % 3];
-    const attrs = { x1: fmt(x1), y1: fmt(y1), x2: fmt(x2), y2: fmt(y2), 'data-index': i };
-    const strong = highlight === 'equal' && m.equalSides[i];
-    sides.append(
-      svgEl('line', { ...attrs, class: 'ws-figure__edge', style: `stroke-width:${fmt(stroke + 3)}` }),
-      svgEl('line', { ...attrs, class: `ws-figure__body${strong ? ' is-strong' : ''}`, style: `stroke-width:${fmt(stroke)}` }),
-    );
-  }
   g.appendChild(sides);
 
   const marks = svgEl('g', { class: 'ws-figure__ticks' });
@@ -152,7 +165,8 @@ export function drawTriangleGroup(vertices, { labels = null, ticks = false, arcs
  * the text's extent along the side's normal: its width on an upright side, its height on a flat one). Angles:
  * inside the corner, along its bisector (QA row 25).
  */
-function labelLayout(vertices, m, { labels, arcs, square, stroke, labelSize, radius, unit = 'cm' }) {
+function labelLayout(vertices, m, { labels, arcs, square, stroke, labelSize, radius: baseRadius, unit = 'cm' }) {
+  const radius = markRadius(baseRadius, stroke);   // the arc the drawing really uses, so a value clears it
   const out = [];
   if (labels === 'sides' || labels === 'both') {
     for (let i = 0; i < 3; i += 1) {

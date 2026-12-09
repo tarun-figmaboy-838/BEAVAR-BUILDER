@@ -18,6 +18,9 @@ const DEFAULT_VISIBLE = Object.freeze({ sides: true, vertices: true, sideLabels:
 
 /** Every corner mark is the same size, big enough to read at a glance. */
 const CORNER_RADIUS = 70;
+/** How long the light takes to run along one side / round one corner: slow enough to follow (user: "look fast"). */
+const TRACE_SIDE_MS = 1000;
+const TRACE_CORNER_MS = 800;
 /** The right-angle square: the same share of the corner as on the card figures. */
 const SQUARE = CORNER_RADIUS * 0.72;
 const ANGLE_FONT = 30;
@@ -399,41 +402,68 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     return order.filter((i) => indices.includes(i));
   }
   /**
-   * One light at a time per side / corner: naming a part traces it, and a pulse on the same part a moment later
-   * must not run a second light over the first (the "duplicate tracing" seen on L02 and the discover screens).
+   * The light: every highlight runs a light along the named part, ONE AT A TIME, in the order asked (clockwise when
+   * several are named at once). A part already lit, or waiting for its turn, is not lit again, and its number gives
+   * one small pop as its own light starts (never a second pop, never a flash of the line). A new emphasis cancels the
+   * lights still waiting but lets the running one finish; a new screen (clearTools) removes everything.
+   * (User: "tracing animation look randomly play and duplicate flashing".)
    */
-  const traceUntil = new Map();
-  function claimTrace(key, delay, duration) {
+  let lightsFreeAt = 0;                 // when the last queued light ends
+  let runningUntil = 0;                 // when the light now running ends
+  const lightKeys = new Map();          // part -> when its light ends
+  const lightTimers = new Set();
+  function queueLight(key, duration, run) {
+    if (reduced()) return;
     const now = performance.now();
-    if ((traceUntil.get(key) ?? 0) > now + delay) return false;
-    traceUntil.set(key, now + delay + duration);
-    return true;
+    if ((lightKeys.get(key) ?? 0) > now) return;
+    const start = Math.max(now, lightsFreeAt);
+    lightsFreeAt = start + duration;
+    lightKeys.set(key, lightsFreeAt);
+    const timer = setTimeout(() => {
+      lightTimers.delete(timer);
+      runningUntil = performance.now() + duration;
+      run();
+    }, start - now);
+    lightTimers.add(timer);
   }
-  /** A light runs along side i, clockwise round the triangle (a named side). */
-  function traceSide(index, { delay = 0, duration = 900 } = {}) {
-    if (reduced() || !claimTrace(`side${index}`, delay, duration)) return;
-    const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
-    runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), delay, duration);
-  }
-  /** The same light round the mark of corner i (along the square's two edges on a right angle). */
-  function traceAngle(index, { delay = 0, duration = 700 } = {}) {
-    if (reduced() || !claimTrace(`angle${index}`, delay, duration)) return;
-    let d = cornerArc(points, index);
-    if (measured.rightAt === index) {
-      const [p, q, r] = squarePoints(points, index, SQUARE).split(' ');
-      d = `M ${p} L ${q} L ${r}`;
+  const lightPending = (key) => (lightKeys.get(key) ?? 0) > performance.now();
+  function cancelLights({ all = false } = {}) {
+    lightTimers.forEach((timer) => clearTimeout(timer));
+    lightTimers.clear();
+    lightKeys.clear();
+    if (all) {
+      runningUntil = 0;
+      fxLayer.querySelectorAll('.ws-trace').forEach((el) => el.remove());
     }
-    runTrace(svgEl('path', { class: 'ws-trace', d, pathLength: 1 }), delay, duration);
+    lightsFreeAt = Math.max(runningUntil, 0);
   }
-  function runTrace(el, delay, duration) {
+  /** A light runs along side i, clockwise round the triangle (a named side); its length pops as it starts. */
+  function traceSide(index, { duration = TRACE_SIDE_MS } = {}) {
+    queueLight(`side${index}`, duration, () => {
+      const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
+      runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), duration);
+      playClassAnimation(sideLabels[index].group, 'is-pulse', 700);
+    });
+  }
+  /** The same light round the mark of corner i (along the square's two edges on a right angle); its value pops. */
+  function traceAngle(index, { duration = TRACE_CORNER_MS } = {}) {
+    queueLight(`angle${index}`, duration, () => {
+      let d = cornerArc(points, index);
+      if (measured.rightAt === index) {
+        const [p, q, r] = squarePoints(points, index, SQUARE).split(' ');
+        d = `M ${p} L ${q} L ${r}`;
+      }
+      runTrace(svgEl('path', { class: 'ws-trace', d, pathLength: 1 }), duration);
+      playClassAnimation(angles[index].group, 'is-pulse', 700);
+    });
+  }
+  function runTrace(el, duration) {
     el.style.strokeDasharray = '1 1';
     el.style.strokeDashoffset = '1';
-    setTimeout(() => {
-      fxLayer.appendChild(el);
-      const anim = el.animate?.([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.6 }, { strokeDashoffset: 0, opacity: 0 }],
-        { duration, easing: 'ease-out', fill: 'both' });
-      (anim?.finished ?? Promise.resolve()).catch(() => {}).finally(() => el.remove());
-    }, delay);
+    fxLayer.appendChild(el);
+    const anim = el.animate?.([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }],
+      { duration, easing: 'cubic-bezier(0.35, 0, 0.35, 1)', fill: 'both' });
+    (anim?.finished ?? Promise.resolve()).catch(() => {}).finally(() => el.remove());
   }
   /** A few small sparks at a point (a snap, a success). */
   function sparkleAt([x, y], { count = 6 } = {}) {
@@ -516,7 +546,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     const length = vec.dist(start, end);
     const n = outwardNormal(points, index);
     const s = vec.dot(n, vec.perp(dir)) >= 0 ? 1 : -1;                  // which side of the blade's line is outside
-    const OFFSET = 9;                                                    // the blade lies close along the side: its outer edge stays inside the length's 34 px gap
+    const OFFSET = 16;                                                   // a strip of paper between the side and the blade (the length only shows once the tape has gone)
     const BLADE = 24;                                                    // a hand tool's blade: about 0.45 of the case
     const GAP = 15;                                                      // the case's slot sits this far before the zero mark, clear of the corner's dot
     const TUCK = 6;                                                      // the blade starts inside the case, so it always runs out of the slot
@@ -556,16 +586,17 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     setOut(0);
     sides[index].group.classList.add('is-measuring');
     await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 500);
-    audio?.play('tapeOut', { seconds: 1.8 });
-    await tween({ duration: reduced() ? 0 : 1800, ease: easings.outCubic ?? easings.mechanical, signal, onUpdate: setOut });
+    // Pulled out at an even pace (a soft start and a soft stop, no long crawl at the end that reads as stuck).
+    audio?.play('tapeOut', { seconds: 1.5 });
+    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: setOut });
     setOut(length);
     audio?.play('tapeLock');
     group.classList.add('is-locked');
-    await wait(reduced() ? 0 : 1000, signal);                         // the reading is held on the blade at the corner
+    await wait(reduced() ? 0 : 600, signal);                          // the reading is held on the blade at the corner
     audio?.play('tapeIn');
-    await tween({ duration: reduced() ? 0 : 750, ease: easings.inOutCubic, signal, onUpdate: (t) => setOut(length * (1 - t)) });
+    await tween({ duration: reduced() ? 0 : 700, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * (1 - t)) });
     group.classList.add('is-leaving');
-    await wait(reduced() ? 0 : 450, signal);
+    await wait(reduced() ? 0 : 350, signal);
     group.remove();
     clip.remove();
     // Only once the tape has gone does the length pop out of the side (the tool and the number never share the side).
@@ -582,8 +613,8 @@ export function createTriangleCanvas({ host, width, height, audio }) {
    * A protractor is set on corner i: its centre on the vertex, its zero line along one side and its half-disc
    * over the inside of the angle (on a lower corner the zero line is the base, so it never hangs below the shape).
    * It is a hand tool, about a sixth of the shorter side. A pointer sweeps from 0 along the scale to the other side
-   * (the scale is the reading), the protractor lifts off as the corner's mark is drawn in, and only then does the
-   * value pop into its place in the corner: the tool and the number are never on the paper together.
+   * (the scale is the reading) while the corner's arc grows with it, the same way round; the protractor lifts off and
+   * only then does the value pop into its place in the corner: the tool and the number are never there together.
    */
   async function measureAngle(index, { signal } = {}) {
     const V = points[index];
@@ -620,9 +651,8 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     // Clear acrylic: a glare along the rim, then the centre pin.
     group.appendChild(svgEl('path', { class: 'ws-protractor__glare', d: `M ${P(at(0.35, R - 6))} A ${R - 6} ${R - 6} 0 0 ${sweep} ${P(at(1.15, R - 6))}` }));
     group.appendChild(svgEl('circle', { class: 'ws-protractor__centre', cx: fmt(V[0]), cy: fmt(V[1]), r: 6 }));
-    const reading = svgEl('path', { class: 'ws-protractor__reading' });
     const needle = svgEl('line', { class: 'ws-protractor__needle', x1: fmt(V[0]), y1: fmt(V[1]) });
-    group.append(reading, needle);
+    group.append(needle);
     toolLayer.appendChild(group);
 
     const a = angles[index];
@@ -630,13 +660,19 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       const off = vec.mul(vec.add(u, e2), -lift);
       group.setAttribute('transform', `translate(${fmt(off[0])} ${fmt(off[1])}) rotate(${fmt(spin)} ${fmt(V[0])} ${fmt(V[1])})`);
     };
+    // The corner's own arc and fill are drawn WITH the needle, from the side the zero line lies on (the same way
+    // round), so the mark grows as the angle is read (user: "the arc drew come late and not sync").
+    const fromU = u === frame.u;
+    const markPts = fromU ? points : points.map((p, k) => (k === (index + 1) % 3 ? points[(index + 2) % 3] : k === (index + 2) % 3 ? points[(index + 1) % 3] : p));
     const setReading = (phi) => {
       const tip = at(phi, R + 10);
       needle.setAttribute('x2', fmt(tip[0])); needle.setAttribute('y2', fmt(tip[1]));
-      const r = R * 0.46;
-      reading.setAttribute('d', phi < 0.01 ? '' : `M ${P(V)} L ${P(at(0, r))} A ${r} ${r} 0 0 ${sweep} ${P(at(phi, r))} Z`);
+      const f = Math.max(0.02, Math.min(1, phi / theta));
+      a.arc.setAttribute('d', cornerArc(markPts, index, CORNER_RADIUS, f));
+      a.wedge.setAttribute('d', wedgePath(markPts, index, CORNER_RADIUS, f));
     };
-    setReading(0);
+    const rest = at(0, R + 10);                                      // the needle starts on the zero line (never unset)
+    needle.setAttribute('x2', fmt(rest[0])); needle.setAttribute('y2', fmt(rest[1]));
     angleClass(a, 'is-measuring', true);                             // the corner's "?" fades as the protractor comes
     // Set onto the corner: it comes in turned and lifted, then settles with its zero line on the first side.
     audio?.play('protractorSlide');
@@ -650,19 +686,21 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     setPose(0, 0);
     audio?.play('tapeLock');
     await wait(reduced() ? 0 : 400, signal);
-    // The needle sweeps from 0 to the other side: the protractor's own scale is the reading (no number beside it).
+    // The needle sweeps from 0 to the other side and the corner's arc grows with it: the scale is the reading
+    // (no number beside it).
+    setReading(0);
+    setHidden(a.arc, false);
+    setHidden(a.wedge, false);
     audio?.play('protractorSweep', { seconds: 1.8 });
     await tween({ duration: reduced() ? 0 : 1800, ease: easings.inOutCubic, signal, onUpdate: (t) => setReading(theta * t) });
     setReading(theta);
+    a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS));
+    a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS));
     await wait(reduced() ? 0 : 900, signal);                          // the reading is held on the scale
-    // Lift it off: the corner's mark is drawn in under it as it goes.
-    setHidden(a.arc, false);
-    setHidden(a.wedge, false);
-    await tween({ duration: reduced() ? 0 : 800, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+    // Lift it off: the arc it drew stays.
+    await tween({ duration: reduced() ? 0 : 700, ease: easings.inOutCubic, signal, onUpdate: (t) => {
       group.style.opacity = String(1 - t);
       setPose(0, 36 * t);
-      a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS, Math.max(0.02, t)));
-      a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS, Math.max(0.02, t)));
     } });
     group.remove();
     angleClass(a, 'is-measuring', false);
@@ -797,34 +835,39 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     /** Removes any tool or trace left by a screen that was skipped mid-measure. */
     clearTools() {
       toolLayer.replaceChildren();
-      fxLayer.querySelectorAll('.ws-trace').forEach((el) => el.remove());
+      cancelLights({ all: true });
       defs.querySelectorAll("clipPath").forEach((el) => el.remove());   // the tape's clips only: the steel gradient stays (without it the blade drew transparent)
     },
     clearTones() {
       for (const el of [...sides, ...sideLabels]) delete el.group.dataset.tone;
     },
     /** Names some sides: they stand out, the others step back, and a light runs along each named one. */
+    /** The lights' timing, so the flow waits for one to finish before the next starts. */
+    traceMs: Object.freeze({ side: TRACE_SIDE_MS, corner: TRACE_CORNER_MS }),
     emphasiseSides(indices) {
       sides.forEach((s, i) => s.group.classList.toggle('is-emphasis', indices.includes(i)));
       sideLabels.forEach((l, i) => l.group.classList.toggle('is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      clockwise(indices).forEach((i, n) => traceSide(i, { delay: n * 560, duration: 560 }));     // one after another, clockwise
+      clockwise(indices).forEach((i) => traceSide(i));     // queued: one after another, clockwise
     },
     emphasiseAngles(indices) {
       angles.forEach((a, i) => angleClass(a, 'is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      clockwise(indices, { corners: true }).forEach((i, n) => traceAngle(i, { delay: n * 480, duration: 480 }));
+      clockwise(indices, { corners: true }).forEach((i) => traceAngle(i));
     },
     clearEmphasis() {
+      cancelLights();                                   // the lights still waiting go; the running one finishes
       for (const s of sides) s.group.classList.remove('is-emphasis');
       for (const l of sideLabels) l.group.classList.remove('is-emphasis');
       for (const a of angles) angleClass(a, 'is-emphasis', false);
       tri.classList.remove('is-focusing');
     },
-    pulseSide: (i) => { traceSide(i); return playClassAnimation(sides[i].group, 'is-pulse', 620); },
-    pulseSideLabel: (i) => playClassAnimation(sideLabels[i].group, 'is-pulse', 620),
-    pulseAngle: (i) => { traceAngle(i); playClassAnimation(angles[i].mark, 'is-pulse', 700); return playClassAnimation(angles[i].group, 'is-pulse', 700); },
-    pulseAll: () => playClassAnimation(tri, 'is-closed', 620),
+    /** Light side i (queued; its length pops as its light starts). No flash of the line. */
+    pulseSide: (i) => traceSide(i),
+    /** A length's pop: none of its own if its side's light is lit or waiting (it pops with the light). */
+    pulseSideLabel: (i) => (lightPending(`side${i}`) ? undefined : playClassAnimation(sideLabels[i].group, 'is-pulse', 700)),
+    /** Light corner i (queued; its value pops as its light starts). No flash of the arc. */
+    pulseAngle: (i) => traceAngle(i),
     /** The question marks in the corners pop in one after another. */
     async popQuestionMarks({ signal } = {}) {
       for (const i of [0, 2, 1]) {

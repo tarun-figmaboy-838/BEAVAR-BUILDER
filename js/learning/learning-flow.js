@@ -90,6 +90,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   let current = null;
   let state = 'ENTERING';
   let feedbackState = 'ready';
+  let prepared = null;           // how the screen got its triangle: 'kept', 'morphed' (too small to keep), 'new' (QA)
   let live = {};                             // widgets of the running screen, for the QA hooks
   let dock = null;                           // the answer tags that carry over L19 → L22
   let plan = null;                           // the recap's bridge plan and its cards, kept by the handoff
@@ -245,10 +246,29 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       return;
     }
     const room = roomOf(screen);
+    prepared = 'new';
     const shown = canvas.visible.sides;
     const keepable = screen.keep && shown && (!screen.requires || classificationOf(screen.requires) === screen.requires);
+    if (keepable && screen.kind === 'drag' && screen.goal) {
+      // A kept shape far from the goal (a flat isosceles under an equilateral apex) would need the camera so far out
+      // that the shape sits small at the foot of an empty sheet: it eases into the screen's own start shape instead,
+      // framed big (user: "shape look very small").
+      const shapeK = cameraFor(room, canvas.points, screen).k;
+      const goalK = cameraFor(room, framed(screen, canvas.points), screen).k;
+      if (goalK < shapeK * 0.8) {
+        prepared = 'morphed';
+        const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
+        canvas.setVisible(startVisibility(screen), { merge: false });
+        await Promise.all([
+          canvas.morphTo(pts, { duration: 950, signal: signal() }),
+          canvas.moveCamera(cameraFor(room, framed(screen, pts), screen), { duration: 950, signal: signal() }),
+        ]);
+        return;
+      }
+    }
     if (keepable) {
       // The same triangle: only the camera moves to frame it for this screen.
+      prepared = 'kept';
       canvas.setVisible(startVisibility(screen), { merge: false });
       await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
       return;
@@ -336,7 +356,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     setTimeout(() => audio.play('sparkle'), reduced() ? 0 : 600);
   }
   const optionEl = (options, text) => [...options.element.querySelectorAll('.ws-option')].find((b) => b.textContent.trim() === text);
-  async function pulseLabelsInOrder(indices, gapMs = 750) {
+  async function pulseLabelsInOrder(indices, gapMs = canvas.traceMs.side + 80) {     // one light at a time
     for (const i of indices) {
       canvas.pulseSide(i);
       canvas.pulseSideLabel(i);
@@ -344,7 +364,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await pause(gapMs);
     }
   }
-  async function pulseAnglesInOrder(indices, gapMs = 750) {
+  async function pulseAnglesInOrder(indices, gapMs = canvas.traceMs.corner + 80) {
     for (const i of indices) {
       canvas.pulseAngle(i);
       audio.play('bloop');
@@ -355,9 +375,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   /** Points the learner back at the measurements the answer rests on. */
   async function reinforce(kind) {
     const m = canvas.measured;
-    if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER, 480);
-    else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER, 480);
-    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices(), 750); }
+    if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER);
+    else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER);
+    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices()); }
     else if (kind === 'rightAngle' && m.rightAt >= 0) { canvas.emphasiseAngles([m.rightAt]); await pulseAnglesInOrder([m.rightAt]); }
     else if (kind === 'obtuseAngle' && m.obtuseAt >= 0) { canvas.emphasiseAngles([m.obtuseAt]); await pulseAnglesInOrder([m.obtuseAt]); }
     await pause(200);
@@ -549,24 +569,28 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     async draw(screen) {
       setState('DEMONSTRATING');
       await canvas.drawIn({ signal: signal() });
-      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => { canvas.pulseAll(); canvas.sparkleVertices(); } }] });
+      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => canvas.sparkleVertices() }] });   // its corners twinkle (the outline's light is L02's "closed")
       await settle(screen.narration);
     },
 
     async count(screen) {
       setState('DEMONSTRATING');
+      // One light at a time: on "closed" a light runs once round the whole outline (back to where it started, no
+      // flash); only when it is home are the sides counted, each lit on its own as its number appears.
+      let closedDone = Promise.resolve();
       let counting = Promise.resolve();
+      const SIDE_MS = canvas.traceMs.side;                      // emphasiseSides runs its light along a side in this time
       const countSides = async () => {
+        await closedDone;
         for (const i of SIDE_ORDER) {
-          canvas.emphasiseSides([i]);
-          canvas.pulseSide(i);
+          canvas.emphasiseSides([i]);                           // this side forward, its light runs along it
           audio.play('bloop');
           await canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1));
-          await pause(600);
+          await pause(SIDE_MS);                                 // its light has finished before the next side is counted
         }
       };
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
-        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); canvas.pulseAll(); setTimeout(() => canvas.clearEmphasis(), 500); } },
+        { phrase: 'closed', run: () => { canvas.emphasiseSides([0, 1, 2]); closedDone = pause(SIDE_MS * 3 + 120).then(() => canvas.clearEmphasis()).catch(() => {}); } },
         { phrase: '3', run: () => { counting = countSides(); } },
       ] });
       setState('NARRATING');
@@ -646,7 +670,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       let comparing = Promise.resolve();
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
         { phrase: 'All three angles', run: () => { comparing = eachAngle(); } },
-        { phrase: 'acute', run: () => { canvas.emphasiseAngles([0, 1, 2]); CORNER_ORDER.forEach((i) => canvas.pulseAngle(i)); } },
+        { phrase: 'acute', run: () => canvas.emphasiseAngles([0, 1, 2]) },      // the light goes round the corners one by one
       ] });
       setState('NARRATING');
       await withSignal(spoken.finished, signal());
@@ -692,18 +716,18 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
             canvas.pulseSide(i);
             canvas.pulseSideLabel(i);
             audio.play('bloop');
-            await pause(720);
+            await pause(canvas.traceMs.side + 80);
           }
         }
         if (screen.highlightEqual) {
           const equal = equalSideIndices();
           canvas.emphasiseSides(equal);
-          await pulseLabelsInOrder(equal, 720);
+          await pulseLabelsInOrder(equal);
         }
         if (screen.highlightAngles) {
           const which = screen.highlightAngles === 'right' ? [m.rightAt] : screen.highlightAngles === 'obtuse' ? [m.obtuseAt] : screen.highlightAngles;
           canvas.emphasiseAngles(which.filter((i) => i >= 0));
-          await pulseAnglesInOrder(which.filter((i) => i >= 0), 720);
+          await pulseAnglesInOrder(which.filter((i) => i >= 0));
         }
       };
       const cues = [
@@ -780,22 +804,17 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       const nameFigure = (k) => {
         if (tags[k]) return;
         const f = screen.figures[k];
-        canvas.figures[k].group.classList.add('is-named');
-        canvas.figures.forEach((g, i) => g.group.classList.toggle('is-receding', i !== k && !tags[i]));
-        audio.play('stamp');
+        audio.play('stamp');                                  // the drawn shapes stay put: only the name tag pops
         tags[k] = createBadge({ overlayEl: board.overlayEl, text: f.name, tone: f.tone, at: { left: Math.round(items[k].cx), top: Math.round(items.bottom + 18), center: true } });
       };
       await narrate(screen.narration, { cues: screen.figures.map((f, k) => ({ phrase: f.cue, run: () => nameFigure(k) })) });
       screen.figures.forEach((_, k) => nameFigure(k));
-      canvas.figures.forEach((g) => g.group.classList.remove('is-receding'));
       await settle(screen.narration);
     },
 
     /** CFU01: every triangle on the bench, three trays below; a wrong tray is spoken to; help after three. */
     async sort(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       const misses = new Map();
       let failures = 0;
       let busy = false;
@@ -827,8 +846,15 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         onAllSorted: () => resolveDone(),
       });
       live.sorter = sorter;
-      // The deal: a soft card-flick per card as each lands (ws-deal, 120 ms apart).
+      sorter.setEnabled(false);
+      // The deal first: a soft card-flick per card as each lands (ws-deal, 120 ms apart); then the question is asked
+      // over the dealt cards; then they can be sorted.
       screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 120));
+      await withSignal(sorter.entered, signal());
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      sorter.setEnabled(true);
       async function onMiss(card) {
         if (busy) return;
         busy = true;
@@ -876,15 +902,20 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
 
     /** CFU03: pick every acute-angled triangle; CHECK; wrong or missing picks are spoken to; help after three. */
     async multi(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       let resolveChecked;
       let checked = new Promise((resolve) => { resolveChecked = resolve; });
+      // The cards pop in first, then the question is asked over them (as the answer screens), then they can be picked.
       const grid = createMultiGrid({ overlayEl: board.overlayEl, cards: screen.cards, audio, onChange: (selection) => check.setEnabled(selection.size > 0) });
+      grid.setEnabled(false);
       const check = createPillButton({ overlayEl: board.overlayEl, text: LEARNING_COPY.check, tone: 'check', at: { center: true, top: FOOT }, enabled: false, onPress: () => { audio.play('uiTap'); resolveChecked(); } });
       live.grid = grid;
       live.check = check;
+      await withSignal(grid.entered, signal());
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      grid.setEnabled(true);
       ghostGuide(pointAt('.ws-pick'), { firstMs: 7000 });
       let failures = 0;
       let assisted = false;
@@ -1026,9 +1057,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
 
     /** CFU06: two triangles, four tags; each triangle takes one tag for its sides and one for its angles. */
     async label(screen) {
-      await narrate(screen.narration);
-      setState('INTERACTING');
-      setFeedback('interacting');
+      setState('DEMONSTRATING');
       let failures = 0;
       let busy = false;
       let resolveDone;
@@ -1048,6 +1077,12 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         onComplete: () => resolveDone(),
       });
       live.labels = boardEl;
+      boardEl.setEnabled(false);
+      await withSignal(boardEl.entered, signal());       // the boards and tags in first, then the question over them
+      await narrate(screen.narration);
+      setState('INTERACTING');
+      setFeedback('interacting');
+      boardEl.setEnabled(true);
       async function onMiss() {
         if (busy) return;
         busy = true;
@@ -1290,6 +1325,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         measured: canvas.measured,
         points: canvas.points,
         camera: canvas.camera,
+        prepared,
         results: JSON.parse(JSON.stringify(results)),
       }),
       dragTarget(vertexIndex) {

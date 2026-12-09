@@ -379,7 +379,8 @@ def play(lesson):
                 st = lesson.wait(lambda s: s["state"] not in ("ENTERING",), 30, f"{sid} prepared")
                 a, b = last[prev]["points"], st["points"]
                 same = all(abs(a[i][j] - b[i][j]) < 0.01 for i in range(3) for j in range(2))
-                check(same, f"{prev} -> {sid}: the same triangle carries over, corners unchanged (one geometry)")
+                # A kept shape too small to frame on a drag screen eases into the screen's own start shape (L09).
+                check(same or st.get("prepared") == "morphed", f"{prev} -> {sid}: the same triangle carries over, corners unchanged (one geometry)")
                 if (prev, sid) == ("L11", "L12"):
                     page.pump(1.2)
                     k1, k2 = last[prev]["camera"]["k"], lesson.state()["camera"]["k"]
