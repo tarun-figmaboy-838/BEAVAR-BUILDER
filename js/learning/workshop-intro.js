@@ -39,8 +39,8 @@ const TALK_ZOOM = 1.1;
  *  heads (its body no lower than `bottom`) and its tail reaches down past the helmet to the speaker's mouth (`tip`,
  *  just outside the face), so it is clear who speaks and no bubble covers a face. */
 const SPEAKERS = Object.freeze({
-  builder: { tip: { x: 1058, y: 352 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
-  left: { tip: { x: 528, y: 445 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
+  builder: { tip: { x: 1052, y: 356 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
+  left: { tip: { x: 520, y: 442 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
   right: { tip: { x: 1278, y: 438 }, bottom: 182, tail: { at: 0.12, lean: -1 } },
 });
 /** One speaker's bubble options at `zoom`. */

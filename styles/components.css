@@ -84,6 +84,8 @@
 }
 /* The crew's huddle (js/learning/workshop-intro.js): two short lines, so each bubble fits the sky over the heads. */
 .speech-bubble--huddle { max-width: 400px; }
+/* Its long tail: a soft, tight shadow (the hard offset one read as a ghost copy of the tail beside it). */
+.speech-bubble--huddle .speech-bubble__shape { filter: drop-shadow(0 0 0.5px #b07800) drop-shadow(0 3px 3px rgba(60, 40, 0, 0.22)); }
 .speech-bubble__shape {
   position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none;
   filter: drop-shadow(0 0 0.5px #b07800) drop-shadow(7px 10px 0 rgba(150, 95, 0, 0.3));

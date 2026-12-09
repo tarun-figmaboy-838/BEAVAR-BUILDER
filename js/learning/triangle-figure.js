@@ -59,6 +59,33 @@ export function insideLabelPoint(vertices, i, { radius, fontSize, text = '00°' 
  * upper corner, or level with a lower corner beside it (never down into the name tag under the figure).
  * `points` is updated in place.
  */
+/** Whether a value's box (half-size hw x hh, centred on `at`) lies inside the triangle, clear of all three sides. */
+function boxInTriangle(vertices, at, hw, hh) {
+  const [cx, cy] = vertices.reduce(([x, y], p) => [x + p[0] / 3, y + p[1] / 3], [0, 0]);
+  for (let i = 0; i < 3; i += 1) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % 3];
+    let n = [a[1] - b[1], b[0] - a[0]];
+    const len = Math.hypot(n[0], n[1]) || 1;
+    n = [n[0] / len, n[1] / len];
+    if ((cx - a[0]) * n[0] + (cy - a[1]) * n[1] < 0) n = [-n[0], -n[1]];           // the side's inward normal
+    const reach = Math.abs(n[0]) * hw + Math.abs(n[1]) * hh;                          // the box's extent towards it
+    if ((at[0] - a[0]) * n[0] + (at[1] - a[1]) * n[1] < reach + 1) return false;
+  }
+  return true;
+}
+
+/** Just outside corner i: above an upper corner, under a lower corner (leaning outwards, so the shape keeps the
+ *  card's width: beside it, a flat triangle's values took half the card), out past a side corner. */
+function outsideLabelPoint(vertices, i, text, fontSize) {
+  const { bisector } = cornerFrame(vertices, i);
+  const w = text.length * fontSize * 0.29 + 3;
+  const h = fontSize * 0.5 + 2;
+  const [vx, vy] = vertices[i];
+  if (bisector[1] < -0.2) return [vx + (bisector[0] > 0 ? -1 : 1) * w * 0.55, vy + h + 6];
+  return [vx - bisector[0] * (w + 10), vy - bisector[1] * (h + 12)];
+}
+
 function placeClearOfEachOther(vertices, points, texts, degrees, fontSize) {
   const half = (i) => [texts[i].length * fontSize * 0.29 + 3, fontSize * 0.5 + 2];
   const overlap = (i, j) => {
@@ -179,6 +206,11 @@ function labelLayout(vertices, m, { labels, arcs, square, stroke, labelSize, rad
   if (labels === 'angles' || labels === 'both') {
     const texts = [0, 1, 2].map((i) => formatDeg(m.shownDeg[i]));
     const points = [0, 1, 2].map((i) => insideLabelPoint(vertices, i, { radius: (arcs || (square && m.rightAt === i)) ? radius : 0, fontSize: labelSize, text: texts[i] }));
+    // A flat or small figure can leave no room inside a corner: its value would cross the far side or drift off
+    // towards another corner (a 30° beside a shallow 120°). That value sits just outside its own corner instead.
+    for (let i = 0; i < 3; i += 1) {
+      if (!boxInTriangle(vertices, points[i], texts[i].length * labelSize * 0.29 + 2, labelSize * 0.5)) points[i] = outsideLabelPoint(vertices, i, texts[i], labelSize);
+    }
     placeClearOfEachOther(vertices, points, texts, m.shownDeg, labelSize);
     for (let i = 0; i < 3; i += 1) out.push({ kind: 'angle', i, text: texts[i], at: points[i] });
   }
