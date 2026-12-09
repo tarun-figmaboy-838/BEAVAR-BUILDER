@@ -36,12 +36,12 @@ const AT_BRIDGE = pose(540 - ORIGIN.y - BRIDGE.zoom * (BRIDGE.y - ORIGIN.y), 0, 
 /** The outro's push-in while the builder speaks. */
 const TALK_ZOOM = 1.1;
 /** The huddle's talkers and their bubbles (stage px in the scene at zoom 1). Each bubble sits in the sky above the
- *  heads (its body no lower than `bottom`) and its tail reaches down past the helmet to the speaker's mouth (`tip`,
- *  just outside the face), so it is clear who speaks and no bubble covers a face. */
+ *  heads (its body no lower than `bottom`) and its tail comes down past the helmet and ends ON the speaker's mouth
+ *  (`tip`: the corner of the smile, or the cheek right at it), clear of the eyes, so it is clear who speaks. */
 const SPEAKERS = Object.freeze({
-  builder: { tip: { x: 1052, y: 356 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
-  left: { tip: { x: 520, y: 442 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
-  right: { tip: { x: 1278, y: 438 }, bottom: 182, tail: { at: 0.12, lean: -1 } },
+  builder: { tip: { x: 1030, y: 366 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
+  left: { tip: { x: 496, y: 435 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
+  right: { tip: { x: 1306, y: 442 }, bottom: 178, tail: { at: 0.88, lean: 1 } },
 });
 /** One speaker's bubble options at `zoom`. */
 const bubbleAt = (who, zoom) => ({
