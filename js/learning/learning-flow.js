@@ -15,6 +15,7 @@
 import { LEARNING_SCREENS, LEARNING_COPY, SHAPE_TAGS } from './learning-content.js';
 import { layoutFromSpec, goalMet, measure, snapVertex, solutionFor } from './triangle-model.js';
 import { fitRow } from './triangle-figure.js';
+import { sideLabelPoint, outwardNormal } from './triangle-draw.js';
 import {
   createPillButton, createBadge, createPraise, createOptions, createTagDock,
   createMultiGrid, createSortBoard, createLabelBoard, createBridgeDrawing, createGhostHand, createRecapBoard, BRIDGE_PLAN } from './workshop-widgets.js';
@@ -28,23 +29,24 @@ const ROOM = Object.freeze({
   // a little past the 640 stage).
   open: { x: 150, y: 4, w: 1260, h: 636 },
   // Big: the shape takes the board, leaving room under it only for its name tag / answers (user: "show diagram big").
-  center: { x: 150, y: 4, w: 1260, h: 520 },
+  center: { x: 150, y: 4, w: 1260, h: 505 },
   // A drag: the shape takes the sheet down to the foot while it is worked on (nothing goes under it yet); solved, it
   // eases up into \`center\` to leave the lane for its praise / name (the screen after frames it the same way).
   drag: { x: 150, y: 4, w: 1260, h: 600 },
-  stack: { x: 150, y: 0, w: 1260, h: 510 },
+  stack: { x: 150, y: 0, w: 1260, h: 495 },
   side: { x: 24, y: 4, w: 900, h: 624 },
   // The classic question layout: the shape centred on top; its kept answers (name plates) in a row under it, the
   // answers to pick in a row under those (`classicDock`: with a row of kept answers, the shape leaves room for it).
-  classic: { x: 150, y: 0, w: 1260, h: 520 },
-  classicDock: { x: 150, y: 0, w: 1260, h: 440 },
+  classic: { x: 150, y: 0, w: 1260, h: 505 },
+  classicDock: { x: 150, y: 0, w: 1260, h: 425 },
 });
 const MAX_ZOOM = 1.6;
 /** The answers' lane at the foot of the paper (every question screen, and the CHECK / go buttons: one place). */
-const ANSWER_TOP = VIEW.height - 84;
+const ANSWER_TOP = VIEW.height - 96;          // 84 px pills (the other lessons' size), ending 28 px above the paper's foot
 /** Kept answers (name plates) in a row over the answers' lane. */
 const PLATE_TOP = ANSWER_TOP - 78;
-const LABEL_MARGIN = 62;                   // world px kept round the shape for its lengths
+const LABEL_MARGIN = 62;                   // world px kept round the shape for its lengths (the tape's screen)
+const PROTRACTOR_ROOM = 100;               // world px over and beside a corner for the protractor (radius <= 90)
 const WORLD_CENTRE = Object.freeze({ cx: 780, cy: 320 });
 const DRAG_BOUNDS = Object.freeze({ left: 70, top: 24, right: VIEW.width - 70, bottom: VIEW.height - 70 });
 const COLUMN = Object.freeze({ left: 960, top: 96 });   // the answers / tags column beside the shape (side layout)
@@ -161,9 +163,38 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     return ROOM[screen.layout] ?? (OPEN_KINDS.has(screen.kind) ? ROOM.open : screen.kind === 'drag' ? ROOM.drag : ROOM.center);
   };
   /** The room of the screen after this one (a zoom into its triangle ends where that screen frames it). */
-  const nextRoom = (screen) => roomOf(LEARNING_SCREENS[LEARNING_SCREENS.indexOf(screen) + 1] ?? screen.next ?? {});
-  function cameraFor(room, pts = canvas.points) {
-    return canvas.cameraToFit(canvas.box(LABEL_MARGIN, pts), room, MAX_ZOOM);
+  const nextScreen = (screen) => LEARNING_SCREENS[LEARNING_SCREENS.indexOf(screen) + 1] ?? screen.next ?? {};
+  const nextRoom = (screen) => roomOf(nextScreen(screen));
+  /**
+   * What the camera frames: the triangle's real ink (its corner dots and its lengths, wherever they sit), not a
+   * uniform margin, so the shape fills the room (no empty band over a top corner that has no length above it).
+   * A guided corner's target (drags) keeps room for its dot and lengths; the measuring screens keep room for their
+   * tools (the protractor's half-disc over a corner, the tape's case past a corner).
+   */
+  function inkBox(pts, screen) {
+    const tri = pts.slice(0, 3);
+    const xs = [];
+    const ys = [];
+    const add = (x, y, hw, hh) => { xs.push(x - hw, x + hw); ys.push(y - hh, y + hh); };
+    tri.forEach(([x, y]) => add(x, y, 22, 22));                        // the corner's dot, and its pulse
+    for (let i = 0; i < 3; i += 1) {                                   // the length, placed as render() places it ("4.5 cm")
+      const n = outwardNormal(tri, i);
+      const nx = Math.abs(n[0]);
+      const [lx, ly] = sideLabelPoint(tri, i, 34 + Math.abs(n[1]) * 18 + nx * (1 - nx) * 57);
+      add(lx + n[0] * 57, ly, 60, 22);
+    }
+    pts.slice(3).forEach(([x, y]) => add(x, y, 60, 60));               // a drag's target corner
+    if (screen?.kind === 'measureAngles') tri.forEach(([x, y]) => { xs.push(x - PROTRACTOR_ROOM, x + PROTRACTOR_ROOM); ys.push(y - PROTRACTOR_ROOM); });
+    if (screen?.kind === 'measureSides') tri.forEach(([x, y]) => add(x, y, LABEL_MARGIN + 24, LABEL_MARGIN));
+    // Left and right kept equal about the shape's own middle, so the shape (and what is centred under it) stays
+    // centred on the sheet; top and bottom are the real ink (that is where the room was going to waste).
+    const mid = (Math.min(...tri.map((p) => p[0])) + Math.max(...tri.map((p) => p[0]))) / 2;
+    const half = Math.max(mid - Math.min(...xs), Math.max(...xs) - mid);
+    const y = Math.min(...ys);
+    return { x: mid - half, y, w: half * 2, h: Math.max(...ys) - y };
+  }
+  function cameraFor(room, pts = canvas.points, screen = current) {
+    return canvas.cameraToFit(inkBox(pts, screen), room, MAX_ZOOM);
   }
   /** A solved drag: the shape eases up into the \`center\` room, leaving the lane under it for what is said of it. */
   async function makeRoomUnder() {
@@ -219,7 +250,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     if (keepable) {
       // The same triangle: only the camera moves to frame it for this screen.
       canvas.setVisible(startVisibility(screen), { merge: false });
-      await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points)), { duration: 950, signal: signal() });
+      await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
       return;
     }
     if (shown || canvas.figures.length) {
@@ -229,7 +260,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     canvas.setZoom(1);
     const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
     canvas.setPoints(pts);
-    canvas.setCamera(cameraFor(room, framed(screen, pts)));
+    canvas.setCamera(cameraFor(room, framed(screen, pts), screen));
     if (screen.kind === 'draw') {
       canvas.setVisible({ sides: false, vertices: false }, { merge: false, instant: true });
       return;
@@ -375,10 +406,10 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
    * The camera move into figure `k` that ends exactly where the live triangle (`spec`, about to replace it) will
    * sit in `room`; then the live one takes its place. Same shape, same place: the cut cannot be seen.
    */
-  async function zoomIntoFigure(k, spec, room, { duration = 1500 } = {}) {
+  async function zoomIntoFigure(k, spec, room, { duration = 1500, next = null } = {}) {
     const figure = canvas.figures[k];
     const livePts = layoutFromSpec(spec, { ...WORLD_CENTRE, pxPerCm: canvas.basePxPerCm });
-    const target = cameraFor(room, livePts);
+    const target = next ? cameraFor(room, framed(next, livePts), next) : cameraFor(room, livePts);   // ends where the next screen frames it
     // The live corners are the figure's, scaled by r and shifted by c: P = r·F + c. Seen through `target`,
     // P lands at target.k·(r·F + c) + target.t, so the end camera is k = target.k·r, t = target.k·c + target.t.
     const r = canvas.basePxPerCm / figure.item.pxPerCm;
@@ -560,7 +591,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await withSignal(drawing, signal());
       await withSignal(Promise.race([exploreSaid, spoken.finished]), signal());
       setState('DEMONSTRATING');
-      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen));
+      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen), { next: nextScreen(screen) });
       await withSignal(spoken.finished, signal());
       await settle('');
     },
@@ -584,7 +615,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await narrate(first, { focus: 'sides' });
       await withSignal(drawing, signal());
       await narrate(second, { focus: 'angles' });
-      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen));
+      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen), { next: nextScreen(screen) });
       await canvas.popQuestionMarks({ signal: signal() });
       await settle('');
     },
@@ -644,6 +675,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       options.markCorrect(question.correct);
       if (outcome.assisted) audio.play('snapEqual');
       else cheerOn(optionEl(options, question.correct));
+      await pause(700);                                   // the green pill and its confetti are seen before the voice
       await say(question.right ?? LEARNING_COPY.feedback.correct, 'correct');
       await reinforce(question.reinforce);
       await settle('');
@@ -954,7 +986,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         options.markCorrect(question.correct);
         if (outcome.assisted) audio.play('snapEqual');
         else cheerOn(optionEl(options, question.correct));
-        await pause(380);
+        await pause(700);
         const tone = tags[q]?.tone ?? TAG_TONE[question.correct];
         const tag = await options.keepAsTag(question.correct, { tone });
         if (tag) { await dock.adopt(tag); audio.play('stamp'); }
@@ -1057,7 +1089,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (assisted) audio.play('correct');
       else {
         checkpointCheer();
-        if (screen.success.praise) live.praise = createPraise({ overlayEl: board.overlayEl, text: screen.success.praise, at: { left: VIEW.width / 2, top: 420, center: true } });
+        if (screen.success.praise) live.praise = createPraise({ overlayEl: board.overlayEl, text: screen.success.praise, at: { left: VIEW.width / 2, top: ANSWER_TOP + 20, center: true } });   // in the tags' lane, empty now (not between the boards)
       }
       await narrate(screen.success.narration, { tone: 'correct' });
       await settle(screen.success.narration);

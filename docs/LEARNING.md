@@ -34,7 +34,7 @@ nothing moves on by itself; Back replays the previous screen from its start (js/
 | L01 | draw | the triangle is drawn corner → side → corner with the pencil; "This is a triangle." |
 | L02 | count | sides counted 1, 2, 3 as "3 straight sides" is said; the closed shape is highlighted |
 | L03 | types | three different triangles drawn left to right; on "Let's explore them!" the camera moves into the first |
-| L04 | measureSides | a construction tape measure along each side: case, blade with cm marks, lock, length, reel back |
+| L04 | measureSides | a construction tape measure along each side: case, blade with cm marks, lock, reel back; the length pops only once the tape has gone |
 | L05 | question | "What do you notice about the sides?" (right / wrong spoken; a wrong option stays out) |
 | L06 | discover | three tones; "A triangle with three unequal sides is called a scalene triangle." → Scalene Triangle |
 | L07 | drag | "What if two sides of this triangle were equal?" → drag; the equal sides light up; praise |
@@ -45,7 +45,7 @@ nothing moves on by itself; Back replays the previous screen from its start (js/
 | CFU01 | sort | four triangles on the bench (order never over their own tray), three trays; drag or tap-tap |
 | CFU02 | drag | "Drag any vertex to make this an isosceles triangle." |
 | T01 | bridgeAngles | the three kinds by sides (lengths only); "But what about their angles?"; camera into the first; ? in each corner |
-| L11 | measureAngles | "Let's measure them."; a protractor on each corner (centre on the vertex, base on a side), readings in turn |
+| L11 | measureAngles | "Let's measure them."; a protractor on each corner (centre on the vertex, base on a side), the needle sweeps, it lifts off; the value pops only once it has gone |
 | L12 | question | the camera zooms out (the shape does not change); "What do you notice about the angles?" |
 | L13 | compare90 | a dashed 90° corner is laid against each angle: all smaller |
 | L14 | discover | → Acute-Angled Triangle |
@@ -115,9 +115,17 @@ learning-flow.js) that leaves exactly the lane its screen needs:
   values included); the plates in one line under them.
 - boards (sort, multi-select, label, recap): sized to the sheet in workshop-widgets.js.
 
-Angle values sit on their corner's bisector at the point where the whole text box keeps the same gap from the
-arc or square in every corner (`insideLabelPoint`), so a value never touches its arc in one corner and floats in
-another.
+The camera frames the shape's real ink (`inkBox` in learning-flow.js): its corner dots and its lengths where
+they really sit, not a uniform margin, so there is no empty band over a top corner. Left and right stay equal
+about the shape's middle (the shape and what is centred under it stay centred); the measuring screens add room
+for their tool (the protractor's half-disc, the tape's case).
+
+Angle values keep the same 9 px gap from the arc or square in every corner (`insideLabelPoint`): on the
+bisector when the text box fits there, otherwise slid round the arc towards the roomier side of a narrow corner
+(never pushed out along the bisector, where it floated). Lengths keep their edge 34 px off the side, so a value
+that changes in a drag ("4.9 cm" to "5 cm") only grows or shrinks sideways. A tool and its number are never on
+the paper together: the tape reels back and leaves, the protractor lifts off (the corner's "?" fades as it comes),
+and only then does the length or the angle pop.
 
 ## Modules
 

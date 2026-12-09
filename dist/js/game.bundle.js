@@ -9183,33 +9183,45 @@ const { svgEl, fmt, sideLabelPoint, arcPath, squarePoints, tickSegment, outwardN
 const MAX_SCALE = PX_PER_CM * 0.78;     // small shapes are never blown up past this
 
 /**
- * Where an angle's value sits inside its corner: on the bisector, at the nearest point where the whole text box keeps
- * the SAME gap from the arc (or the square) in every corner, and stays clear of both sides. (A fixed distance along
- * the bisector is not enough: a value beside a low corner turns a wide face to the arc and touched it, while the one
- * under the apex stood off; the box is tested, not its centre.) `text` sets the box's width.
+ * Where an angle's value sits inside its corner: its text box keeps the SAME small gap from the arc (or the square)
+ * in every corner, and stays clear of both sides. It sits on the bisector when it fits there; in a narrow corner
+ * (a low 60° between the base and a slope) it slides round the arc towards the roomier side until it fits, rather
+ * than being pushed out along the bisector and floating away from its arc (user: "74 look perfect but 28 look
+ * far"). Only if no place round the arc fits does it move outwards. `text` sets the box's width.
  */
 function insideLabelPoint(vertices, i, { radius, fontSize, text = '00°' }) {
-  const { u, w, bisector } = cornerFrame(vertices, i);
+  const { u, w, theta, bisector } = cornerFrame(vertices, i);
   const hw = text.length * fontSize * 0.29 + 2;
   const hh = fontSize * 0.5;
   const arcGap = radius > 0 ? fontSize * 0.3 : 0;
-  const sideGap = 0;                                   // the box is already a little wider than the glyphs
+  const sideGap = fontSize * 0.12;                     // with the glyphs' own margin, clear of the side's stroke
   const inward = (dir, other) => { const n = [-dir[1], dir[0]]; return n[0] * other[0] + n[1] * other[1] > 0 ? n : [-n[0], -n[1]]; };
   const normals = [inward(u, w), inward(w, u)];
   const corners = [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]];
-  const clearAt = (d) => {
-    const cx = bisector[0] * d;
-    const cy = bisector[1] * d;
-    if (Math.hypot(Math.max(0, Math.abs(cx) - hw), Math.max(0, Math.abs(cy) - hh)) < radius + arcGap) return false;
-    return normals.every((n) => Math.min(...corners.map(([ox, oy]) => (cx + ox) * n[0] + (cy + oy) * n[1])) >= sideGap);
+  const offArc = (cx, cy) => Math.hypot(Math.max(0, Math.abs(cx) - hw), Math.max(0, Math.abs(cy) - hh)) >= radius + arcGap;
+  const inside = (cx, cy) => normals.every((n) => Math.min(...corners.map(([ox, oy]) => (cx + ox) * n[0] + (cy + oy) * n[1])) >= sideGap);
+  // The nearest point along a ray where the box keeps its gap from the arc (the box is tested, not its centre).
+  const reach = (dir, ok) => {
+    let lo = 0;
+    let hi = (radius + fontSize) * 10;
+    for (let step = 0; step < 28; step += 1) {
+      const mid = (lo + hi) / 2;
+      if (ok(dir[0] * mid, dir[1] * mid)) hi = mid; else lo = mid;
+    }
+    return [dir[0] * hi, dir[1] * hi];
   };
-  let lo = 0;
-  let hi = (radius + fontSize) * 10;
-  for (let step = 0; step < 28; step += 1) {
-    const mid = (lo + hi) / 2;
-    if (clearAt(mid)) hi = mid; else lo = mid;
+  const base = Math.atan2(bisector[1], bisector[0]);
+  const limit = theta / 2 - 0.05;
+  const STEP = Math.PI / 90;                           // 2°
+  for (let k = 0; k * STEP <= limit; k += 1) {
+    for (const sign of k === 0 ? [1] : [1, -1]) {
+      const phi = base + sign * k * STEP;
+      const [cx, cy] = reach([Math.cos(phi), Math.sin(phi)], offArc);
+      if (inside(cx, cy)) return [vertices[i][0] + cx, vertices[i][1] + cy];
+    }
   }
-  return [vertices[i][0] + bisector[0] * hi, vertices[i][1] + bisector[1] * hi];
+  const [cx, cy] = reach(bisector, (x, y) => offArc(x, y) && inside(x, y));
+  return [vertices[i][0] + cx, vertices[i][1] + cy];
 }
 
 /**
@@ -9619,10 +9631,16 @@ function createTriangleCanvas({ host, width, height, audio }) {
       const l = sideLabels[i];
       l.group.dataset.hue = String(sideHue[i]);
       l.text.textContent = measured.shownCm[i];
-      // The number sits clear of the line and its equal-side tick whichever way the side runs.
+      // The number sits clear of the line and its equal-side tick whichever way the side runs: its edge nearest
+      // the line stays 34 px off it, and a longer or shorter number ("4.9 cm" -> "5 cm" in a drag) only grows or
+      // shrinks sideways from that edge (it never hops up or down the slope).
       const normal = outwardNormal(points, i);
-      const gap = 34 + Math.abs(normal[0]) * (l.text.textContent.length * 9.5) + Math.abs(normal[1]) * 18;   // >= 16 px of paper past the tick
-      const [sx, sy] = sideLabelPoint(points, i, gap);
+      const half = l.text.textContent.length * 9.5;                   // half the number's width
+      const nx = Math.abs(normal[0]);
+      const gap = 34 + Math.abs(normal[1]) * 18 + nx * (1 - nx) * half;
+      const [px, py] = sideLabelPoint(points, i, gap);
+      const sx = px + normal[0] * half;
+      const sy = py;
       l.group.style.setProperty('--ox', `${fmt(-normal[0] * gap * 0.75)}px`);
       l.group.style.setProperty('--oy', `${fmt(-normal[1] * gap * 0.75)}px`);
       l.text.setAttribute('x', fmt(sx)); l.text.setAttribute('y', fmt(sy));
@@ -9927,7 +9945,8 @@ function createTriangleCanvas({ host, width, height, audio }) {
   /**
    * A construction tape measure is laid along side i: its case sits at one end, the blade runs out beside the
    * side to its far corner with a tick every half centimetre and a number every centimetre (drawn at the
-   * lesson's scale, so the blade reads the side's true length), locks, the length appears, and it reels back.
+   * lesson's scale, so the blade reads the side's true length), locks, holds, and reels back; only then does the
+   * length pop out of the side.
    */
   async function measureSide(index, { signal } = {}) {
     const a = points[index];
@@ -9937,40 +9956,43 @@ function createTriangleCanvas({ host, width, height, audio }) {
     const length = vec.dist(start, end);
     const n = outwardNormal(points, index);
     const s = vec.dot(n, vec.perp(dir)) >= 0 ? 1 : -1;                  // which side of the blade's line is outside
-    const OFFSET = 18;
-    const BLADE = 30;
+    const OFFSET = 9;                                                    // the blade lies close along the side: its outer edge stays inside the length's 34 px gap
+    const BLADE = 24;                                                    // a hand tool's blade: about 0.45 of the case
+    const GAP = 15;                                                      // the case's slot sits this far before the zero mark, clear of the corner's dot
+    const TUCK = 6;                                                      // the blade starts inside the case, so it always runs out of the slot
     const angle = (Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
     const origin = vec.add(start, vec.mul(n, OFFSET));
     const clipId = `ws-tape-clip-${(clipCount += 1)}`;
     const clip = svgEl('clipPath', { id: clipId });
-    const clipRect = svgEl('rect', { x: -2, y: -200, width: 0, height: 400 });
+    const clipRect = svgEl('rect', { x: -GAP - TUCK, y: -200, width: 0, height: 400 });
     clip.appendChild(clipRect);
     defs.appendChild(clip);
     const group = svgEl('g', { class: 'ws-tape', transform: `translate(${fmt(origin[0])} ${fmt(origin[1])}) rotate(${fmt(angle)})` });
     const y0 = s > 0 ? 0 : -BLADE;
     const blade = svgEl('g', { 'clip-path': `url(#${clipId})` });
-    blade.appendChild(svgEl('rect', { class: 'ws-tape__blade', x: 0, y: y0, width: fmt(length + 4), height: BLADE, rx: 2 }));
-    blade.appendChild(svgEl('rect', { class: 'ws-tape__shine', x: 0, y: fmt(y0 + 3), width: fmt(length + 4), height: 5, rx: 2 }));   // the steel's bright edge
+    blade.appendChild(svgEl('rect', { class: 'ws-tape__blade', x: -GAP - TUCK, y: y0, width: fmt(length + GAP + TUCK + 4), height: BLADE, rx: 2 }));
+    blade.appendChild(svgEl('rect', { class: 'ws-tape__shine', x: -GAP - TUCK, y: fmt(y0 + 3), width: fmt(length + GAP + TUCK + 4), height: 4, rx: 2 }));   // the steel's bright edge
     const cms = Math.floor(length / pxPerCm + 1e-6);
     for (let h = 1; h <= cms * 2 + 1; h += 1) {
       const x = (h * pxPerCm) / 2;
       if (x > length + 0.5) break;
       const long = h % 2 === 0;
-      const len = long ? 13 : 7;
+      const len = long ? 11 : 6;
       blade.appendChild(svgEl('line', { class: 'ws-tape__tick', x1: fmt(x), x2: fmt(x), y1: 0, y2: fmt(s * len) }));
-      if (long) blade.appendChild(svgEl('text', { class: 'ws-tape__num', x: fmt(x - 4), y: fmt(s * (BLADE - 9)), 'text-anchor': 'end' }, [document.createTextNode(String(h / 2))]));
+      if (long) blade.appendChild(svgEl('text', { class: 'ws-tape__num', x: fmt(x - 3), y: fmt(s * (BLADE - 8)), 'text-anchor': 'end' }, [document.createTextNode(String(h / 2))]));
     }
     blade.appendChild(svgEl('line', { class: 'ws-tape__zero', x1: 0, x2: 0, y1: 0, y2: fmt(s * BLADE) }));
     const hook = svgEl('rect', { class: 'ws-tape__hook', x: -3, y: fmt(s > 0 ? -6 : -BLADE), width: 7, height: BLADE + 6, rx: 1.5 });
-    // The case (Figma art, workshop/tape-case.webp, 237 x 240): its blade slot (right edge, 89 % down) sits on the
-    // blade's line just before the zero mark, so the blade runs out of it.
-    const CASE_H = 64;                                                   // a hand tool: smaller than the corner's lengths
+    // The case (Figma art, workshop/tape-case.webp, 237 x 240): its flat right edge (35-90 % down) is the slot. The
+    // blade's outer edge sits at 90 % down, its whole width on that flat edge, and the blade starts TUCK px inside
+    // the case (drawn over it), so the blade always comes out of the case, never beside it.
+    const CASE_H = 54;                                                   // a hand tool: smaller than the corner's lengths
     const CASE_W = (CASE_H * 237) / 240;
-    const caseGroup = svgEl('g', { class: 'ws-tape__case', transform: `translate(-16 ${fmt(y0 + BLADE / 2)})` });   // clear of the corner's dot
-    caseGroup.appendChild(svgEl('image', { class: 'ws-tape__art', href: 'assets/images/workshop/tape-case.webp', x: fmt(-CASE_W), y: fmt(-CASE_H * 0.89), width: fmt(CASE_W), height: fmt(CASE_H) }));
+    const caseGroup = svgEl('g', { class: 'ws-tape__case', transform: `translate(${-GAP} ${fmt(y0 + BLADE)})` });
+    caseGroup.appendChild(svgEl('image', { class: 'ws-tape__art', href: 'assets/images/workshop/tape-case.webp', x: fmt(-CASE_W + 1), y: fmt(-CASE_H * 0.9), width: fmt(CASE_W), height: fmt(CASE_H) }));
     group.append(blade, hook, caseGroup);
     toolLayer.appendChild(group);
-    const setOut = (w) => { clipRect.setAttribute('width', fmt(w + 2)); hook.setAttribute('x', fmt(w - 3)); };
+    const setOut = (w) => { clipRect.setAttribute('width', fmt(w + GAP + TUCK + 2)); hook.setAttribute('x', fmt(w - 3)); };
     setOut(0);
     sides[index].group.classList.add('is-measuring');
     await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 500);
@@ -9979,39 +10001,40 @@ function createTriangleCanvas({ host, width, height, audio }) {
     setOut(length);
     audio?.play('tapeLock');
     group.classList.add('is-locked');
-    await wait(reduced() ? 0 : 650, signal);                          // the reading settles on the blade
+    await wait(reduced() ? 0 : 1000, signal);                         // the reading is held on the blade at the corner
+    audio?.play('tapeIn');
+    await tween({ duration: reduced() ? 0 : 750, ease: easings.inOutCubic, signal, onUpdate: (t) => setOut(length * (1 - t)) });
+    group.classList.add('is-leaving');
+    await wait(reduced() ? 0 : 450, signal);
+    group.remove();
+    clip.remove();
+    // Only once the tape has gone does the length pop out of the side (the tool and the number never share the side).
+    sides[index].group.classList.remove('is-measuring');
     visible.sideLabels = [...new Set([...normaliseSet(visible.sideLabels), index])];
     render();
     audio?.play('measure');
     playClassAnimation(sideLabels[index].group, 'is-pop', 600);       // the length slides out of the side
-    await wait(reduced() ? 0 : 950, signal);
-    audio?.play('tapeIn');
-    await tween({ duration: reduced() ? 0 : 750, ease: easings.inOutCubic, signal, onUpdate: (t) => setOut(length * (1 - t)) });
-    group.classList.add('is-leaving');
-    sides[index].group.classList.remove('is-measuring');
-    await wait(reduced() ? 0 : 450, signal);
-    group.remove();
-    clip.remove();
+    await wait(reduced() ? 0 : 650, signal);
   }
 
   /* ---------- The protractor (PDF L11, QA row 16) ---------- */
   /**
    * A protractor is set on corner i: its centre on the vertex, its zero line along one side and its half-disc
    * over the inside of the angle (on a lower corner the zero line is the base, so it never hangs below the shape).
-   * It is a hand tool, about a third of the shorter side. A pointer sweeps from 0 along the scale to the other side
-   * while the value counts up just past the rim on the corner's bisector (clear of the scale's numbers); the
-   * protractor lifts off, the corner's mark is drawn in and the value settles into its place in the corner.
+   * It is a hand tool, about a sixth of the shorter side. A pointer sweeps from 0 along the scale to the other side
+   * (the scale is the reading), the protractor lifts off as the corner's mark is drawn in, and only then does the
+   * value pop into its place in the corner: the tool and the number are never on the paper together.
    */
   async function measureAngle(index, { signal } = {}) {
     const V = points[index];
     const frame = cornerFrame(points, index);
-    const { theta, bisector } = frame;
+    const { theta } = frame;
     // Zero line: whichever side leaves the half-disc most upright (the other side is then inside the sweep).
     const e2Of = (u, w) => vec.unit(vec.sub(w, vec.mul(u, vec.dot(u, w))));
     const [u, w] = e2Of(frame.u, frame.w)[1] <= e2Of(frame.w, frame.u)[1] ? [frame.u, frame.w] : [frame.w, frame.u];
     const e2 = e2Of(u, w);
     const adjacent = Math.min(measured.px[index], measured.px[(index + 2) % 3]);
-    const R = Math.max(84, Math.min(112, adjacent * 0.3));
+    const R = Math.max(72, Math.min(90, adjacent * 0.17));            // a hand tool: about a sixth of the shorter side
     const at = (phi, r) => vec.add(V, vec.add(vec.mul(u, Math.cos(phi) * r), vec.mul(e2, Math.sin(phi) * r)));
     const sweep = vec.cross(u, e2) > 0 ? 1 : 0;
     const P = (p) => `${fmt(p[0])} ${fmt(p[1])}`;
@@ -10043,14 +10066,6 @@ function createTriangleCanvas({ host, width, height, audio }) {
     toolLayer.appendChild(group);
 
     const a = angles[index];
-    const target = measured.shownDeg[index];
-    // The value's two places: counting just past the rim, then home in the corner.
-    const text = formatDeg(target);
-    const F = ANGLE_FONT * 1.1;                      // the value is a size up while it is being measured
-    const reach = R + 12 + Math.abs(bisector[0]) * (text.length * F * 0.29 + 4) + Math.abs(bisector[1]) * (F * 0.5 + 4);
-    const out = vec.add(V, vec.mul(bisector, reach));
-    const home = cornerLabelPoint(points, index, text);
-    const putLabel = ([x, y]) => { a.label.setAttribute('x', fmt(x)); a.label.setAttribute('y', fmt(y)); };
     const setPose = (spin, lift) => {
       const off = vec.mul(vec.add(u, e2), -lift);
       group.setAttribute('transform', `translate(${fmt(off[0])} ${fmt(off[1])}) rotate(${fmt(spin)} ${fmt(V[0])} ${fmt(V[1])})`);
@@ -10062,6 +10077,7 @@ function createTriangleCanvas({ host, width, height, audio }) {
       reading.setAttribute('d', phi < 0.01 ? '' : `M ${P(V)} L ${P(at(0, r))} A ${r} ${r} 0 0 ${sweep} ${P(at(phi, r))} Z`);
     };
     setReading(0);
+    angleClass(a, 'is-measuring', true);                             // the corner's "?" fades as the protractor comes
     // Set onto the corner: it comes in turned and lifted, then settles with its zero line on the first side.
     audio?.play('protractorSlide');
     if (reduced()) setPose(0, 0);
@@ -10074,35 +10090,29 @@ function createTriangleCanvas({ host, width, height, audio }) {
     setPose(0, 0);
     audio?.play('tapeLock');
     await wait(reduced() ? 0 : 400, signal);
-    angleClass(a, 'is-measuring', true);
-    visible.angleLabels = [...new Set([...normaliseSet(visible.angleLabels), index])];
-    render();
-    putLabel(out);
-    a.label.textContent = '0°';
+    // The needle sweeps from 0 to the other side: the protractor's own scale is the reading (no number beside it).
     audio?.play('protractorSweep', { seconds: 1.8 });
-    await tween({ duration: reduced() ? 0 : 1800, ease: easings.inOutCubic, signal, onUpdate: (t) => {
-      setReading(theta * t);
-      a.label.textContent = `${Math.round(target * t)}°`;
-    } });
+    await tween({ duration: reduced() ? 0 : 1800, ease: easings.inOutCubic, signal, onUpdate: (t) => setReading(theta * t) });
     setReading(theta);
-    a.label.textContent = text;
-    audio?.play('measure');
-    playClassAnimation(a.label, 'is-pop', 520);
-    await wait(reduced() ? 0 : 950, signal);
-    // Lift it off: the corner's mark is drawn in under it and the value settles into the corner.
+    await wait(reduced() ? 0 : 900, signal);                          // the reading is held on the scale
+    // Lift it off: the corner's mark is drawn in under it as it goes.
     setHidden(a.arc, false);
     setHidden(a.wedge, false);
     await tween({ duration: reduced() ? 0 : 800, ease: easings.inOutCubic, signal, onUpdate: (t) => {
       group.style.opacity = String(1 - t);
       setPose(0, 36 * t);
-      putLabel(vec.add(out, vec.mul(vec.sub(home, out), t)));
       a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS, Math.max(0.02, t)));
       a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS, Math.max(0.02, t)));
     } });
     group.remove();
     angleClass(a, 'is-measuring', false);
+    // Only once the protractor has gone does the value pop into its corner (the tool and the number never overlap).
     visible.angleArcs = [...new Set([...normaliseSet(visible.angleArcs), index])];
-    render();                                         // the corner keeps its mark from now on
+    visible.angleLabels = [...new Set([...normaliseSet(visible.angleLabels), index])];
+    render();                                         // the corner keeps its mark and value from now on
+    audio?.play('measure');
+    playClassAnimation(a.label, 'is-pop', 520);
+    await wait(reduced() ? 0 : 600, signal);
   }
 
   /* ---------- The 90° reference (PDF L13): a dashed square corner laid over an angle to compare ---------- */
@@ -10447,7 +10457,7 @@ function createBadge({ overlayEl, text, tone, at }) {
 
 /** "Great job!" / "Amazing work!": the praise for an answer the learner found on their own. */
 function createPraise({ overlayEl, text, at }) {
-  const chip = element('div', 'ws-praise', `<span class="ws-praise__tick" aria-hidden="true"></span>${escapeHtml(text)}`);
+  const chip = element('div', 'ws-praise', escapeHtml(text));   // words only: no tick icon
   const { center = false, ...where } = at ?? {};
   place(chip, where);
   if (center) chip.classList.add('ws-praise--centred');
@@ -10471,7 +10481,7 @@ function createOptions({ overlayEl, prompt, options, audio, onSelect, at = {}, l
   if (layout === 'row' && at.left === undefined) root.classList.add('ws-options--centred');
   let enabled = true;
   const buttons = options.map((option, index) => {
-    const button = element('button', 'ws-option ws-interactive', `<span class="ws-option__text">${escapeHtml(option)}</span>`);
+    const button = element('button', `ws-option ws-interactive${option.length > 14 ? ' ws-option--long' : ''}`, `<span class="ws-option__text">${escapeHtml(option)}</span>`);
     button.type = 'button';
     button.dataset.option = option;
     button.setAttribute('role', 'radio');
@@ -10585,7 +10595,7 @@ function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     // Angle values inside the corners, thin lines, room round the figure.
     // Inside the card's frame (24 px): the figure never runs under it.
     const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 26, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: 32 });
-    button.append(figure.svg, element('span', 'ws-pick__tick', ''));
+    button.append(figure.svg);   // picked / right is the card's lift and glow (gold, green): no tick icon
     place(button, { left: 35 + index * 380, top: 92 });
     button.addEventListener('click', () => {
       if (!enabled || button.disabled) return;
@@ -10844,14 +10854,14 @@ function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete 
   let selected = null;
   const placed = new Map();          // tag id -> shape id
   const W = 690;
-  const H = 514;
+  const H = 496;
   const lefts = [70, 800];
   const boards = shapes.map((shape, index) => {
     const card = element('button', 'ws-label-card ws-interactive');
     card.type = 'button';
     card.dataset.shape = shape.id;
     card.setAttribute('aria-label', `Triangle ${shape.id}`);
-    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 402, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
+    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
     const slots = element('div', 'ws-label-card__slots', '<span class="ws-slot" data-by="sides"></span><span class="ws-slot" data-by="angles"></span>');
     card.append(figure.svg, slots);
     place(card, { left: lefts[index], top: 20, width: W, height: H });
@@ -10993,7 +11003,7 @@ function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete 
 // The plan's top sits at y 4; at 0.96 it ends at 383 with the recap's cards under it (398-622, clear of the paper's
 // taped corners). For the handoff it eases to 0.77 (ends at 308) and the cards move up to 322, so the call to action
 // takes its usual place at the foot (556).
-const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.77, cardsTop: 322 } });
+const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.74, cardsTop: 304 } });
 function createBridgeDrawing({ overlayEl }) {
   const G = { deckY: 672, left: 224, right: 1696, end: 216, equal: 412 };
   const topY = G.deckY - (G.equal * Math.sqrt(3)) / 2;
@@ -11460,6 +11470,7 @@ __define('js/learning/learning-flow.js', function () {
 const { LEARNING_SCREENS, LEARNING_COPY, SHAPE_TAGS } = __require('js/learning/learning-content.js');
 const { layoutFromSpec, goalMet, measure, snapVertex, solutionFor } = __require('js/learning/triangle-model.js');
 const { fitRow } = __require('js/learning/triangle-figure.js');
+const { sideLabelPoint, outwardNormal } = __require('js/learning/triangle-draw.js');
 const { createPillButton, createBadge, createPraise, createOptions, createTagDock, createMultiGrid, createSortBoard, createLabelBoard, createBridgeDrawing, createGhostHand, createRecapBoard, BRIDGE_PLAN } = __require('js/learning/workshop-widgets.js');
 const { createSequenceScope, wait, isAbortError, prefersReducedMotion } = __require('js/core/motion.js');
 const { burst, burstOn, rain, squash, createStreak } = __require('js/learning/workshop-juice.js');
@@ -11470,23 +11481,24 @@ const ROOM = Object.freeze({
   // a little past the 640 stage).
   open: { x: 150, y: 4, w: 1260, h: 636 },
   // Big: the shape takes the board, leaving room under it only for its name tag / answers (user: "show diagram big").
-  center: { x: 150, y: 4, w: 1260, h: 520 },
+  center: { x: 150, y: 4, w: 1260, h: 505 },
   // A drag: the shape takes the sheet down to the foot while it is worked on (nothing goes under it yet); solved, it
   // eases up into \`center\` to leave the lane for its praise / name (the screen after frames it the same way).
   drag: { x: 150, y: 4, w: 1260, h: 600 },
-  stack: { x: 150, y: 0, w: 1260, h: 510 },
+  stack: { x: 150, y: 0, w: 1260, h: 495 },
   side: { x: 24, y: 4, w: 900, h: 624 },
   // The classic question layout: the shape centred on top; its kept answers (name plates) in a row under it, the
   // answers to pick in a row under those (`classicDock`: with a row of kept answers, the shape leaves room for it).
-  classic: { x: 150, y: 0, w: 1260, h: 520 },
-  classicDock: { x: 150, y: 0, w: 1260, h: 440 },
+  classic: { x: 150, y: 0, w: 1260, h: 505 },
+  classicDock: { x: 150, y: 0, w: 1260, h: 425 },
 });
 const MAX_ZOOM = 1.6;
 /** The answers' lane at the foot of the paper (every question screen, and the CHECK / go buttons: one place). */
-const ANSWER_TOP = VIEW.height - 84;
+const ANSWER_TOP = VIEW.height - 96;          // 84 px pills (the other lessons' size), ending 28 px above the paper's foot
 /** Kept answers (name plates) in a row over the answers' lane. */
 const PLATE_TOP = ANSWER_TOP - 78;
-const LABEL_MARGIN = 62;                   // world px kept round the shape for its lengths
+const LABEL_MARGIN = 62;                   // world px kept round the shape for its lengths (the tape's screen)
+const PROTRACTOR_ROOM = 100;               // world px over and beside a corner for the protractor (radius <= 90)
 const WORLD_CENTRE = Object.freeze({ cx: 780, cy: 320 });
 const DRAG_BOUNDS = Object.freeze({ left: 70, top: 24, right: VIEW.width - 70, bottom: VIEW.height - 70 });
 const COLUMN = Object.freeze({ left: 960, top: 96 });   // the answers / tags column beside the shape (side layout)
@@ -11603,9 +11615,38 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     return ROOM[screen.layout] ?? (OPEN_KINDS.has(screen.kind) ? ROOM.open : screen.kind === 'drag' ? ROOM.drag : ROOM.center);
   };
   /** The room of the screen after this one (a zoom into its triangle ends where that screen frames it). */
-  const nextRoom = (screen) => roomOf(LEARNING_SCREENS[LEARNING_SCREENS.indexOf(screen) + 1] ?? screen.next ?? {});
-  function cameraFor(room, pts = canvas.points) {
-    return canvas.cameraToFit(canvas.box(LABEL_MARGIN, pts), room, MAX_ZOOM);
+  const nextScreen = (screen) => LEARNING_SCREENS[LEARNING_SCREENS.indexOf(screen) + 1] ?? screen.next ?? {};
+  const nextRoom = (screen) => roomOf(nextScreen(screen));
+  /**
+   * What the camera frames: the triangle's real ink (its corner dots and its lengths, wherever they sit), not a
+   * uniform margin, so the shape fills the room (no empty band over a top corner that has no length above it).
+   * A guided corner's target (drags) keeps room for its dot and lengths; the measuring screens keep room for their
+   * tools (the protractor's half-disc over a corner, the tape's case past a corner).
+   */
+  function inkBox(pts, screen) {
+    const tri = pts.slice(0, 3);
+    const xs = [];
+    const ys = [];
+    const add = (x, y, hw, hh) => { xs.push(x - hw, x + hw); ys.push(y - hh, y + hh); };
+    tri.forEach(([x, y]) => add(x, y, 22, 22));                        // the corner's dot, and its pulse
+    for (let i = 0; i < 3; i += 1) {                                   // the length, placed as render() places it ("4.5 cm")
+      const n = outwardNormal(tri, i);
+      const nx = Math.abs(n[0]);
+      const [lx, ly] = sideLabelPoint(tri, i, 34 + Math.abs(n[1]) * 18 + nx * (1 - nx) * 57);
+      add(lx + n[0] * 57, ly, 60, 22);
+    }
+    pts.slice(3).forEach(([x, y]) => add(x, y, 60, 60));               // a drag's target corner
+    if (screen?.kind === 'measureAngles') tri.forEach(([x, y]) => { xs.push(x - PROTRACTOR_ROOM, x + PROTRACTOR_ROOM); ys.push(y - PROTRACTOR_ROOM); });
+    if (screen?.kind === 'measureSides') tri.forEach(([x, y]) => add(x, y, LABEL_MARGIN + 24, LABEL_MARGIN));
+    // Left and right kept equal about the shape's own middle, so the shape (and what is centred under it) stays
+    // centred on the sheet; top and bottom are the real ink (that is where the room was going to waste).
+    const mid = (Math.min(...tri.map((p) => p[0])) + Math.max(...tri.map((p) => p[0]))) / 2;
+    const half = Math.max(mid - Math.min(...xs), Math.max(...xs) - mid);
+    const y = Math.min(...ys);
+    return { x: mid - half, y, w: half * 2, h: Math.max(...ys) - y };
+  }
+  function cameraFor(room, pts = canvas.points, screen = current) {
+    return canvas.cameraToFit(inkBox(pts, screen), room, MAX_ZOOM);
   }
   /** A solved drag: the shape eases up into the \`center\` room, leaving the lane under it for what is said of it. */
   async function makeRoomUnder() {
@@ -11661,7 +11702,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     if (keepable) {
       // The same triangle: only the camera moves to frame it for this screen.
       canvas.setVisible(startVisibility(screen), { merge: false });
-      await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points)), { duration: 950, signal: signal() });
+      await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
       return;
     }
     if (shown || canvas.figures.length) {
@@ -11671,7 +11712,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     canvas.setZoom(1);
     const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
     canvas.setPoints(pts);
-    canvas.setCamera(cameraFor(room, framed(screen, pts)));
+    canvas.setCamera(cameraFor(room, framed(screen, pts), screen));
     if (screen.kind === 'draw') {
       canvas.setVisible({ sides: false, vertices: false }, { merge: false, instant: true });
       return;
@@ -11817,10 +11858,10 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
    * The camera move into figure `k` that ends exactly where the live triangle (`spec`, about to replace it) will
    * sit in `room`; then the live one takes its place. Same shape, same place: the cut cannot be seen.
    */
-  async function zoomIntoFigure(k, spec, room, { duration = 1500 } = {}) {
+  async function zoomIntoFigure(k, spec, room, { duration = 1500, next = null } = {}) {
     const figure = canvas.figures[k];
     const livePts = layoutFromSpec(spec, { ...WORLD_CENTRE, pxPerCm: canvas.basePxPerCm });
-    const target = cameraFor(room, livePts);
+    const target = next ? cameraFor(room, framed(next, livePts), next) : cameraFor(room, livePts);   // ends where the next screen frames it
     // The live corners are the figure's, scaled by r and shifted by c: P = r·F + c. Seen through `target`,
     // P lands at target.k·(r·F + c) + target.t, so the end camera is k = target.k·r, t = target.k·c + target.t.
     const r = canvas.basePxPerCm / figure.item.pxPerCm;
@@ -12002,7 +12043,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       await withSignal(drawing, signal());
       await withSignal(Promise.race([exploreSaid, spoken.finished]), signal());
       setState('DEMONSTRATING');
-      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen));
+      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen), { next: nextScreen(screen) });
       await withSignal(spoken.finished, signal());
       await settle('');
     },
@@ -12026,7 +12067,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       await narrate(first, { focus: 'sides' });
       await withSignal(drawing, signal());
       await narrate(second, { focus: 'angles' });
-      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen));
+      await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen), { next: nextScreen(screen) });
       await canvas.popQuestionMarks({ signal: signal() });
       await settle('');
     },
@@ -12086,6 +12127,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       options.markCorrect(question.correct);
       if (outcome.assisted) audio.play('snapEqual');
       else cheerOn(optionEl(options, question.correct));
+      await pause(700);                                   // the green pill and its confetti are seen before the voice
       await say(question.right ?? LEARNING_COPY.feedback.correct, 'correct');
       await reinforce(question.reinforce);
       await settle('');
@@ -12396,7 +12438,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         options.markCorrect(question.correct);
         if (outcome.assisted) audio.play('snapEqual');
         else cheerOn(optionEl(options, question.correct));
-        await pause(380);
+        await pause(700);
         const tone = tags[q]?.tone ?? TAG_TONE[question.correct];
         const tag = await options.keepAsTag(question.correct, { tone });
         if (tag) { await dock.adopt(tag); audio.play('stamp'); }
@@ -12499,7 +12541,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       if (assisted) audio.play('correct');
       else {
         checkpointCheer();
-        if (screen.success.praise) live.praise = createPraise({ overlayEl: board.overlayEl, text: screen.success.praise, at: { left: VIEW.width / 2, top: 420, center: true } });
+        if (screen.success.praise) live.praise = createPraise({ overlayEl: board.overlayEl, text: screen.success.praise, at: { left: VIEW.width / 2, top: ANSWER_TOP + 20, center: true } });   // in the tags' lane, empty now (not between the boards)
       }
       await narrate(screen.success.narration, { tone: 'correct' });
       await settle(screen.success.narration);
@@ -13153,7 +13195,7 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
       window.addEventListener('keydown', onKey);
       const completed = await flow.run(startLesson);
       if (!completed) return;
-      // The plan is done: the blueprint rolls up on the table; the drone comes back down to the crew's huddle,
+      // The plan is done: the sheet stays open on the table; the drone comes back down to the crew's huddle,
       // the builder says it is time to build, and the drone flies on to the bridge: the site comes back under it
       // and the camera pulls out over the bridge (js/learning/workshop-intro.js).
       await wait(200, scope.signal);

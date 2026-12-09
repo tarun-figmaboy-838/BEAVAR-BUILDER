@@ -104,7 +104,7 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
       window.addEventListener('keydown', onKey);
       const completed = await flow.run(startLesson);
       if (!completed) return;
-      // The plan is done: the blueprint rolls up on the table; the drone comes back down to the crew's huddle,
+      // The plan is done: the sheet stays open on the table; the drone comes back down to the crew's huddle,
       // the builder says it is time to build, and the drone flies on to the bridge: the site comes back under it
       // and the camera pulls out over the bridge (js/learning/workshop-intro.js).
       await wait(200, scope.signal);

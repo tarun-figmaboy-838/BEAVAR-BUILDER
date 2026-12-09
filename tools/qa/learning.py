@@ -182,7 +182,7 @@ DESIGN_JS = """
     if (!shown(el)) return;
     const y = (el.getBoundingClientRect().top - surface.top) / k;
     // The sort board (CFU01) is the one exception: its trays fill the foot, so Continue takes the emptied bench (300).
-    const spots = card.querySelector('.ws-sort') ? [556, 300] : [556];
+    const spots = card.querySelector('.ws-sort') ? [544, 300] : [544];
     if (!spots.some((spot) => Math.abs(y - spot) <= 8)) out.push(`button not at the foot (${Math.round(y)}px): ${el.textContent.trim()}`);
   });
   // 7b. a row of answers sits in the answers' lane at the foot: the same place on every question screen (the
@@ -190,7 +190,7 @@ DESIGN_JS = """
   card.querySelectorAll('.ws-options--row').forEach((el) => {
     if (!shown(el)) return;
     const y = (el.getBoundingClientRect().top - surface.top) / k;
-    if (Math.abs(y - 556) > 8) out.push(`answers not in the foot lane (${Math.round(y)}px)`);
+    if (Math.abs(y - 544) > 8) out.push(`answers not in the foot lane (${Math.round(y)}px)`);
   });
   // 8. corner marks are drawn under the sides (QA row 20)
   const tri = card.querySelector('.ws-tri');
@@ -558,9 +558,10 @@ def play(lesson):
                 lesson.shot("SUMMARY-card-replay")
                 check(page.evaluate("[...document.querySelectorAll('.ws-bridge__note .ws-figure__label')].map((t) => t.textContent).sort().join(',') === '11 m,19 m,19 m'", await_promise=False), "SUMMARY: the isosceles panel's lengths on the bridge (19 m, 19 m, 11 m)")
             lesson.click_button(lambda b: "build the bridge" in b["text"].lower(), "Build the bridge")
-            page.wait_for("!!document.querySelector('.workshop.is-lowering, .workshop.is-lowered')", timeout=20, label="the blueprint rolls away")
+            # The sheet stays open on the table; the crew's huddle comes back over it (the outro).
+            page.wait_for("!!document.querySelector('.ws-intro--outro')", timeout=20, label="the huddle comes back over the sheet")
             page.pump(0.5)
-            lesson.shot("SUMMARY-roll-away")
+            lesson.shot("SUMMARY-outro")
             page.wait_for("!!document.querySelector('.howto-card, .learning-replay')", timeout=60, label="the game (or the replay button) after the workshop")
             page.pump(1.2)
             lesson.shot("back-to-game")

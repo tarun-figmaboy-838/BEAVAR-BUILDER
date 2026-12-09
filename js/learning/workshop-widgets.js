@@ -96,7 +96,7 @@ export function createBadge({ overlayEl, text, tone, at }) {
 
 /** "Great job!" / "Amazing work!": the praise for an answer the learner found on their own. */
 export function createPraise({ overlayEl, text, at }) {
-  const chip = element('div', 'ws-praise', `<span class="ws-praise__tick" aria-hidden="true"></span>${escapeHtml(text)}`);
+  const chip = element('div', 'ws-praise', escapeHtml(text));   // words only: no tick icon
   const { center = false, ...where } = at ?? {};
   place(chip, where);
   if (center) chip.classList.add('ws-praise--centred');
@@ -120,7 +120,7 @@ export function createOptions({ overlayEl, prompt, options, audio, onSelect, at 
   if (layout === 'row' && at.left === undefined) root.classList.add('ws-options--centred');
   let enabled = true;
   const buttons = options.map((option, index) => {
-    const button = element('button', 'ws-option ws-interactive', `<span class="ws-option__text">${escapeHtml(option)}</span>`);
+    const button = element('button', `ws-option ws-interactive${option.length > 14 ? ' ws-option--long' : ''}`, `<span class="ws-option__text">${escapeHtml(option)}</span>`);
     button.type = 'button';
     button.dataset.option = option;
     button.setAttribute('role', 'radio');
@@ -234,7 +234,7 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     // Angle values inside the corners, thin lines, room round the figure.
     // Inside the card's frame (24 px): the figure never runs under it.
     const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 26, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: 32 });
-    button.append(figure.svg, element('span', 'ws-pick__tick', ''));
+    button.append(figure.svg);   // picked / right is the card's lift and glow (gold, green): no tick icon
     place(button, { left: 35 + index * 380, top: 92 });
     button.addEventListener('click', () => {
       if (!enabled || button.disabled) return;
@@ -493,14 +493,14 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
   let selected = null;
   const placed = new Map();          // tag id -> shape id
   const W = 690;
-  const H = 514;
+  const H = 496;
   const lefts = [70, 800];
   const boards = shapes.map((shape, index) => {
     const card = element('button', 'ws-label-card ws-interactive');
     card.type = 'button';
     card.dataset.shape = shape.id;
     card.setAttribute('aria-label', `Triangle ${shape.id}`);
-    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 402, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
+    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 386, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
     const slots = element('div', 'ws-label-card__slots', '<span class="ws-slot" data-by="sides"></span><span class="ws-slot" data-by="angles"></span>');
     card.append(figure.svg, slots);
     place(card, { left: lefts[index], top: 20, width: W, height: H });
@@ -642,7 +642,7 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
 // The plan's top sits at y 4; at 0.96 it ends at 383 with the recap's cards under it (398-622, clear of the paper's
 // taped corners). For the handoff it eases to 0.77 (ends at 308) and the cards move up to 322, so the call to action
 // takes its usual place at the foot (556).
-export const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.77, cardsTop: 322 } });
+export const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.74, cardsTop: 304 } });
 export function createBridgeDrawing({ overlayEl }) {
   const G = { deckY: 672, left: 224, right: 1696, end: 216, equal: 412 };
   const topY = G.deckY - (G.equal * Math.sqrt(3)) / 2;

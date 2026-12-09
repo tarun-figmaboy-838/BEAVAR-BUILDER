@@ -12,33 +12,45 @@ import { svgEl, fmt, sideLabelPoint, arcPath, squarePoints, tickSegment, outward
 const MAX_SCALE = PX_PER_CM * 0.78;     // small shapes are never blown up past this
 
 /**
- * Where an angle's value sits inside its corner: on the bisector, at the nearest point where the whole text box keeps
- * the SAME gap from the arc (or the square) in every corner, and stays clear of both sides. (A fixed distance along
- * the bisector is not enough: a value beside a low corner turns a wide face to the arc and touched it, while the one
- * under the apex stood off; the box is tested, not its centre.) `text` sets the box's width.
+ * Where an angle's value sits inside its corner: its text box keeps the SAME small gap from the arc (or the square)
+ * in every corner, and stays clear of both sides. It sits on the bisector when it fits there; in a narrow corner
+ * (a low 60° between the base and a slope) it slides round the arc towards the roomier side until it fits, rather
+ * than being pushed out along the bisector and floating away from its arc (user: "74 look perfect but 28 look
+ * far"). Only if no place round the arc fits does it move outwards. `text` sets the box's width.
  */
 export function insideLabelPoint(vertices, i, { radius, fontSize, text = '00°' }) {
-  const { u, w, bisector } = cornerFrame(vertices, i);
+  const { u, w, theta, bisector } = cornerFrame(vertices, i);
   const hw = text.length * fontSize * 0.29 + 2;
   const hh = fontSize * 0.5;
   const arcGap = radius > 0 ? fontSize * 0.3 : 0;
-  const sideGap = 0;                                   // the box is already a little wider than the glyphs
+  const sideGap = fontSize * 0.12;                     // with the glyphs' own margin, clear of the side's stroke
   const inward = (dir, other) => { const n = [-dir[1], dir[0]]; return n[0] * other[0] + n[1] * other[1] > 0 ? n : [-n[0], -n[1]]; };
   const normals = [inward(u, w), inward(w, u)];
   const corners = [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]];
-  const clearAt = (d) => {
-    const cx = bisector[0] * d;
-    const cy = bisector[1] * d;
-    if (Math.hypot(Math.max(0, Math.abs(cx) - hw), Math.max(0, Math.abs(cy) - hh)) < radius + arcGap) return false;
-    return normals.every((n) => Math.min(...corners.map(([ox, oy]) => (cx + ox) * n[0] + (cy + oy) * n[1])) >= sideGap);
+  const offArc = (cx, cy) => Math.hypot(Math.max(0, Math.abs(cx) - hw), Math.max(0, Math.abs(cy) - hh)) >= radius + arcGap;
+  const inside = (cx, cy) => normals.every((n) => Math.min(...corners.map(([ox, oy]) => (cx + ox) * n[0] + (cy + oy) * n[1])) >= sideGap);
+  // The nearest point along a ray where the box keeps its gap from the arc (the box is tested, not its centre).
+  const reach = (dir, ok) => {
+    let lo = 0;
+    let hi = (radius + fontSize) * 10;
+    for (let step = 0; step < 28; step += 1) {
+      const mid = (lo + hi) / 2;
+      if (ok(dir[0] * mid, dir[1] * mid)) hi = mid; else lo = mid;
+    }
+    return [dir[0] * hi, dir[1] * hi];
   };
-  let lo = 0;
-  let hi = (radius + fontSize) * 10;
-  for (let step = 0; step < 28; step += 1) {
-    const mid = (lo + hi) / 2;
-    if (clearAt(mid)) hi = mid; else lo = mid;
+  const base = Math.atan2(bisector[1], bisector[0]);
+  const limit = theta / 2 - 0.05;
+  const STEP = Math.PI / 90;                           // 2°
+  for (let k = 0; k * STEP <= limit; k += 1) {
+    for (const sign of k === 0 ? [1] : [1, -1]) {
+      const phi = base + sign * k * STEP;
+      const [cx, cy] = reach([Math.cos(phi), Math.sin(phi)], offArc);
+      if (inside(cx, cy)) return [vertices[i][0] + cx, vertices[i][1] + cy];
+    }
   }
-  return [vertices[i][0] + bisector[0] * hi, vertices[i][1] + bisector[1] * hi];
+  const [cx, cy] = reach(bisector, (x, y) => offArc(x, y) && inside(x, y));
+  return [vertices[i][0] + cx, vertices[i][1] + cy];
 }
 
 /**
