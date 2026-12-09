@@ -114,7 +114,7 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
      * The builder speaks from the cab: the bubble's tail points at him wherever the camera is,
      * words appear at the voice's pace, and the beaver talks.
      */
-    showBubble(text, { anchor, speaker = 'builder', tail = { at: 0.12, lean: -1 }, className = '' } = {}) {
+    showBubble(text, { anchor, speaker = 'builder', tail = { at: 0.12, lean: -1 }, className = '', minTop = 24 } = {}) {
       this.hideBubble({ instant: true });
       bubbleEl = document.createElement('div');
       bubbleEl.className = `speech-bubble ${className || 'speech-bubble--cab'}`;
@@ -127,12 +127,12 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
       // (the operator's mouth, just outside the cab glass), so the bubble sits up and to the right.
       // tail.bottom: the body stays above this line (stage px) and the tail reaches down from it to the anchor.
       const shape = anchor && tail.bottom != null
-        ? { ...tail, len: anchor.y - Math.max(tail.bottom, 24 + bubbleEl.offsetHeight) }
+        ? { ...tail, len: anchor.y - Math.max(tail.bottom, minTop + bubbleEl.offsetHeight) }
         : tail;
       const tip = fitBubble(bubbleEl.querySelector('.speech-bubble__shape'), bubbleEl, shape);
       if (anchor) {
         bubbleEl.style.left = `${Math.round(anchor.x - tip[0])}px`;
-        bubbleEl.style.top = `${Math.round(Math.max(24, anchor.y - tip[1]))}px`;
+        bubbleEl.style.top = `${Math.round(Math.max(minTop, anchor.y - tip[1]))}px`;
         bubbleEl.style.transformOrigin = `${Math.round(tip[0])}px ${Math.round(tip[1])}px`;
       }
       playClassAnimation(bubbleEl, 'is-entering', 620);

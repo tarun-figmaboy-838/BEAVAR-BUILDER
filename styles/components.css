@@ -83,7 +83,8 @@
   animation: bubble-wobble 3.4s ease-in-out 460ms infinite;
 }
 /* The crew's huddle (js/learning/workshop-intro.js): two short lines, so each bubble fits the sky over the heads. */
-.speech-bubble--huddle { max-width: 400px; }
+.speech-bubble--huddle { max-width: 440px; }
+.speech-bubble--huddle .speech-bubble__text { font-size: 30px; }
 /* Its long tail: a soft, tight shadow (the hard offset one read as a ghost copy of the tail beside it). */
 .speech-bubble--huddle .speech-bubble__shape { filter: drop-shadow(0 0 0.5px #b07800) drop-shadow(0 3px 3px rgba(60, 40, 0, 0.22)); }
 .speech-bubble__shape {

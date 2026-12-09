@@ -23,6 +23,7 @@ const f = (n) => (Math.round(n * 10) / 10).toString();
  * Path for a body of w x h with a tail hanging off the bottom edge.
  * tail.at: where the tail leaves the bottom edge (0..1 of the width); tail.lean: -1 tip left, +1 right.
  * tail.len (optional): the tail's length (px), for a speaker further off.
+ * tail.dx (optional): the tip's offset (px) across from the middle of the tail's base: a slanted tail.
  * Returns { d, tailLen, tip: [x, y] } in the bubble's own pixels.
  */
 export function bubblePath(w, h, tail = { at: 0.15, lean: -1 }) {
@@ -35,11 +36,11 @@ export function bubblePath(w, h, tail = { at: 0.15, lean: -1 }) {
   // tail.len: a long pointer down to a speaker further off (the huddle); narrower, so it reads as a pointer.
   const L = tail.len ? Math.max(BUBBLE.tailLenMin, tail.len) : lim(h * BUBBLE.tailLen, BUBBLE.tailLenMin, BUBBLE.tailLenMax);
   const bw = Math.min(BUBBLE.tailBaseMax, w * BUBBLE.tailBase, L * 0.8, tail.len ? 54 : Infinity);
-  const lean = tail.lean < 0 ? -1 : 1;
+  const lean = (tail.dx ?? tail.lean) < 0 ? -1 : 1;
   const cx = lim(tail.at * w, r + bw / 2 + 6, w - r - bw / 2 - 6);
   const b0 = cx - bw / 2;
   const b1 = cx + bw / 2;
-  const tipX = cx + lean * bw * 0.62;
+  const tipX = cx + (tail.dx ?? lean * bw * 0.62);       // tail.dx: a slanted pointer (round a face to the mouth)
   const tipY = y1 + L;
   let d = `M${f(x0 + r)} ${f(y0)} H${f(x1 - r)} A${f(r)} ${f(r)} 0 0 1 ${f(x1)} ${f(y0 + r)} `
     + `V${f(y1 - r)} A${f(r)} ${f(r)} 0 0 1 ${f(x1 - r)} ${f(y1)} `;

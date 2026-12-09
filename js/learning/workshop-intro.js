@@ -33,23 +33,17 @@ const OVERHEAD = pose(-257, 0, 0, 1.9, 4);
 const BRIDGE = { x: 933, y: 168, zoom: 2.2 };
 const ORIGIN = { x: 960, y: 0.72 * 1080 };
 const AT_BRIDGE = pose(540 - ORIGIN.y - BRIDGE.zoom * (BRIDGE.y - ORIGIN.y), 0, 0, BRIDGE.zoom, 960 - ORIGIN.x - BRIDGE.zoom * (BRIDGE.x - ORIGIN.x));
-/** The outro's push-in while the builder speaks. */
-const TALK_ZOOM = 1.1;
-/** The huddle's talkers and their bubbles (stage px in the scene at zoom 1). Each bubble sits in the sky above the
- *  heads (its body no lower than `bottom`) and its tail comes down past the helmet and ends ON the speaker's mouth
- *  (`tip`: the corner of the smile, or the cheek right at it), clear of the eyes, so it is clear who speaks. */
+/** The huddle's talkers and their bubbles (stage px in the scene at zoom 1): each bubble sits over its speaker's head
+ *  and its short tail ends ON his head (the top of the helmet; the builder's, with no sky above his helmet, on its
+ *  right edge, the bubble up to his right), so it is clear who speaks and no bubble covers a face. */
 const SPEAKERS = Object.freeze({
-  builder: { tip: { x: 1030, y: 366 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
-  left: { tip: { x: 496, y: 435 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
-  right: { tip: { x: 1306, y: 442 }, bottom: 178, tail: { at: 0.88, lean: 1 } },
+  builder: { tip: { x: 1032, y: 196 }, tail: { at: 0.12, lean: -1, dx: -45 } },
+  left: { tip: { x: 360, y: 207 }, tail: { at: 0.5, lean: -1 } },
+  right: { tip: { x: 1455, y: 197 }, tail: { at: 0.5, lean: -1 } },
 });
 /** One speaker's bubble options at `zoom`. */
-const bubbleAt = (who, zoom) => ({
-  anchor: atZoom(who.tip, zoom),
-  tail: { ...who.tail, bottom: atZoom({ x: 0, y: who.bottom }, zoom).y },
-  className: 'speech-bubble--huddle',
-});
-/** The camera eases in this far, at a steady rate, while they talk. */
+const bubbleAt = (who, zoom) => ({ anchor: atZoom(who.tip, zoom), tail: who.tail, className: 'speech-bubble--huddle', minTop: 8 });
+/** With no talk, the camera eases in this far while the huddle shows. */
 const TALK_PUSH = { zoom: 1.06, ms: 14000 };
 /** Where a point of the scene is at `zoom` (the rig scales about ORIGIN). */
 const atZoom = (p, zoom) => ({ x: Math.round(ORIGIN.x + zoom * (p.x - ORIGIN.x)), y: Math.round(ORIGIN.y + zoom * (p.y - ORIGIN.y)) });
@@ -110,11 +104,11 @@ export async function playWorkshopIntro({ hostEl, audio, signal, lines = [], say
     await wait(30, both);
     layer.classList.add('is-on');
     audio?.play?.('whoosh');
-    // 1. The huddle: they talk the plan through, a bubble at a time, while the camera eases in at a steady rate
-    //    (so each bubble's tail points at the speaker where he is right then).
+    // 1. The huddle: they talk the plan through, a bubble at a time, the camera still (so each tail stays on its
+    //    speaker's head); with no talk, a slow push-in instead.
     const talking = lines.length && say;
-    const push = reduced ? null : rig.animate([{ transform: pose(0, 0, 0, 1) }, { transform: pose(0, 0, 0, TALK_PUSH.zoom) }],
-      { duration: talking ? TALK_PUSH.ms : HUDDLE_MS, easing: talking ? 'linear' : 'ease-in-out', fill: 'forwards' });
+    const push = reduced || talking ? null : rig.animate([{ transform: pose(0, 0, 0, 1) }, { transform: pose(0, 0, 0, TALK_PUSH.zoom) }],
+      { duration: HUDDLE_MS, easing: 'ease-in-out', fill: 'forwards' });
     if (push) huddle.animations.push(push);
     const zoomNow = () => (push ? 1 + (TALK_PUSH.zoom - 1) * Math.min(1, (push.currentTime ?? 0) / push.effect.getTiming().duration) : 1);
     if (talking) {
@@ -131,7 +125,7 @@ export async function playWorkshopIntro({ hostEl, audio, signal, lines = [], say
       // 2. The push: in on the blueprint, from wherever the talk left the camera. Halfway in, the top-down table is
       //    already under the cutscene (settling in), and the cutscene fades off it: one continuous move.
       const from = pose(0, 0, 0, zoomNow());
-      push.pause();
+      push?.pause();
       audio?.play?.('whoosh');
       layer.classList.add('is-flying');
       const arc = run(rig, [
@@ -204,12 +198,9 @@ export async function playWorkshopOutro({ hostEl, beforeEl, tableEl, audio, sign
       covered = onCovered?.();
     }
     await covered;
-    // 2. The plan is done: a slow push-in while the builder says so.
-    //    A steady push, so the tail is put on his mouth where it is when the bubble comes.
-    const talk = reduced ? null : rig.animate([{ transform: EYE_LEVEL }, { transform: pose(0, 0, 0, TALK_ZOOM) }],
-      { duration: 5200, easing: 'linear', fill: 'forwards' });
-    if (talk) huddle.animations.push(talk);
-    const zoomNow = () => (talk ? 1.05 + (TALK_ZOOM - 1.05) * Math.min(1, (talk.currentTime ?? 0) / 5200) : 1);
+    // 2. The plan is done: the builder says so.
+    //    The camera holds at eye level while he speaks, so the bubble's tail stays on his head.
+    const zoomNow = () => (reduced ? 1 : 1.05);
     await Promise.race([wait(500, both), huddle.aborted]);
     await Promise.race([say?.(line, { ...bubbleAt(SPEAKERS.builder, zoomNow()), speaker: 'builder' }), huddle.aborted]);
     await Promise.race([wait(400, both), huddle.aborted]);
@@ -219,7 +210,6 @@ export async function playWorkshopOutro({ hostEl, beforeEl, tableEl, audio, sign
       audio?.play?.('whoosh');
       layer.classList.add('is-flying');
       const from = pose(0, 0, 0, zoomNow());
-      talk.pause();
       const push = run(rig, [
         { transform: from, filter: 'blur(0px)' },
         { transform: AT_BRIDGE, filter: 'blur(2px)' },

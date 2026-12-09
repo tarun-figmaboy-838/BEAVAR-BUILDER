@@ -248,7 +248,16 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     const room = roomOf(screen);
     prepared = 'new';
     const shown = canvas.visible.sides;
-    const keepable = screen.keep && shown && (!screen.requires || classificationOf(screen.requires) === screen.requires);
+    // Kept: the triangle on the sheet carries over. A screen that names a class (`requires`) keeps the learner's own
+    // shape of that class; any other keeps it only if it IS this screen's triangle (same three lengths): a jump from
+    // the review panel must not carry a 74-53-53 triangle into "this triangle is right-angled".
+    const sameShape = () => {
+      const lengths = (p) => [0, 1, 2].map((i) => Math.hypot(p[(i + 1) % 3][0] - p[i][0], p[(i + 1) % 3][1] - p[i][1])).sort((x, y) => x - y);
+      const want = lengths(layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm }));
+      const have = lengths(canvas.points);
+      return want.every((v, i) => Math.abs(v - have[i]) <= Math.max(2, v * 0.02));
+    };
+    const keepable = screen.keep && shown && (screen.requires ? classificationOf(screen.requires) === screen.requires : sameShape());
     if (keepable && screen.kind === 'drag' && screen.goal) {
       // A kept shape far from the goal (a flat isosceles under an equilateral apex) would need the camera so far out
       // that the shape sits small at the foot of an empty sheet: it eases into the screen's own start shape instead,
