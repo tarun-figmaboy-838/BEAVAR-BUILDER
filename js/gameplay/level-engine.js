@@ -21,7 +21,7 @@ const FIT_SHOT = Object.freeze({ y: 600, scale: 1.6 });          // the deck at 
  * The action button reads PICK while the hook is empty (live only with the claw lowered onto a frame) and
  * flips to DROP once a frame is on the hook (live only with it lowered onto the spot).
  */
-export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, onComplete }) {
+export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
   let nextStart = 0;                 // ?dev=1 jumps: the task the next begin() opens on
@@ -264,7 +264,15 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
    *  the crew walks back to their posts as the stage is built → settle → next task. */
   async function handleCorrect(option, level, corners) {
     gameState.update({ transition: 'level:construct' });
-    audio.play('correct');
+    // The right frame: confetti pops out of it on the deck, and the chime climbs a step with every task done.
+    audio.play('correct', { pitch: 2 ** ((2 * currentLevelIndex) / 12) });
+    audio.play('pop');
+    if (fx && corners?.length) {
+      const cx = corners.reduce((sum, [x]) => sum + x, 0) / corners.length;
+      const cy = corners.reduce((sum, [, y]) => sum + y, 0) / corners.length;
+      fx.burst(cx, cy);
+      setTimeout(() => audio.play('sparkle'), 380);
+    }
     builder.cheer();
     voice.say(COPY.feedback.correct, { speaker: 'narrator' });
     claw.relief();

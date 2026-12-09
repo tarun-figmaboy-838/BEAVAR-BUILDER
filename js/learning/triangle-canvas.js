@@ -1,91 +1,146 @@
 /**
- * The workshop's live triangle: three steel sides with bolted corners drawn as SVG from exact
- * vertices, with side lengths, angle arcs, ticks and the right-angle square computed from the
- * shape every frame. Corners can be dragged (pointer capture, touch, a wide invisible hit area);
- * while a goal is set, a corner near a position that makes the goal true snaps onto it.
+ * The workshop's live triangle, drawn as SVG on the blueprint card from exact corners: side lengths, angle
+ * arcs, ticks and the right-angle square are computed from the shape every frame. Corners can be dragged
+ * (pointer capture, touch, a wide invisible hit area); while a goal is set, a corner near a position that
+ * makes the goal true snaps onto it.
+ *
+ * Everything sits under one camera (`.ws-camera`): moving or zooming it frames the shape for a screen
+ * without ever changing a corner, a length or an angle. The construction tools (a tape measure along a
+ * side, a protractor on a corner) are drawn to the same scale, so what they read is what the labels say.
  */
 import { measure, formatDeg, constrainVertex, snapVertex, goalMet, solutionFor, vec, PX_PER_CM } from './triangle-model.js';
 import { svgEl, fmt, sideLabelPoint, arcPath, squarePoints, tickSegment, cornerFrame, outwardNormal, centroid, valueHues } from './triangle-draw.js';
+import { drawTriangleGroup, insideLabelPoint } from './triangle-figure.js';
 import { tween, easings, wait, prefersReducedMotion, playClassAnimation } from '../core/motion.js';
 
 const VERTEX_HIT_RADIUS = 46;
-const DEFAULT_VISIBLE = Object.freeze({ sides: true, vertices: true, sideLabels: false, angleArcs: false, angleLabels: false, ticks: false, square: false });
+const DEFAULT_VISIBLE = Object.freeze({ sides: true, vertices: true, sideLabels: false, angleArcs: false, angleLabels: false, ticks: false, square: false, questionMarks: false });
 
 /** Every corner mark is the same size, big enough to read at a glance. */
-const CORNER_RADIUS = 80;
-/** The right-angle square: the same share of the corner as on the card figures, so it reads as big as an arc. */
-const SQUARE = CORNER_RADIUS * 0.7;
+const CORNER_RADIUS = 70;
+/** The right-angle square: the same share of the corner as on the card figures. */
+const SQUARE = CORNER_RADIUS * 0.72;
+const ANGLE_FONT = 30;
 const normaliseSet = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);
+let clipCount = 0;
 
 export function createTriangleCanvas({ host, width, height, audio }) {
   const svg = svgEl('svg', { class: 'ws-canvas', viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
   host.appendChild(svg);
   const defs = svgEl('defs');
-  const pattern = svgEl('pattern', { id: 'ws-tape-ticks', patternUnits: 'userSpaceOnUse', width: PX_PER_CM, height: 16 });
-  const tickLong = svgEl('rect', { x: 0, y: 0, width: 2, height: 9, fill: '#5a4310' });
-  const tickHalf = svgEl('rect', { x: PX_PER_CM / 2 - 1, y: 0, width: 2, height: 5, fill: '#5a4310' });
-  pattern.append(tickLong, tickHalf);
-  defs.appendChild(pattern);
   svg.appendChild(defs);
-  const toolLayer = svgEl('g', { class: 'ws-tools' });
+  // The tools' materials: the tape's yellow steel, the protractor's clear acrylic.
+  const gradient = (id, stops, attrs) => {
+    const g = svgEl('linearGradient', { id, ...attrs });
+    stops.forEach(([offset, color]) => g.appendChild(svgEl('stop', { offset, 'stop-color': color })));
+    defs.appendChild(g);
+  };
+  gradient('ws-tape-steel', [['0', '#ffe680'], ['0.45', '#f7c936'], ['1', '#dba01c']], { x1: 0, y1: 0, x2: 0, y2: 1 });
+  gradient('ws-acrylic', [['0', 'rgba(214, 240, 255, 0.78)'], ['1', 'rgba(150, 205, 240, 0.42)']], { x1: 0, y1: 0, x2: 1, y2: 1 });
+  const cam = svgEl('g', { class: 'ws-camera' });
+  const figLayer = svgEl('g', { class: 'ws-figures' });
   const tri = svgEl('g', { class: 'ws-tri' });
-  const markLayer = svgEl('g', { class: 'ws-marks' });     // corner fills and arcs sit UNDER the sides, so nothing crosses a line
+  // The sides' pale halos lie under the corner marks, so a corner's fill and arc run right up to the side's ink
+  // (a halo on top cut a gap between them); the marks still sit UNDER the sides' ink (QA row 20).
+  const haloLayer = svgEl('g', { class: 'ws-halos' });
+  const markLayer = svgEl('g', { class: 'ws-marks' });
+  const sideLayer = svgEl('g', { class: 'ws-sides' });
+  const labelLayer = svgEl('g', { class: 'ws-labels' });
+  const toolLayer = svgEl('g', { class: 'ws-tools' });
   const fxLayer = svgEl('g', { class: 'ws-fx' });
-  svg.append(toolLayer, tri, fxLayer);
-  tri.appendChild(markLayer);
+  tri.append(haloLayer, markLayer, sideLayer, labelLayer);
+  cam.append(figLayer, tri, toolLayer, fxLayer);
+  svg.appendChild(cam);
 
   const sides = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-side', 'data-index': i });
+    const edge = svgEl('line', { class: 'ws-side__edge' });
     const body = svgEl('line', { class: 'ws-side__body' });
     const tick = svgEl('line', { class: 'ws-tick' });
     group.append(body, tick);
-    return { group, body, tick };
+    sideLayer.appendChild(group);
+    // The halo's own group wears the side's classes and tone (hidden, emphasis, pulse...), whoever sets them.
+    const halo = svgEl('g', { class: 'ws-side', 'data-index': i });
+    halo.appendChild(edge);
+    haloLayer.appendChild(halo);
+    const mirror = () => {
+      halo.setAttribute('class', group.getAttribute('class'));
+      if (group.dataset.tone) halo.dataset.tone = group.dataset.tone; else delete halo.dataset.tone;
+    };
+    new MutationObserver(mirror).observe(group, { attributes: true, attributeFilter: ['class', 'data-tone'] });
+    return { group, edge, body, tick };
   });
   const angles = [0, 1, 2].map((i) => {
-    const group = svgEl('g', { class: 'ws-angle', 'data-index': i });
-    const mark = svgEl('g', { class: 'ws-angle ws-angle--mark', 'data-index': i });   // same classes as the group, drawn under the sides
-    const wedge = svgEl('path', { class: 'ws-angle__wedge' });    // the filled slice of the corner (Fishing Frenzy / Polygon style)
+    const mark = svgEl('g', { class: 'ws-angle ws-angle--mark', 'data-index': i });
+    const wedge = svgEl('path', { class: 'ws-angle__wedge' });
     const arc = svgEl('path', { class: 'ws-angle__arc' });
     const square = svgEl('polyline', { class: 'ws-angle__square' });
+    mark.append(wedge, arc, square);
+    markLayer.appendChild(mark);
+    const group = svgEl('g', { class: 'ws-angle ws-angle--value', 'data-index': i });
     const label = svgEl('text', { class: 'ws-angle__label' });
-    mark.append(wedge);
-    group.append(arc, square, label);
-    return { group, mark, wedge, arc, square, label };
+    const query = svgEl('text', { class: 'ws-angle__query' }, [document.createTextNode('?')]);
+    group.append(label, query);
+    labelLayer.appendChild(group);
+    return { group, mark, wedge, arc, square, label, query };
   });
   const sideLabels = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-side-label', 'data-index': i });
     const text = svgEl('text', { class: 'ws-side-label__text' });
     group.append(text);
+    labelLayer.appendChild(group);
     return { group, text };
   });
   const vertices = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-vertex', 'data-index': i });
     const hit = svgEl('circle', { class: 'ws-vertex__hit', r: VERTEX_HIT_RADIUS });
     const point = svgEl('g', { class: 'ws-vertex__point' });      // the dot that breathes / pulses as one piece
-    const plate = svgEl('circle', { class: 'ws-vertex__plate', r: 16 });
-    const bolt = svgEl('circle', { class: 'ws-vertex__bolt', r: 6 });
+    const plate = svgEl('circle', { class: 'ws-vertex__plate', r: 11 });
+    const bolt = svgEl('circle', { class: 'ws-vertex__bolt', r: 4 });
     point.append(plate, bolt);
     group.append(hit, point);
+    tri.appendChild(group);
     return { group, hit, point, plate, bolt };
   });
-  for (const a of angles) markLayer.appendChild(a.mark);
-  for (const s of sides) tri.appendChild(s.group);
-  for (const a of angles) tri.appendChild(a.group);
-  for (const l of sideLabels) tri.appendChild(l.group);
-  for (const v of vertices) tri.appendChild(v.group);
 
   let points = [[width / 2, 120], [width / 2 - 180, 420], [width / 2 + 180, 420]];
   let visible = { ...DEFAULT_VISIBLE, sides: false, vertices: false };     // nothing until a screen places its triangle
   let pxPerCm = PX_PER_CM;              // bigger on the measuring screens (setZoom), 1 cm stays 1 cm
   let measured = measure(points, pxPerCm);
-  let drag = { enabled: false, goal: null, bounds: null, silentSnaps: false, onChange: null, onRelease: null };
+  let drag = { enabled: false, goal: null, bounds: null, silentSnaps: false, onChange: null, onRelease: null, onPick: null };
   let active = null;      // the drag in progress
   let lastSnap = null;
   let hint = null;
+  let camera = { tx: 0, ty: 0, k: 1 };
+  let figures = [];
   const chips = [];
+  const reduced = () => prefersReducedMotion();
 
   const setHidden = (element, hidden) => element.classList.toggle('ws-hidden', hidden);
   const inSet = (value, i) => value === true || (Array.isArray(value) && value.includes(i));
+  const angleClass = (a, cls, on) => { a.group.classList.toggle(cls, on); a.mark.classList.toggle(cls, on); };
+
+  /* ---------- Drawing ---------- */
+  /** Corner i's arc at radius r, trimmed to the space between the two sides. */
+  function cornerArc(pts, i, r = CORNER_RADIUS, fraction = 1) {
+    const { u, w, theta } = cornerFrame(pts, i);
+    const v = pts[i];
+    const sign = vec.cross(u, w) > 0 ? 1 : -1;
+    const trim = Math.min(theta * 0.3, Math.asin(Math.min(0.9, 8 / r)));
+    const a0 = trim;
+    const a1 = trim + (theta - 2 * trim) * fraction;
+    const dir = (a) => [u[0] * Math.cos(a) - sign * u[1] * Math.sin(a), sign * u[0] * Math.sin(a) + u[1] * Math.cos(a)];
+    const p0 = vec.add(v, vec.mul(dir(a0), r));
+    const p1 = vec.add(v, vec.mul(dir(a1), r));
+    return `M ${fmt(p0[0])} ${fmt(p0[1])} A ${r} ${r} 0 0 ${sign > 0 ? 1 : 0} ${fmt(p1[0])} ${fmt(p1[1])}`;
+  }
+  /** Where corner i's value goes: inside the triangle, along the corner's bisector, past its mark. */
+  const cornerLabelPoint = (pts, i, text) => insideLabelPoint(pts, i, { radius: CORNER_RADIUS, fontSize: ANGLE_FONT, text });
+  /** The filled slice of corner i: from the vertex out to the arc and back (the arc may be partly swept). */
+  function wedgePath(pts, i, radius = CORNER_RADIUS, fraction = 1) {
+    const v = pts[i];
+    return `M ${fmt(v[0])} ${fmt(v[1])} L ${arcPath(pts, i, radius, fraction).slice(2)} Z`;
+  }
 
   /** Positions every element from the current corners; cheap enough to run on every pointer move. */
   function render() {
@@ -96,9 +151,11 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       const [x1, y1] = points[i];
       const [x2, y2] = points[(i + 1) % 3];
       const s = sides[i];
-      s.body.setAttribute('x1', fmt(x1)); s.body.setAttribute('y1', fmt(y1));
-      s.body.setAttribute('x2', fmt(x2)); s.body.setAttribute('y2', fmt(y2));
-      const tick = tickSegment(points, i);
+      for (const line of [s.edge, s.body]) {
+        line.setAttribute('x1', fmt(x1)); line.setAttribute('y1', fmt(y1));
+        line.setAttribute('x2', fmt(x2)); line.setAttribute('y2', fmt(y2));
+      }
+      const tick = tickSegment(points, i, 13);
       for (const [key, value] of Object.entries(tick)) s.tick.setAttribute(key, value);
       setHidden(s.group, !visible.sides);
       setHidden(s.tick, !(visible.ticks && measured.equalSides[i]));
@@ -109,25 +166,23 @@ export function createTriangleCanvas({ host, width, height, audio }) {
 
       const a = angles[i];
       const isRight = measured.rightAt === i;
-      const radius = CORNER_RADIUS;
-      a.arc.setAttribute('d', cornerArc(points, i, radius));
-      a.wedge.setAttribute('d', wedgePath(points, i, radius));
+      a.arc.setAttribute('d', cornerArc(points, i));
+      a.wedge.setAttribute('d', wedgePath(points, i));
       a.square.setAttribute('points', squarePoints(points, i, SQUARE));
       const showArc = inSet(visible.angleArcs, i);
       const showSquare = (visible.square || showArc) && isRight;      // a right angle is marked with its square, never a curve
       if (showSquare) {
         const [p1, p2, p3] = squarePoints(points, i, SQUARE).split(' ');
-        a.wedge.setAttribute('d', `M ${fmt(points[i][0])} ${fmt(points[i][1])} L ${p1} L ${p2} L ${p3} Z`);   // the square, filled
+        a.wedge.setAttribute('d', `M ${fmt(points[i][0])} ${fmt(points[i][1])} L ${p1} L ${p2} L ${p3} Z`);
       }
       setHidden(a.arc, !showArc || showSquare);
       setHidden(a.wedge, !showArc && !showSquare);
       setHidden(a.square, !showSquare);
-      const [lx, ly] = cornerLabelPoint(points, i);
-      a.label.setAttribute('x', fmt(lx)); a.label.setAttribute('y', fmt(ly));
-      a.label.style.setProperty('--ox', `${fmt((points[i][0] - lx) * 0.75)}px`);   // the value slides out of its corner
-      a.label.style.setProperty('--oy', `${fmt((points[i][1] - ly) * 0.75)}px`);
       a.label.textContent = formatDeg(measured.shownDeg[i]);
+      const [lx, ly] = cornerLabelPoint(points, i, a.label.textContent);
+      for (const t of [a.label, a.query]) { t.setAttribute('x', fmt(lx)); t.setAttribute('y', fmt(ly)); }
       setHidden(a.label, !inSet(visible.angleLabels, i));
+      setHidden(a.query, !inSet(visible.questionMarks, i) || inSet(visible.angleLabels, i));
       a.group.dataset.hue = String(angleHue[i]);
       a.mark.dataset.hue = String(angleHue[i]);
       angleClass(a, 'is-right', isRight);
@@ -136,10 +191,9 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       const l = sideLabels[i];
       l.group.dataset.hue = String(sideHue[i]);
       l.text.textContent = measured.shownCm[i];
-      // The number sits clear of the line and its equal-side tick whichever way the side runs: the gap
-      // grows by the half of the text that lies along the side's normal (its width on a vertical side).
+      // The number sits clear of the line and its equal-side tick whichever way the side runs.
       const normal = outwardNormal(points, i);
-      const gap = 22 + Math.abs(normal[0]) * (l.text.textContent.length * 8.5) + Math.abs(normal[1]) * 15;
+      const gap = 34 + Math.abs(normal[0]) * (l.text.textContent.length * 9.5) + Math.abs(normal[1]) * 18;   // >= 16 px of paper past the tick
       const [sx, sy] = sideLabelPoint(points, i, gap);
       l.group.style.setProperty('--ox', `${fmt(-normal[0] * gap * 0.75)}px`);
       l.group.style.setProperty('--oy', `${fmt(-normal[1] * gap * 0.75)}px`);
@@ -150,18 +204,61 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     tri.dataset.byAngles = measured.byAngles;
   }
 
-  /* ---------- Pointer mapping (works through the stage scale and the camera's world transform) ---------- */
+  /* ---------- Camera: frames the shape, never changes it ---------- */
+  function applyCamera() {
+    cam.setAttribute('transform', `translate(${fmt(camera.tx)} ${fmt(camera.ty)}) scale(${camera.k.toFixed(4)})`);
+  }
+  async function moveCamera(target, { duration = 1000, signal, ease = easings.inOutCubic } = {}) {
+    const from = { ...camera };
+    const to = { tx: target.tx ?? 0, ty: target.ty ?? 0, k: target.k ?? 1 };
+    if (reduced() || duration <= 0 || (Math.abs(to.k - from.k) < 1e-4 && Math.hypot(to.tx - from.tx, to.ty - from.ty) < 0.5)) {
+      camera = to;
+      applyCamera();
+      return;
+    }
+    await tween({ duration, ease, signal, onUpdate: (t) => {
+      // Zoom in log space so the move reads as one even push.
+      const k = Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * t);
+      const s = Math.abs(to.k - from.k) < 1e-4 ? t : (k - from.k) / (to.k - from.k);
+      camera = { k, tx: from.tx + (to.tx - from.tx) * s, ty: from.ty + (to.ty - from.ty) * s };
+      applyCamera();
+    } });
+    camera = to;
+    applyCamera();
+  }
+  const toView = (p) => [p[0] * camera.k + camera.tx, p[1] * camera.k + camera.ty];
+  const fromView = (p) => [(p[0] - camera.tx) / camera.k, (p[1] - camera.ty) / camera.k];
+  /** The camera that shows `box` (world px) as large as fits in `room` (view px), never zooming in past `maxK`. */
+  function cameraToFit(box, room, maxK = 1) {
+    const k = Math.min(maxK, room.w / Math.max(1, box.w), room.h / Math.max(1, box.h));
+    return { k, tx: room.x + room.w / 2 - k * (box.x + box.w / 2), ty: room.y + room.h / 2 - k * (box.y + box.h / 2) };
+  }
+  /** The camera that lays the figure (corners `fromPts`) exactly over `toPts` (both world px; same shape, any scale). */
+  function cameraOnto(fromPts, toPts) {
+    const k = vec.dist(toPts[0], toPts[1]) / Math.max(1e-6, vec.dist(fromPts[0], fromPts[1]));
+    const [cx, cy] = centroid(fromPts);
+    const [tx, ty] = centroid(toPts);
+    return { k, tx: tx - k * cx, ty: ty - k * cy };
+  }
+
+  /* ---------- Pointer mapping (through the stage scale, the world transform and the camera) ---------- */
   function toSvg(clientX, clientY) {
-    const matrix = svg.getScreenCTM();
+    const matrix = cam.getScreenCTM();
     if (!matrix) return [clientX, clientY];
     const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
     return [point.x, point.y];
   }
   function toClient(x, y) {
-    const matrix = svg.getScreenCTM();
+    const matrix = cam.getScreenCTM();
     if (!matrix) return { x, y };
     const point = new DOMPoint(x, y).matrixTransform(matrix);
     return { x: point.x, y: point.y };
+  }
+  /** The drag bounds in world px: the given view rectangle seen through the camera. */
+  function worldBounds(view) {
+    const [left, top] = fromView([view.left, view.top]);
+    const [right, bottom] = fromView([view.right, view.bottom]);
+    return { left, top, right, bottom };
   }
 
   /* ---------- Dragging ---------- */
@@ -171,27 +268,29 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     const group = vertices[index].group;
     try { group.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
     const pointer = toSvg(event.clientX, event.clientY);
-    active = { index, pointerId: event.pointerId, offset: vec.sub(points[index], pointer), moved: false };
+    active = { index, pointerId: event.pointerId, offset: vec.sub(points[index], pointer), moved: false, from: [...points[index]] };
     group.classList.add('is-dragging');
     svg.classList.add('is-dragging');
     clearHint();
     audio?.play('vertexPick');
+    drag.onPick?.(index);
   }
   function onPointerMove(event) {
     if (!active || event.pointerId !== active.pointerId) return;
     event.preventDefault();
+    const bounds = drag.bounds ? worldBounds(drag.bounds) : null;
     const wanted = vec.add(toSvg(event.clientX, event.clientY), active.offset);
-    const constrained = constrainVertex(active.index, wanted, points, drag.bounds);
+    const constrained = constrainVertex(active.index, wanted, points, bounds);
     const { point, snapped } = snapVertex(drag.goal, active.index, constrained, points);
-    const settled = constrainVertex(active.index, point, points, drag.bounds);
+    const settled = constrainVertex(active.index, point, points, bounds);
     points = points.map((p, i) => (i === active.index ? settled : p));
-    active.moved = true;
+    if (vec.dist(settled, active.from) > 4) active.moved = true;
     render();
     if (snapped !== lastSnap) {
       lastSnap = snapped;
       if (snapped && !drag.silentSnaps) {
         audio?.play(snapped === 'equal' || snapped === 'equilateral' ? 'snapEqual' : 'snapRight');
-        sparkleAt(points[active.index], { count: 6 });
+        sparkleAt(points[active.index], { count: 5 });
       }
       tri.classList.toggle('is-snapped', Boolean(snapped));
     }
@@ -205,7 +304,8 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     tri.classList.remove('is-snapped');
     active = null;
     lastSnap = null;
-    drag.onRelease?.(measured, { moved, goalMet: goalMet(drag.goal, measured), index });
+    // Released by the pointer (not cancelled by the screen): one completed attempt.
+    if (event) drag.onRelease?.(measured, { moved, goalMet: goalMet(drag.goal, measured), index });
   }
   vertices.forEach((v, index) => {
     v.group.addEventListener('pointerdown', (event) => onPointerDown(index, event));
@@ -214,115 +314,99 @@ export function createTriangleCanvas({ host, width, height, audio }) {
   });
   svg.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  const angleClass = (a, cls, on) => { a.group.classList.toggle(cls, on); a.mark.classList.toggle(cls, on); };
-  /** Corner i's arc at radius r, trimmed to the space between the two sides (drawn over them, never across them). */
-  function cornerArc(pts, i, r = CORNER_RADIUS, fraction = 1) {
-    const { u, w, theta } = cornerFrame(pts, i);
-    const v = pts[i];
-    const sign = vec.cross(u, w) > 0 ? 1 : -1;
-    const trim = Math.min(theta * 0.3, Math.asin(Math.min(0.9, 13 / r)));       // a side's half width plus its edge
-    const a0 = trim;
-    const a1 = trim + (theta - 2 * trim) * fraction;
-    const dir = (a) => [u[0] * Math.cos(a) - sign * u[1] * Math.sin(a), sign * u[0] * Math.sin(a) + u[1] * Math.cos(a)];
-    const p0 = vec.add(v, vec.mul(dir(a0), r));
-    const p1 = vec.add(v, vec.mul(dir(a1), r));
-    return `M ${fmt(p0[0])} ${fmt(p0[1])} A ${r} ${r} 0 0 ${sign > 0 ? 1 : 0} ${fmt(p1[0])} ${fmt(p1[1])}`;
-  }
-  /** Where corner i's value goes: just past its arc, along the corner's bisector. */
-  function cornerLabelPoint(pts, i) {
-    const { bisector, theta } = cornerFrame(pts, i);
-    const distance = Math.min(170, Math.max(CORNER_RADIUS + 40, 24 / Math.sin(theta / 2) + 52));
-    return vec.add(pts[i], vec.mul(bisector, distance));
-  }
-
-  /** The filled slice of corner i: from the vertex out to the arc and back (the arc may be partly swept). */
-  function wedgePath(pts, i, radius = CORNER_RADIUS, fraction = 1) {
-    const v = pts[i];
-    return `M ${fmt(v[0])} ${fmt(v[1])} L ${arcPath(pts, i, radius, fraction).slice(2)} Z`;
-  }
-
-  /* ---------- Tools and hints ---------- */
+  /* ---------- Hints ---------- */
   function clearHint() {
     hint?.remove();
     hint = null;
     for (const v of vertices) v.group.classList.remove('is-hinted');
+    for (const a of angles) a.group.classList.remove('is-hinted');
   }
-
-  /** A ghost corner and a dashed arrow showing which corner to drag and roughly where. */
+  function currentBounds() { return drag.bounds ? worldBounds(drag.bounds) : null; }
+  /** Which way corner `index` should go: towards the nearest position that meets the goal. */
   function hintDirection(index) {
     const from = points[index];
-    const target = solutionFor(drag.goal, index, points, drag.bounds);
+    const target = solutionFor(drag.goal, index, points, currentBounds());
     const away = vec.sub(target, from);
     return { from, target, dir: vec.length(away) > 24 ? vec.unit(away) : vec.mul(outwardNormal(points, (index + 1) % 3), 1) };
   }
-  /** Where the ghost hand should carry corner i: from the corner, the way the hint arrow points. */
+  /** Where the ghost hand should carry corner i (view px): from the corner, the way the hint arrow points. */
   function ghostPath(index) {
     if (!drag.goal) return null;
     const { from, dir } = hintDirection(index);
-    return [[...from], vec.add(from, vec.mul(dir, 120))];
+    return [toView(from), toView(vec.add(from, vec.mul(dir, 120)))];
   }
-  function showHint(index, direction = null) {
+  function showHint(index) {
     clearHint();
     const from = points[index];
-    let dir = direction;
-    if (!dir) dir = hintDirection(index).dir;
-    // From the corner outwards: a dashed shaft, an arrowhead pointing the way, and the ghost corner to drag to.
+    const { dir } = hintDirection(index);
     const start = vec.add(from, vec.mul(dir, 30));
     const shaftEnd = vec.add(from, vec.mul(dir, 66));
     const ghost = vec.add(from, vec.mul(dir, 102));
+    const n = vec.perp(dir);
+    const base = vec.add(from, vec.mul(dir, 64));
+    const head = [vec.add(from, vec.mul(dir, 84)), vec.add(base, vec.mul(n, 10)), vec.sub(base, vec.mul(n, 10))].map((p) => `${fmt(p[0])},${fmt(p[1])}`).join(' ');
     const group = svgEl('g', { class: 'ws-hint' });
     group.append(
       svgEl('line', { class: 'ws-hint__line', x1: fmt(start[0]), y1: fmt(start[1]), x2: fmt(shaftEnd[0]), y2: fmt(shaftEnd[1]) }),
-      svgEl('polygon', { class: 'ws-hint__arrow', points: arrowHead(from, dir) }),
-      svgEl('circle', { class: 'ws-hint__ghost', cx: fmt(ghost[0]), cy: fmt(ghost[1]), r: 12 }),
+      svgEl('polygon', { class: 'ws-hint__arrow', points: head }),
+      svgEl('circle', { class: 'ws-hint__ghost', cx: fmt(ghost[0]), cy: fmt(ghost[1]), r: 11 }),
     );
     fxLayer.appendChild(group);
     hint = group;
     vertices.forEach((v, i) => v.group.classList.toggle('is-hinted', i === index));
-  }
-  function arrowHead(at, dir) {
-    const base = vec.add(at, vec.mul(dir, 64));
-    const n = vec.perp(dir);
-    const p1 = vec.add(at, vec.mul(dir, 86));       // the tip points away from the corner, towards the ghost
-    const p2 = vec.add(base, vec.mul(n, 11));
-    const p3 = vec.sub(base, vec.mul(n, 11));
-    return [p1, p2, p3].map((p) => `${fmt(p[0])},${fmt(p[1])}`).join(' ');
+    // The arrow and its ghost go first: if they cross this corner's value, the value steps back until the drag
+    // starts (it is back, and live, as soon as the corner moves).
+    const text = angles[index].label.textContent;
+    const [lx, ly] = cornerLabelPoint(points, index, text);
+    const hw = text.length * ANGLE_FONT * 0.29 + 16;
+    const hh = ANGLE_FONT * 0.5 + 16;
+    const crossed = Array.from({ length: 13 }, (_, k) => vec.add(from, vec.mul(dir, 30 + k * 7.6)))
+      .some(([x, y]) => Math.abs(x - lx) < hw && Math.abs(y - ly) < hh);
+    angles.forEach((a, i) => a.group.classList.toggle('is-hinted', crossed && i === index));
   }
 
+  /* ---------- Small effects ---------- */
   function clearChips() {
     chips.splice(0).forEach((chip) => chip.remove());
   }
   /** A bold number beside side i (the "1, 2, 3" count of PDF L02): text alone, no tag behind it. */
   function showCountChip(index, text) {
-    const [x, y] = sideLabelPoint(points, index, 48);
+    const [x, y] = sideLabelPoint(points, index, 46);
     const group = svgEl('g', { class: 'ws-coin', transform: `translate(${fmt(x)} ${fmt(y)})` });
     group.append(svgEl('text', { class: 'ws-coin__text', y: 1 }, [document.createTextNode(text)]));
     fxLayer.appendChild(group);
     chips.push(group);
     return playClassAnimation(group, 'is-pop', 500);
   }
-
-  const reduced = () => prefersReducedMotion();
-
-  /** A glowing light runs along side i from one corner to the other, then fades (a gold trace). */
+  /** True when the corners run clockwise on screen (y down: a positive signed area). */
+  const isClockwise = () => {
+    const [p, q, r] = points;
+    return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0;
+  };
+  /** Sides or corners in clockwise order on screen, starting from the top-most corner. */
+  function clockwise(indices, { corners = false } = {}) {
+    const cw = isClockwise();
+    const top = points.reduce((best, p, i) => (p[1] < points[best][1] ? i : best), 0);
+    // side i joins corner i to i+1: clockwise from the top means the side that leaves the top corner going clockwise.
+    const startSide = cw ? top : (top + 2) % 3;
+    const order = corners ? [0, 1, 2].map((n) => (cw ? top + n : top - n + 3) % 3) : [0, 1, 2].map((n) => (cw ? startSide + n : startSide - n + 3) % 3);
+    return order.filter((i) => indices.includes(i));
+  }
+  /** A light runs along side i, clockwise round the triangle (a named side). */
   function traceSide(index, { delay = 0, duration = 900 } = {}) {
     if (reduced()) return;
-    const a = points[index];
-    const b = points[(index + 1) % 3];
-    const line = svgEl('line', { class: 'ws-trace-glow', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 });
-    runTrace(line, delay, duration);
+    const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
+    runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), delay, duration);
   }
-  /** The same light sweeps round the arc of corner i. */
+  /** The same light round the mark of corner i (along the square's two edges on a right angle). */
   function traceAngle(index, { delay = 0, duration = 700 } = {}) {
     if (reduced()) return;
-    // A right angle is marked with its square, never a curve: the light runs along the square's two edges.
-    let d = cornerArc(points, index, CORNER_RADIUS);
+    let d = cornerArc(points, index);
     if (measured.rightAt === index) {
       const [p, q, r] = squarePoints(points, index, SQUARE).split(' ');
       d = `M ${p} L ${q} L ${r}`;
     }
-    const path = svgEl('path', { class: 'ws-trace-glow', d, pathLength: 1 });
-    runTrace(path, delay, duration);
+    runTrace(svgEl('path', { class: 'ws-trace', d, pathLength: 1 }), delay, duration);
   }
   function runTrace(el, delay, duration) {
     el.style.strokeDasharray = '1 1';
@@ -334,15 +418,14 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       (anim?.finished ?? Promise.resolve()).catch(() => {}).finally(() => el.remove());
     }, delay);
   }
-
-  /** A little burst of sparks at a point (a snap, a success): dots thrown outward. */
-  function sparkleAt([x, y], { count = 8 } = {}) {
+  /** A few small sparks at a point (a snap, a success). */
+  function sparkleAt([x, y], { count = 6 } = {}) {
     if (reduced()) return;
     const group = svgEl('g', { class: 'ws-sparks', transform: `translate(${fmt(x)} ${fmt(y)})` });
     for (let i = 0; i < count; i += 1) {
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-      const distance = 34 + Math.random() * 26;
-      const dot = svgEl('circle', { class: 'ws-spark', r: 4 + Math.random() * 3 });
+      const distance = 26 + Math.random() * 18;
+      const dot = svgEl('circle', { class: 'ws-spark', r: 3 + Math.random() * 2 });
       dot.style.setProperty('--dx', `${(Math.cos(angle) * distance).toFixed(1)}px`);
       dot.style.setProperty('--dy', `${(Math.sin(angle) * distance).toFixed(1)}px`);
       group.appendChild(dot);
@@ -351,37 +434,42 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     setTimeout(() => group.remove(), 700);
   }
 
-  /** PDF L01: the triangle is built corner → side → corner → side → corner → closing side, then clicks shut. */
+  /** Draws `line` (an SVG line) in with a pencil stroke from its first point. */
+  async function penLine(lines, length, { duration, signal }) {
+    for (const line of lines) { line.style.strokeDasharray = `${fmt(length)} ${fmt(length)}`; line.style.strokeDashoffset = fmt(length); }
+    audio?.play('pencil', { seconds: duration / 1000 });
+    await tween({ duration: reduced() ? 0 : duration, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+      for (const line of lines) line.style.strokeDashoffset = fmt(length * (1 - t));
+    } });
+    for (const line of lines) { line.style.strokeDasharray = ''; line.style.strokeDashoffset = ''; }
+  }
+
+  /** PDF L01: the triangle is drawn corner → side → corner … and closes. */
   async function drawIn({ signal } = {}) {
     visible = { ...DEFAULT_VISIBLE };
     render();
     tri.classList.add('is-drawing');
-    for (const s of sides) { s.body.style.strokeDasharray = ''; setHidden(s.group, true); }
+    for (const s of sides) setHidden(s.group, true);
     for (const v of vertices) setHidden(v.group, true);
     for (let i = 0; i < 3; i += 1) {
       const v = vertices[i];
       setHidden(v.group, false);
       playClassAnimation(v.group, 'is-pop', 420);
       audio?.play('bolt');
-      await wait(reduced() ? 0 : 480, signal);
+      await wait(reduced() ? 0 : 380, signal);
       const s = sides[i];
-      const length = measured.px[i];
-      s.body.style.strokeDasharray = `${fmt(length)} ${fmt(length)}`;
-      s.body.style.strokeDashoffset = fmt(length);
+      s.tick.classList.add('ws-hidden');
       setHidden(s.group, false);
-      audio?.play('drawLine');
-      await tween({ duration: reduced() ? 0 : 950, ease: easings.mechanical, signal, onUpdate: (t) => {
-        s.body.style.strokeDashoffset = fmt(length * (1 - t));
-      } });
-      await wait(reduced() ? 0 : 260, signal);
+      await penLine([s.edge, s.body], measured.px[i], { duration: 900, signal });
+      await wait(reduced() ? 0 : 200, signal);
     }
-    for (const s of sides) { s.body.style.strokeDasharray = ''; s.body.style.strokeDashoffset = ''; }
     tri.classList.remove('is-drawing');
+    render();
     audio?.play('clank', { variant: 1 });
     await playClassAnimation(tri, 'is-closed', 620);
   }
 
-  /** Slide the corners to new positions (the shape keeps its identity, nothing is swapped). */
+  /** Slide the corners to new positions (only for a shown example, never between screens). */
   async function morphTo(target, { duration = 800, ease = easings.inOutCubic, signal } = {}) {
     const from = points.map((p) => [...p]);
     if (reduced() || duration <= 0) {
@@ -397,87 +485,268 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     render();
   }
 
+  /* ---------- The tape measure (PDF L04, QA row 04) ---------- */
   /**
-   * The tape is pulled along side i (from its far end with `fromEnd`), running beside it and up to the
-   * beaver's hand (`hand()`), then the length slides out of the side (PDF L04).
+   * A construction tape measure is laid along side i: its case sits at one end, the blade runs out beside the
+   * side to its far corner with a tick every half centimetre and a number every centimetre (drawn at the
+   * lesson's scale, so the blade reads the side's true length), locks, the length appears, and it reels back.
    */
-  async function measureSide(index, { signal, fromEnd = 0, onProgress = null, hand = null } = {}) {
-    const s = sides[index];
-    const a = fromEnd ? points[(index + 1) % 3] : points[index];
-    const b = fromEnd ? points[index] : points[(index + 1) % 3];
+  async function measureSide(index, { signal } = {}) {
+    const a = points[index];
+    const b = points[(index + 1) % 3];
+    const [start, end] = b[0] < a[0] - 1 ? [b, a] : [a, b];            // read left to right
+    const dir = vec.unit(vec.sub(end, start));
+    const length = vec.dist(start, end);
     const n = outwardNormal(points, index);
-    const direction = vec.unit(vec.sub(b, a));
-    const length = measured.px[index];
-    // The tape, spread along the side as far as it has been pulled: a yellow band with tick marks.
-    const stripAngle = (Math.atan2(direction[1], direction[0]) * 180) / Math.PI;
-    const beside = vec.add(a, vec.mul(n, 20));     // the tape runs alongside the side, so the side itself stays in view
-    const strip = svgEl('g', { class: 'ws-tape-strip', transform: `translate(${fmt(beside[0])} ${fmt(beside[1])}) rotate(${fmt(stripAngle)})` });
-    const band = svgEl('rect', { class: 'ws-tape-strip__band', x: 0, y: -8, width: 0, height: 16, rx: 3 });
-    const ticks = svgEl('rect', { class: 'ws-tape-strip__ticks', x: 0, y: -8, width: 0, height: 16, fill: 'url(#ws-tape-ticks)' });
-    const hook = svgEl('rect', { class: 'ws-tape-strip__hook', x: -3, y: -12, width: 7, height: 24, rx: 2 });
-    strip.append(band, ticks, hook);
-    toolLayer.appendChild(strip);
-    // The tape runs on from the tip of the strip straight into the tape measure in his hand.
-    const lead = hand ? svgEl('line', { class: 'ws-tape-strip__lead' }) : null;
-    if (hand) toolLayer.append(lead);
-    const leadTo = (tip) => {
-      const h = hand?.();
-      if (!h) return;
-      lead.setAttribute('x1', fmt(tip[0])); lead.setAttribute('y1', fmt(tip[1])); lead.setAttribute('x2', fmt(h[0])); lead.setAttribute('y2', fmt(h[1]));
-    };
-    s.group.classList.add('is-measuring');
-    audio?.play('drawLine');
-    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: (t) => {
-      const along = vec.add(a, vec.mul(direction, length * t));
-      band.setAttribute('width', fmt(length * t));
-      ticks.setAttribute('width', fmt(length * t));
-      hook.setAttribute('x', fmt(length * t - 3));
-      onProgress?.(t, along);
-      leadTo(vec.add(along, vec.mul(n, 20)));
-    } });
-    await wait(reduced() ? 0 : 450, signal);          // the reading settles on the tape
-    strip.classList.add('is-leaving');
-    lead?.classList.add('is-leaving');
-    s.group.classList.remove('is-measuring');
-    await wait(reduced() ? 0 : 400, signal);
-    strip.remove();
-    lead?.remove();
+    const s = vec.dot(n, vec.perp(dir)) >= 0 ? 1 : -1;                  // which side of the blade's line is outside
+    const OFFSET = 18;
+    const BLADE = 30;
+    const angle = (Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
+    const origin = vec.add(start, vec.mul(n, OFFSET));
+    const clipId = `ws-tape-clip-${(clipCount += 1)}`;
+    const clip = svgEl('clipPath', { id: clipId });
+    const clipRect = svgEl('rect', { x: -2, y: -200, width: 0, height: 400 });
+    clip.appendChild(clipRect);
+    defs.appendChild(clip);
+    const group = svgEl('g', { class: 'ws-tape', transform: `translate(${fmt(origin[0])} ${fmt(origin[1])}) rotate(${fmt(angle)})` });
+    const y0 = s > 0 ? 0 : -BLADE;
+    const blade = svgEl('g', { 'clip-path': `url(#${clipId})` });
+    blade.appendChild(svgEl('rect', { class: 'ws-tape__blade', x: 0, y: y0, width: fmt(length + 4), height: BLADE, rx: 2 }));
+    blade.appendChild(svgEl('rect', { class: 'ws-tape__shine', x: 0, y: fmt(y0 + 3), width: fmt(length + 4), height: 5, rx: 2 }));   // the steel's bright edge
+    const cms = Math.floor(length / pxPerCm + 1e-6);
+    for (let h = 1; h <= cms * 2 + 1; h += 1) {
+      const x = (h * pxPerCm) / 2;
+      if (x > length + 0.5) break;
+      const long = h % 2 === 0;
+      const len = long ? 13 : 7;
+      blade.appendChild(svgEl('line', { class: 'ws-tape__tick', x1: fmt(x), x2: fmt(x), y1: 0, y2: fmt(s * len) }));
+      if (long) blade.appendChild(svgEl('text', { class: 'ws-tape__num', x: fmt(x - 4), y: fmt(s * (BLADE - 9)), 'text-anchor': 'end' }, [document.createTextNode(String(h / 2))]));
+    }
+    blade.appendChild(svgEl('line', { class: 'ws-tape__zero', x1: 0, x2: 0, y1: 0, y2: fmt(s * BLADE) }));
+    const hook = svgEl('rect', { class: 'ws-tape__hook', x: -3, y: fmt(s > 0 ? -6 : -BLADE), width: 7, height: BLADE + 6, rx: 1.5 });
+    // The case (Figma art, workshop/tape-case.webp, 237 x 240): its blade slot (right edge, 89 % down) sits on the
+    // blade's line just before the zero mark, so the blade runs out of it.
+    const CASE_H = 96;
+    const CASE_W = (CASE_H * 237) / 240;
+    const caseGroup = svgEl('g', { class: 'ws-tape__case', transform: `translate(-2 ${fmt(y0 + BLADE / 2)})` });
+    caseGroup.appendChild(svgEl('image', { class: 'ws-tape__art', href: 'assets/images/workshop/tape-case.webp', x: fmt(-CASE_W), y: fmt(-CASE_H * 0.89), width: fmt(CASE_W), height: fmt(CASE_H) }));
+    group.append(blade, hook, caseGroup);
+    toolLayer.appendChild(group);
+    const setOut = (w) => { clipRect.setAttribute('width', fmt(w + 2)); hook.setAttribute('x', fmt(w - 3)); };
+    setOut(0);
+    sides[index].group.classList.add('is-measuring');
+    await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 300);
+    audio?.play('tapeOut', { seconds: 1.05 });
+    await tween({ duration: reduced() ? 0 : 1050, ease: easings.outCubic ?? easings.mechanical, signal, onUpdate: setOut });
+    setOut(length);
+    audio?.play('tapeLock');
+    group.classList.add('is-locked');
+    await wait(reduced() ? 0 : 420, signal);                          // the reading settles on the blade
     visible.sideLabels = [...new Set([...normaliseSet(visible.sideLabels), index])];
     render();
     audio?.play('measure');
-    playClassAnimation(sideLabels[index].group, 'is-pop', 600);   // the length slides out of the side
-    await wait(reduced() ? 0 : 450, signal);
+    playClassAnimation(sideLabels[index].group, 'is-pop', 600);       // the length slides out of the side
+    await wait(reduced() ? 0 : 520, signal);
+    audio?.play('tapeIn');
+    await tween({ duration: reduced() ? 0 : 380, ease: easings.inCubic ?? easings.inOutCubic, signal, onUpdate: (t) => setOut(length * (1 - t)) });
+    group.classList.add('is-leaving');
+    sides[index].group.classList.remove('is-measuring');
+    await wait(reduced() ? 0 : 260, signal);
+    group.remove();
+    clip.remove();
   }
 
-  /** The arc of corner i sweeps open while the value counts up beside it (the beaver holds the protractor on it, PDF L11). */
+  /* ---------- The protractor (PDF L11, QA row 16) ---------- */
+  /**
+   * A protractor is set on corner i: its centre on the vertex, its zero line along one side and its half-disc
+   * over the inside of the angle (on a lower corner the zero line is the base, so it never hangs below the shape).
+   * It is a hand tool, about a third of the shorter side. A pointer sweeps from 0 along the scale to the other side
+   * while the value counts up just past the rim on the corner's bisector (clear of the scale's numbers); the
+   * protractor lifts off, the corner's mark is drawn in and the value settles into its place in the corner.
+   */
   async function measureAngle(index, { signal } = {}) {
+    const V = points[index];
+    const frame = cornerFrame(points, index);
+    const { theta, bisector } = frame;
+    // Zero line: whichever side leaves the half-disc most upright (the other side is then inside the sweep).
+    const e2Of = (u, w) => vec.unit(vec.sub(w, vec.mul(u, vec.dot(u, w))));
+    const [u, w] = e2Of(frame.u, frame.w)[1] <= e2Of(frame.w, frame.u)[1] ? [frame.u, frame.w] : [frame.w, frame.u];
+    const e2 = e2Of(u, w);
+    const adjacent = Math.min(measured.px[index], measured.px[(index + 2) % 3]);
+    const R = Math.max(84, Math.min(112, adjacent * 0.3));
+    const at = (phi, r) => vec.add(V, vec.add(vec.mul(u, Math.cos(phi) * r), vec.mul(e2, Math.sin(phi) * r)));
+    const sweep = vec.cross(u, e2) > 0 ? 1 : 0;
+    const P = (p) => `${fmt(p[0])} ${fmt(p[1])}`;
+    const group = svgEl('g', { class: 'ws-protractor' });
+    const disc = `M ${P(at(0, R))} A ${R} ${R} 0 0 ${sweep} ${P(at(Math.PI, R))} Z`;
+    const inner = R * 0.5;
+    group.appendChild(svgEl('path', { class: 'ws-protractor__body', d: disc }));
+    group.appendChild(svgEl('path', { class: 'ws-protractor__window', d: `M ${P(at(0, inner))} A ${inner} ${inner} 0 0 ${sweep} ${P(at(Math.PI, inner))}` }));
+    for (let deg = 0; deg <= 180; deg += 5) {
+      const phi = (deg * Math.PI) / 180;
+      const len = deg % 30 === 0 ? 12 : deg % 10 === 0 ? 8 : 5;
+      const p = at(phi, R - 1);
+      const q = at(phi, R - 1 - len);
+      group.appendChild(svgEl('line', { class: `ws-protractor__tick${deg % 10 === 0 ? ' is-major' : ''}`, x1: fmt(p[0]), y1: fmt(p[1]), x2: fmt(q[0]), y2: fmt(q[1]) }));
+      if (deg % 30 === 0 && deg > 0 && deg < 180) {
+        const t = at(phi, R - 23);
+        group.appendChild(svgEl('text', { class: 'ws-protractor__num', x: fmt(t[0]), y: fmt(t[1]) }, [document.createTextNode(String(deg))]));
+      }
+    }
+    const base0 = at(0, R + 6);
+    const base1 = at(Math.PI, R + 6);
+    group.appendChild(svgEl('line', { class: 'ws-protractor__base', x1: fmt(base0[0]), y1: fmt(base0[1]), x2: fmt(base1[0]), y2: fmt(base1[1]) }));
+    // Clear acrylic: a glare along the rim, then the centre pin.
+    group.appendChild(svgEl('path', { class: 'ws-protractor__glare', d: `M ${P(at(0.35, R - 6))} A ${R - 6} ${R - 6} 0 0 ${sweep} ${P(at(1.15, R - 6))}` }));
+    group.appendChild(svgEl('circle', { class: 'ws-protractor__centre', cx: fmt(V[0]), cy: fmt(V[1]), r: 6 }));
+    const reading = svgEl('path', { class: 'ws-protractor__reading' });
+    const needle = svgEl('line', { class: 'ws-protractor__needle', x1: fmt(V[0]), y1: fmt(V[1]) });
+    group.append(reading, needle);
+    toolLayer.appendChild(group);
+
     const a = angles[index];
-    const reading = measured.shownDeg[index];
-    const radius = CORNER_RADIUS;
+    const target = measured.shownDeg[index];
+    // The value's two places: counting just past the rim, then home in the corner.
+    const text = formatDeg(target);
+    const F = ANGLE_FONT * 1.1;                      // the value is a size up while it is being measured
+    const reach = R + 12 + Math.abs(bisector[0]) * (text.length * F * 0.29 + 4) + Math.abs(bisector[1]) * (F * 0.5 + 4);
+    const out = vec.add(V, vec.mul(bisector, reach));
+    const home = cornerLabelPoint(points, index, text);
+    const putLabel = ([x, y]) => { a.label.setAttribute('x', fmt(x)); a.label.setAttribute('y', fmt(y)); };
+    const setPose = (spin, lift) => {
+      const off = vec.mul(vec.add(u, e2), -lift);
+      group.setAttribute('transform', `translate(${fmt(off[0])} ${fmt(off[1])}) rotate(${fmt(spin)} ${fmt(V[0])} ${fmt(V[1])})`);
+    };
+    const setReading = (phi) => {
+      const tip = at(phi, R + 10);
+      needle.setAttribute('x2', fmt(tip[0])); needle.setAttribute('y2', fmt(tip[1]));
+      const r = R * 0.46;
+      reading.setAttribute('d', phi < 0.01 ? '' : `M ${P(V)} L ${P(at(0, r))} A ${r} ${r} 0 0 ${sweep} ${P(at(phi, r))} Z`);
+    };
+    setReading(0);
+    // Set onto the corner: it comes in turned and lifted, then settles with its zero line on the first side.
+    audio?.play('protractorSlide');
+    if (reduced()) setPose(0, 0);
+    else {
+      await tween({ duration: 650, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+        group.style.opacity = String(Math.min(1, t * 2));
+        setPose((sweep ? -1 : 1) * 22 * (1 - t), 46 * (1 - t));
+      } });
+    }
+    setPose(0, 0);
+    audio?.play('tapeLock');
+    await wait(reduced() ? 0 : 260, signal);
     angleClass(a, 'is-measuring', true);
     visible.angleLabels = [...new Set([...normaliseSet(visible.angleLabels), index])];
     render();
-    setHidden(a.arc, false);                          // after the redraw, so the sweep is seen
-    setHidden(a.wedge, false);
-    a.arc.setAttribute('d', cornerArc(points, index, radius, 0.02));
-    a.wedge.setAttribute('d', wedgePath(points, index, radius, 0.02));
-    audio?.play('drawLine');
-    await tween({ duration: reduced() ? 0 : 1400, ease: easings.mechanical, signal, onUpdate: (t) => {
-      a.arc.setAttribute('d', cornerArc(points, index, radius, Math.max(0.02, t)));
-      a.wedge.setAttribute('d', wedgePath(points, index, radius, Math.max(0.02, t)));
-      a.label.textContent = `${Math.round(reading * t)}°`;
+    putLabel(out);
+    a.label.textContent = '0°';
+    audio?.play('protractorSweep', { seconds: 1.1 });
+    await tween({ duration: reduced() ? 0 : 1100, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+      setReading(theta * t);
+      a.label.textContent = `${Math.round(target * t)}°`;
     } });
-    a.arc.setAttribute('d', cornerArc(points, index, radius));
-    a.label.textContent = formatDeg(reading);
-    visible.angleArcs = [...new Set([...normaliseSet(visible.angleArcs), index])];
-    render();                                         // the corner keeps its mark from now on
+    setReading(theta);
+    a.label.textContent = text;
     audio?.play('measure');
     playClassAnimation(a.label, 'is-pop', 520);
+    await wait(reduced() ? 0 : 650, signal);
+    // Lift it off: the corner's mark is drawn in under it and the value settles into the corner.
+    setHidden(a.arc, false);
+    setHidden(a.wedge, false);
+    await tween({ duration: reduced() ? 0 : 420, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+      group.style.opacity = String(1 - t);
+      setPose(0, 36 * t);
+      putLabel(vec.add(out, vec.mul(vec.sub(home, out), t)));
+      a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS, Math.max(0.02, t)));
+      a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS, Math.max(0.02, t)));
+    } });
+    group.remove();
     angleClass(a, 'is-measuring', false);
-    await wait(reduced() ? 0 : 500, signal);
+    visible.angleArcs = [...new Set([...normaliseSet(visible.angleArcs), index])];
+    render();                                         // the corner keeps its mark from now on
+  }
+
+  /* ---------- The 90° reference (PDF L13): a dashed square corner laid over an angle to compare ---------- */
+  async function compare90(index, { signal, holdMs = 900 } = {}) {
+    const V = points[index];
+    const { u, w } = cornerFrame(points, index);
+    const e2 = vec.unit(vec.sub(w, vec.mul(u, vec.dot(u, w))));
+    const R = CORNER_RADIUS * 1.55;
+    const p1 = vec.add(V, vec.mul(u, R));
+    const p2 = vec.add(V, vec.mul(e2, R));
+    const s = SQUARE * 0.6;
+    const q1 = vec.add(V, vec.mul(u, s));
+    const q2 = vec.add(q1, vec.mul(e2, s));
+    const q3 = vec.add(V, vec.mul(e2, s));
+    const at = vec.add(V, vec.add(vec.mul(e2, R + 26), vec.mul(u, 18)));
+    const P = (p) => `${fmt(p[0])} ${fmt(p[1])}`;
+    const group = svgEl('g', { class: 'ws-ref90' });
+    group.append(
+      svgEl('path', { class: 'ws-ref90__rays', d: `M ${P(p1)} L ${P(V)} L ${P(p2)}` }),
+      svgEl('path', { class: 'ws-ref90__square', d: `M ${P(q1)} L ${P(q2)} L ${P(q3)}` }),
+      svgEl('text', { class: 'ws-ref90__text', x: fmt(at[0]), y: fmt(at[1]) }, [document.createTextNode('90°')]),
+    );
+    fxLayer.appendChild(group);
+    try {
+      await playClassAnimation(group, 'is-entering', reduced() ? 0 : 420);
+      await wait(reduced() ? 0 : holdMs, signal);
+      group.classList.add('is-leaving');
+      await wait(reduced() ? 0 : 300, signal);
+    } finally {
+      group.remove();
+    }
+  }
+
+  /* ---------- Example rows: several triangles drawn on the card (L03, recalls, T01) ---------- */
+  /**
+   * Draws each item ({ vertices, pxPerCm, labels, ticks, arcs, square, highlight }) into the figure layer, one
+   * after another with the pencil when `draw` is set. Returns the drawn figures.
+   */
+  async function showFigures(items, { draw = true, signal, gapMs = 260 } = {}) {
+    clearFigures();
+    figures = items.map((item) => {
+      const drawn = drawTriangleGroup(item.vertices, { stroke: item.stroke ?? 7, labelSize: item.labelSize ?? 26, radius: item.radius ?? 40, ...item });
+      drawn.group.classList.add('ws-example');
+      if (draw) drawn.group.classList.add('is-pending');
+      figLayer.appendChild(drawn.group);
+      return { ...drawn, item };
+    });
+    if (!draw) return figures;
+    // Every side starts undrawn; the pen then draws them figure by figure, side by side.
+    for (const figure of figures) {
+      for (const line of figure.group.querySelectorAll('.ws-figure__sides line')) {
+        const i = Number(line.getAttribute('data-index'));
+        const length = vec.dist(figure.vertices[i], figure.vertices[(i + 1) % 3]);
+        line.style.strokeDasharray = `${fmt(length)} ${fmt(length)}`;
+        line.style.strokeDashoffset = fmt(length);
+      }
+    }
+    for (const figure of figures) {
+      const g = figure.group;
+      g.classList.remove('is-pending');
+      g.classList.add('is-drawing');
+      const lines = [...g.querySelectorAll('.ws-figure__sides line')];
+      for (let i = 0; i < 3; i += 1) {
+        const pair = lines.filter((line) => line.getAttribute('data-index') === String(i));
+        const a = figure.vertices[i];
+        const b = figure.vertices[(i + 1) % 3];
+        await penLine(pair, vec.dist(a, b), { duration: 420, signal });
+      }
+      g.classList.remove('is-drawing');
+      g.classList.add('is-drawn');
+      audio?.play('clank', { variant: 1 });
+      await wait(reduced() ? 0 : gapMs, signal);
+    }
+    return figures;
+  }
+  function clearFigures() {
+    figLayer.replaceChildren();
+    figures = [];
   }
 
   render();
+  applyCamera();
 
   return {
     get points() { return points.map((p) => [...p]); },
@@ -486,7 +755,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       points = next.map((p) => [...p]);
       render();
     },
-    /** Which parts show: sides, vertices, sideLabels, angleArcs, angleLabels (true | [indices]), ticks, square. */
+    /** Which parts show: sides, vertices, sideLabels, angleArcs, angleLabels (true | [indices]), ticks, square, questionMarks. */
     setVisible(next, { merge = true, instant = false } = {}) {
       visible = merge ? { ...visible, ...next } : { ...DEFAULT_VISIBLE, ...next };
       if (instant) tri.classList.add('is-instant');      // no fade: nothing of the old shape lingers
@@ -503,54 +772,89 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     /** The shape's scale: 1 cm = PX_PER_CM × zoom px (the measuring screens show it bigger). */
     setZoom(zoom = 1) {
       pxPerCm = PX_PER_CM * zoom;
-      pattern.setAttribute('width', fmt(pxPerCm));
-      tickHalf.setAttribute('x', fmt(pxPerCm / 2 - 1));
       render();
     },
     get pxPerCm() { return pxPerCm; },
     get basePxPerCm() { return PX_PER_CM; },
-    /** Removes any tape or trace left by a screen that was skipped mid-measure. */
+    /* Camera */
+    get camera() { return { ...camera }; },
+    moveCamera,
+    setCamera(target) { camera = { tx: target.tx ?? 0, ty: target.ty ?? 0, k: target.k ?? 1 }; applyCamera(); },
+    cameraToFit,
+    cameraOnto,
+    toView,
+    fromView,
+    /** Removes any tool or trace left by a screen that was skipped mid-measure. */
     clearTools() {
       toolLayer.replaceChildren();
-      fxLayer.querySelectorAll('.ws-trace-glow, .ws-tape-strip__lead').forEach((el) => el.remove());
+      fxLayer.querySelectorAll('.ws-trace').forEach((el) => el.remove());
+      defs.replaceChildren();
     },
     clearTones() {
       for (const el of [...sides, ...sideLabels]) delete el.group.dataset.tone;
     },
-    /** Names some sides: they glow, the others step back, and a spark runs along each named one. */
+    /** Names some sides: they stand out, the others step back, and a light runs along each named one. */
     emphasiseSides(indices) {
       sides.forEach((s, i) => s.group.classList.toggle('is-emphasis', indices.includes(i)));
+      sideLabels.forEach((l, i) => l.group.classList.toggle('is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      svg.closest('.workshop')?.classList.toggle('is-shape-focus', indices.length > 0);
-      indices.forEach((i, n) => traceSide(i, { delay: n * 120 }));
+      clockwise(indices).forEach((i, n) => traceSide(i, { delay: n * 560, duration: 560 }));     // one after another, clockwise
     },
     emphasiseAngles(indices) {
       angles.forEach((a, i) => angleClass(a, 'is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      svg.closest('.workshop')?.classList.toggle('is-shape-focus', indices.length > 0);
-      indices.forEach((i, n) => traceAngle(i, { delay: n * 120 }));
+      clockwise(indices, { corners: true }).forEach((i, n) => traceAngle(i, { delay: n * 480, duration: 480 }));
     },
     clearEmphasis() {
       for (const s of sides) s.group.classList.remove('is-emphasis');
+      for (const l of sideLabels) l.group.classList.remove('is-emphasis');
       for (const a of angles) angleClass(a, 'is-emphasis', false);
       tri.classList.remove('is-focusing');
-      svg.closest('.workshop')?.classList.remove('is-shape-focus');
     },
     pulseSide: (i) => { traceSide(i); return playClassAnimation(sides[i].group, 'is-pulse', 620); },
     pulseSideLabel: (i) => playClassAnimation(sideLabels[i].group, 'is-pulse', 620),
     pulseAngle: (i) => { traceAngle(i); playClassAnimation(angles[i].mark, 'is-pulse', 700); return playClassAnimation(angles[i].group, 'is-pulse', 700); },
     pulseAll: () => playClassAnimation(tri, 'is-closed', 620),
+    /** The question marks in the corners pop in one after another. */
+    async popQuestionMarks({ signal } = {}) {
+      for (const i of [0, 2, 1]) {
+        visible.questionMarks = [...new Set([...normaliseSet(visible.questionMarks), i])];
+        render();
+        playClassAnimation(angles[i].query, 'is-pop', 520);
+        audio?.play('bloop');
+        await wait(reduced() ? 0 : 340, signal);
+      }
+    },
+    /** The whole triangle fades from the card (a new example is about to be drawn). */
+    async fadeOut({ signal } = {}) {
+      if (!visible.sides && !visible.vertices) return;
+      visible = { ...DEFAULT_VISIBLE, sides: false, vertices: false };
+      render();
+      await wait(reduced() ? 0 : 340, signal);
+    },
     drawIn,
     morphTo,
     measureSide,
     measureAngle,
+    compare90,
+    showFigures,
+    clearFigures,
+    get figures() { return figures; },
+    /** Fades the example rows' labels and every figure but `keep` (the camera is about to move into it). */
+    focusFigure(keep) {
+      figures.forEach((f, i) => f.group.classList.toggle('is-receding', i !== keep));
+      figures[keep]?.group.classList.add('is-focus');
+    },
     showHint,
     ghostPath,
     clearHint,
     showCountChip,
     clearChips,
-    sparkleVertices: () => points.forEach((p) => sparkleAt(p)),
-    /** Dragging: enabled, goal ('isosceles' | 'equilateral' | 'right' | 'obtuse' | 'rightIsosceles'), bounds, callbacks. */
+    sparkleVertices: () => points.forEach((p) => sparkleAt(p, { count: 4 })),
+    sparkleVertex: (i) => sparkleAt(points[i], { count: 8 }),
+    /** Corner `i` in view px (the overlay's coordinates). */
+    vertexView: (i) => toView(points[i]),
+    /** Dragging: enabled, goal ('isosceles' | 'equilateral' | 'right' | 'obtuse'), bounds (view px), callbacks. */
     setDrag(next) {
       drag = { ...drag, ...next };
       if (!drag.bounds) drag.bounds = { left: 50, top: 50, right: width - 50, bottom: height - 40 };
@@ -558,9 +862,48 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       if (!drag.enabled && active) endDrag(null);
     },
     get isDragging() { return Boolean(active); },
+    /**
+     * The help after two misses: corner `index` (or, if it cannot, another) is carried to a position that meets
+     * the goal (the same snap a drag would make), `onPoint` follows it in view px. Returns the corner moved, or -1.
+     */
+    async demonstrate(goal, index, { signal, duration = 1700, onPoint = null } = {}) {
+      const bounds = currentBounds();
+      const order = [index, ...[0, 1, 2].filter((i) => i !== index)];
+      for (const i of order) {
+        const wanted = solutionFor(goal, i, points, bounds);
+        const constrained = constrainVertex(i, wanted, points, bounds);
+        const snapped = snapVertex(goal, i, constrained, points).point;
+        const final = constrainVertex(i, snapped, points, bounds);
+        const trial = points.map((p, k) => (k === i ? final : p));
+        if (!goalMet(goal, measure(trial, pxPerCm))) continue;
+        const from = [...points[i]];
+        vertices[i].group.classList.add('is-dragging');
+        onPoint?.(toView(from), 'start');
+        await wait(reduced() ? 0 : 500, signal);
+        await tween({ duration: reduced() ? 0 : duration, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+          points = points.map((p, k) => (k === i ? [from[0] + (final[0] - from[0]) * t, from[1] + (final[1] - from[1]) * t] : p));
+          render();
+          onPoint?.(toView(points[i]), 'move');
+        } });
+        points = trial;
+        render();
+        vertices[i].group.classList.remove('is-dragging');
+        audio?.play(goal === 'isosceles' || goal === 'equilateral' ? 'snapEqual' : 'snapRight');
+        onPoint?.(toView(points[i]), 'end');
+        return i;
+      }
+      return -1;
+    },
     toClient,
-    solutionFor: (goal, index, bounds = drag.bounds) => solutionFor(goal, index, points, bounds),
+    /** The goal position for corner `index` (world px), for the QA play-through. */
+    solutionFor: (goal, index) => solutionFor(goal, index, points, currentBounds()),
     centroid: () => centroid(points),
     outwardNormal: (i) => outwardNormal(points, i),
+    /** The triangle's bounding box in world px, grown by `margin` for its labels. */
+    box(margin = 0, pts = points) {
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      return { x: Math.min(...xs) - margin, y: Math.min(...ys) - margin, w: Math.max(...xs) - Math.min(...xs) + margin * 2, h: Math.max(...ys) - Math.min(...ys) + margin * 2 };
+    },
   };
 }

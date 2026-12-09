@@ -10,14 +10,17 @@ import {
   measure, layoutFromSpec, cmPointsFromSpec, classifyBySides, classifyByAngles, formatCm, formatDeg,
   snapVertex, goalMet, solutionFor, constrainVertex, isValidTriangle, displayDegrees, PX_PER_CM, MIN_ALTITUDE_CM, SNAP_RADIUS_PX,
 } from '../js/learning/triangle-model.js';
-import { LEARNING_SCREENS } from '../js/learning/learning-content.js';
+import { LEARNING_SCREENS, SPOKEN_LINES, SHAPE_TAGS, SHAPE_NAMES } from '../js/learning/learning-content.js';
+import { VO_LINES } from '../js/data/vo-lines.js';
+import { sortLayout } from '../js/learning/workshop-widgets.js';
 
 const FRAME = { cx: 780, cy: 300 };
 const BOUNDS = { left: 80, top: 40, right: 1480, bottom: 600 };
 const near = (a, b, tolerance = 0.01) => Math.abs(a - b) <= tolerance;
 const place = (spec) => layoutFromSpec(spec, FRAME);
 const BY_SIDES_OPTION = { 'All three are different': 'scalene', 'Two sides are equal': 'isosceles', 'All three are equal': 'equilateral', Scalene: 'scalene', Isosceles: 'isosceles', Equilateral: 'equilateral' };
-const BY_ANGLES_OPTION = { 'All are acute angles': 'acute', 'One angle is right angle': 'right', 'One angle is obtuse angle': 'obtuse', 'Acute-angled': 'acute', 'Right-angled': 'right', 'Obtuse-angled': 'obtuse', Acute: 'acute', Right: 'right', Obtuse: 'obtuse' };
+const BY_ANGLES_OPTION = { 'All are acute angles': 'acute', 'One angle is right angle': 'right', 'One angle is obtuse angle': 'obtuse', 'Acute-Angled': 'acute', 'Right-Angled': 'right', 'Obtuse-Angled': 'obtuse' };
+const specOf = (item) => item.spec ?? item;
 
 test('side specs reproduce the deck lengths (5 / 6 / 4 cm) on the canvas', () => {
   const m = measure(place({ sides: [5, 6, 4] }));
@@ -54,7 +57,7 @@ test('CFU05 triangle reads 4 / 7.5 / 5.1 cm and 110° / 40° / 30°, scalene and
 
 test('every lesson triangle is a valid triangle and has the classification its screen needs', () => {
   for (const screen of LEARNING_SCREENS) {
-    const specs = [screen.triangle, ...(screen.shapes ?? []), ...(screen.silhouettes ?? []), ...(screen.cards ?? []).map((c) => c.spec), ...(screen.bySides ?? []).map((c) => c.spec), ...(screen.byAngles ?? []).map((c) => c.spec), screen.example?.spec].filter(Boolean);
+    const specs = [screen.triangle, screen.next?.triangle, ...(screen.shapes ?? []).map(specOf), ...(screen.cards ?? []).map(specOf), ...(screen.figures ?? []).map(specOf)].filter(Boolean);
     for (const spec of specs) {
       const vertices = place(spec);
       assert.ok(isValidTriangle(vertices), `${screen.id}: ${JSON.stringify(spec)} is not a usable triangle`);
@@ -90,7 +93,17 @@ test('every question has exactly one correct option, and it matches the geometry
 test('CFU01 sorting answers match the card geometry (isosceles means exactly two equal sides)', () => {
   const screen = LEARNING_SCREENS.find((s) => s.id === 'CFU01');
   for (const card of screen.cards) assert.equal(measure(place(card.spec)).bySides, card.answer, `card ${card.id}`);
-  assert.deepEqual(screen.cards.map((c) => c.answer).sort(), screen.bins.map((b) => b.id).sort(), 'one card per crate');
+  for (const bin of screen.bins) assert.ok(screen.cards.some((c) => c.answer === bin.id), `no card for the ${bin.id} tray`);
+  // The bench order never lines up with the trays: no card stands over its own tray.
+  const layout = sortLayout(screen.cards.length, screen.bins.length);
+  screen.cards.forEach((card, i) => {
+    const cx = layout.cards[i].left + layout.card / 2;
+    screen.bins.forEach((bin, k) => {
+      const over = cx >= layout.trays[k].left && cx <= layout.trays[k].left + layout.tray;
+      assert.ok(!(over && card.answer === bin.id), `card ${card.id} stands over its own (${bin.id}) tray`);
+    });
+  });
+  assert.ok(screen.cards.length > screen.bins.length, 'more cards than trays, so the last card is not given away');
 });
 
 test('CFU03: exactly the cards with three acute angles are the answer', () => {
@@ -101,19 +114,89 @@ test('CFU03: exactly the cards with three acute angles are the answer', () => {
   assert.equal(b.rightAt, 0, 'card B has its right angle at the top, as drawn in the deck');
 });
 
-test('CFU05: both answer keys match the geometry', () => {
-  const screen = LEARNING_SCREENS.find((s) => s.id === 'CFU05');
-  const m = measure(place(screen.triangle));
-  assert.equal(BY_SIDES_OPTION[screen.groups[0].correct], m.bySides);
-  assert.equal(BY_ANGLES_OPTION[screen.groups[1].correct], m.byAngles);
+test('classify screens (L19, L20, CFU05): every answer key matches the geometry, one right option each', () => {
+  for (const screen of LEARNING_SCREENS.filter((s) => s.kind === 'classify')) {
+    const m = measure(place(screen.triangle));
+    for (const q of screen.questions ?? [screen.question]) {
+      assert.equal(q.options.filter((o) => o === q.correct).length, 1, `${screen.id}: ${q.prompt}`);
+      const expected = BY_SIDES_OPTION[q.correct] ?? BY_ANGLES_OPTION[q.correct];
+      assert.ok(expected === m.bySides || expected === m.byAngles, `${screen.id}: "${q.correct}" but the triangle is ${m.bySides}/${m.byAngles}`);
+      for (const option of q.options.filter((o) => o !== q.correct)) {
+        const other = BY_SIDES_OPTION[option] ?? BY_ANGLES_OPTION[option];
+        assert.ok(other !== m.bySides && other !== m.byAngles, `${screen.id}: option "${option}" is also true`);
+      }
+    }
+  }
+  const cfu05 = LEARNING_SCREENS.find((s) => s.id === 'CFU05');
+  const m = measure(place(cfu05.triangle));
+  assert.equal(m.bySides, 'scalene');
+  assert.equal(m.byAngles, 'obtuse');
 });
 
-test('summary cards show what they name', () => {
-  const screen = LEARNING_SCREENS.find((s) => s.id === 'SUMMARY');
-  for (const card of screen.bySides) assert.equal(measure(place(card.spec)).bySides, card.tone, card.name);
-  for (const card of screen.byAngles) assert.equal(measure(place(card.spec)).byAngles, card.tone, card.name);
-  const example = measure(place(screen.example.spec));
-  assert.ok(example.bySides === 'isosceles' && example.byAngles === 'right');
+test('L21 / L22 tags name the L19 / L20 triangle; no "By sides" prefixes', () => {
+  for (const id of ['L21', 'L22']) {
+    const screen = LEARNING_SCREENS.find((s) => s.id === id);
+    const m = measure(place(screen.triangle));
+    assert.equal(screen.tags[0].text, SHAPE_TAGS[m.bySides]);
+    assert.equal(screen.tags[1].text, SHAPE_TAGS[m.byAngles]);
+    for (const tag of screen.tags) assert.ok(!/by (sides|angles)|→/i.test(tag.text), tag.text);
+  }
+});
+
+test('recall rows and example rows show what they name', () => {
+  for (const screen of LEARNING_SCREENS.filter((s) => s.kind === 'recall')) {
+    for (const figure of screen.figures) {
+      const m = measure(place(figure.spec));
+      assert.equal(screen.by === 'sides' ? m.bySides : m.byAngles, figure.tone, `${screen.id} ${figure.name}`);
+      assert.equal(figure.name, SHAPE_TAGS[figure.tone]);
+    }
+  }
+  const types = LEARNING_SCREENS.find((s) => s.id === 'L03');
+  const kinds = types.figures.map((spec) => measure(place(spec)).bySides);
+  assert.deepEqual(kinds, ['scalene', 'isosceles', 'equilateral'], 'L03 draws one of each kind by sides');
+  const t01 = LEARNING_SCREENS.find((s) => s.id === 'T01');
+  const byAngles = t01.figures.map((f) => measure(place(f.spec)).byAngles);
+  assert.deepEqual(byAngles, ['acute', 'obtuse', 'right'], 'T01: an equilateral acute, an unequal obtuse and a right isosceles');
+  assert.equal(measure(place(t01.figures[0].spec)).bySides, 'equilateral');
+  assert.equal(measure(place(t01.figures[2].spec)).bySides, 'isosceles');
+  // The camera's zoom target is the first figure of each row, as the live triangle of the next screen.
+  assert.deepEqual(types.next.triangle, types.figures[0]);
+  assert.deepEqual(t01.next.triangle, t01.figures[0].spec);
+});
+
+test('CFU06: each triangle takes exactly one tag by sides and one by angles, and they are true', () => {
+  const screen = LEARNING_SCREENS.find((s) => s.id === 'CFU06');
+  const used = screen.shapes.flatMap((s) => s.answers).sort();
+  assert.deepEqual(used, screen.tags.map((t) => t.id).sort(), 'every tag belongs to exactly one triangle');
+  for (const shape of screen.shapes) {
+    const m = measure(place(shape.spec));
+    const bySides = shape.answers.filter((id) => screen.tags.find((t) => t.id === id).by === 'sides');
+    const byAngles = shape.answers.filter((id) => screen.tags.find((t) => t.id === id).by === 'angles');
+    assert.deepEqual(bySides, [m.bySides], `${shape.id} by sides`);
+    assert.deepEqual(byAngles, [m.byAngles], `${shape.id} by angles`);
+  }
+});
+
+test('names are full and exact (QA rows 06, 08, 10, 14, 16, 18)', () => {
+  assert.equal(SHAPE_NAMES.scalene, 'Scalene Triangle');
+  assert.equal(SHAPE_NAMES.isosceles, 'Isosceles Triangle');
+  assert.equal(SHAPE_NAMES.equilateral, 'Equilateral Triangle');
+  assert.equal(SHAPE_NAMES.acute, 'Acute-Angled Triangle');
+  assert.equal(SHAPE_NAMES.right, 'Right-Angled Triangle');
+  assert.equal(SHAPE_NAMES.obtuse, 'Obtuse-Angled Triangle');
+  const line = (id) => LEARNING_SCREENS.find((s) => s.id === id);
+  assert.equal(line('L06').narration, 'A triangle with three unequal sides is called a scalene triangle.');
+  assert.equal(line('L07').narration, 'What if two sides of this triangle were equal?');
+  assert.deepEqual(line('L09').narration, ['What if all three sides of the triangle were equal?', "Let's find out."]);
+  assert.equal(line('L09').instruction, 'Drag a vertex to make all three sides equal.');
+  assert.equal(line('CFU02').narration, 'Drag any vertex to make this an isosceles triangle.');
+  assert.equal(line('CFU04').narration, 'Drag any vertex to make this a right-angled triangle.');
+  assert.equal(line('CFU04').success.narration, "That's correct! A triangle with one 90° angle is a right-angled triangle.");
+});
+
+test('every spoken line has a recorded clip in the beaver\'s voice', () => {
+  const missing = SPOKEN_LINES.filter((text) => !VO_LINES[text]);
+  assert.deepEqual(missing, [], `no clip for: ${missing.join(' | ')}`);
 });
 
 test('a drag start never already satisfies its goal (nothing is given away)', () => {

@@ -4,7 +4,7 @@ import { BRIDGE_GEOMETRY } from '../data/bridge-geometry.js';
 
 /**
  * The site crew on the bridge deck: two workers who fit every frame the crane sets down, the way a real
- * steel crew does. They wait near the ends of the deck; when a frame lands they hurry over to it. The welder
+ * steel crew does. They stay off the bridge until a frame lands, then step on from the quays and hurry over to it. The welder
  * kneels at its left foot, drops his visor and welds the rising girder to its gusset plate (a flickering arc,
  * sparks spraying, the bead glowing as it cools); the fitter tightens the bolts on its right foot with a big
  * wrench; then the welder gives a thumbs-up and they walk back to their posts. A frame that does not fit: the
@@ -55,17 +55,42 @@ export const CREW_IMAGES = Object.values(WORKERS).flatMap((w) => Object.values(w
 export function createSiteCrew({ layerEl, fx, audio }) {
   const crew = {};
 
-  function make(who) {
+  let onDuty = false;             // gameplay is on: they come out whenever a frame lands
+
+  function make(who, at = POSTS[who]) {
     const spec = WORKERS[who];
     const shadow = document.createElement('div');
     shadow.className = 'site-worker-shadow';
-    Object.assign(shadow.style, { left: `${POSTS[who]}px`, top: `${GROUND}px` });
+    Object.assign(shadow.style, { left: `${at}px`, top: `${GROUND}px` });
     layerEl.appendChild(shadow);
     const actor = createSpriteActor({
       hostEl: layerEl, className: `site-worker site-worker--${who}`, sheets: spec.sheets, poses: spec.poses,
-      start: 'stand', size: CELL, x: POSTS[who] - CELL / 2, y: GROUND - FEET * CELL,
+      start: 'stand', size: CELL, x: at - CELL / 2, y: GROUND - FEET * CELL,
     });
-    return { who, spec, actor, shadow, x: POSTS[who] - CELL / 2 };
+    return { who, spec, actor, shadow, x: at - CELL / 2, trip: 0 };
+  }
+
+  /** Steps onto the bridge from his quay, fading in there (nobody is on the deck before a frame lands). */
+  function arrive() {
+    if (!onDuty) return;
+    for (const who of Object.keys(WORKERS)) {
+      if (crew[who]) { crew[who].trip += 1; continue; }        // still walking off: he turns back instead
+      crew[who] = make(who, QUAYS[who]);
+      for (const el of [crew[who].actor.el, crew[who].shadow]) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    }
+  }
+
+  /** Walks back to his quay and steps off the bridge (fades out), unless a new frame calls him back on the way. */
+  async function leave(worker, signal) {
+    const trip = ++worker.trip;
+    await walkTo(worker, QUAYS[worker.who] - CELL / 2, signal);
+    if (worker.trip !== trip || crew[worker.who] !== worker) return;
+    const fades = [worker.actor.el, worker.shadow].map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished);
+    await Promise.all(fades).catch(() => {});
+    if (worker.trip !== trip || crew[worker.who] !== worker) return;
+    worker.actor.destroy();
+    worker.shadow.remove();
+    delete crew[worker.who];
   }
 
   /** Puts his cell's left edge at `x`, over `ms` (0: at once); the contact shadow goes with him. */
@@ -147,15 +172,12 @@ export function createSiteCrew({ layerEl, fx, audio }) {
   }
 
   return {
-    /** The crew takes up their posts on the deck (gameplay starts). */
+    /** Gameplay starts: the crew are on call, off the bridge until a frame lands (nobody waits on the deck). */
     show() {
-      for (const who of Object.keys(WORKERS)) {
-        if (crew[who]) continue;
-        crew[who] = make(who);
-        pose(crew[who], 'stand', { left: who === 'wrench' });       // both face the middle of the bridge
-      }
+      onDuty = true;
     },
     hide() {
+      onDuty = false;
       for (const who of Object.keys(crew)) {
         crew[who].actor.destroy();
         crew[who].shadow.remove();
@@ -167,6 +189,7 @@ export function createSiteCrew({ layerEl, fx, audio }) {
      * (two weld passes, a thumbs-up), 1 for one that will not (the weld spits). Resolves when both have finished.
      */
     async fit(corners, { hits = 2, signal } = {}) {
+      arrive();
       if (!crew.welder || !crew.wrench) return;
       const feet = [...corners].sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => a[0] - b[0]);
       const apex = corners.find((p) => !feet.includes(p)) ?? corners[0];
@@ -175,16 +198,14 @@ export function createSiteCrew({ layerEl, fx, audio }) {
         tighten(crew.wrench, feet[1], apex, Math.max(1, hits - 1), signal),
       ]);
     },
-    /** Back to their posts on the deck, then they stand facing the middle again. */
+    /** The work is done: back to their quays and off the bridge until the next frame lands. */
     async toPosts({ signal } = {}) {
-      await Promise.all(Object.values(crew).map(async (worker) => {
-        await walkTo(worker, POSTS[worker.who] - CELL / 2, signal);
-        pose(worker, 'stand', { left: worker.who === 'wrench' });
-      }));
+      await Promise.all(Object.values(crew).map((worker) => leave(worker, signal)));
     },
     /** Off the bridge onto the quays (before a wrong frame brings the truss down). */
     async clearDeck({ signal } = {}) {
       await Promise.all(Object.values(crew).map(async (worker) => {
+        worker.trip += 1;
         await walkTo(worker, QUAYS[worker.who] - CELL / 2, signal);
         pose(worker, 'stand', { left: worker.who === 'wrench' });
       }));

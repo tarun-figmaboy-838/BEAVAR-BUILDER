@@ -69,6 +69,9 @@
   /* The lesson's drafting palette and type (the learning section): the game's UI is built from the same
      tokens, so the game and the lesson read as one product. */
   --bp-navy: #1e4f8c;
+  --bp-timber: #b26a2b;
+  --bp-grid: rgba(30, 79, 140, 0.07);
+  --bp-grid-major: rgba(30, 79, 140, 0.15);
   --bp-navy-deep: #143a6b;
   --bp-paper: #edf3fa;
   --bp-paper-light: #f9fbfe;

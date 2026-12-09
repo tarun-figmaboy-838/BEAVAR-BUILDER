@@ -34,7 +34,7 @@ import { createCompletionScreen } from './screens/completion-screen.js';
 import { createLearningScreen } from './screens/learning-screen.js';
 import { createHookScreen } from './screens/hook-screen.js';
 import { BOARD } from './learning/workshop-board.js';
-import { GUIDE_IMAGES } from './learning/beaver-guide.js';
+import { INTRO_IMAGES } from './learning/workshop-intro.js';
 import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
 
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
@@ -71,7 +71,7 @@ const CRITICAL_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
   ...BRIDGE_SHOT_IMAGES,
-  ...(LEARNING_SECTION ? [BOARD.backdrop, ...GUIDE_IMAGES, ...WIDGET_IMAGES] : []),
+  ...(LEARNING_SECTION ? [BOARD.backdrop, ...INTRO_IMAGES, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
 function queryElements() {
@@ -272,13 +272,13 @@ async function boot() {
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
   const levelEngine = createLevelEngine({
-    gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew,
+    gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
     onComplete: () => screenManager.go('complete'),
   });
 
   // ?start=learning (or any screen name) goes there straight from Start: a review aid and the QA entry point.
   const startScreen = new URLSearchParams(location.search).get('start');
-  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, screenManager, levelEngine, startScreen };
+  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
   screenManager.register('title', createTitleScreen(context));
   screenManager.register('meet-builder', createMeetBuilderScreen(context));
   screenManager.register('help-needed', createHelpNeededScreen(context));

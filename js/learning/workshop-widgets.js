@@ -1,17 +1,19 @@
 /**
- * The board's reusable widgets: pill buttons, name badges, lenses, the option row, the multi-select grid,
- * the sorting crates, the two-way classifier, the summary view and the ghost hand.
- * Each returns plain DOM plus a small API; the flow (learning-flow.js) decides when they appear.
- * Before an answer every option has the same look: no colour, size or motion gives the answer away.
+ * The blueprint's widgets: buttons, name tags, the praise chip, answer options (a row or a column whose chosen
+ * answer becomes a tag), the multi-select grid, the sorting board, the labelling board, the bridge drawing and
+ * the ghost hand. Each returns plain DOM plus a small API; the flow (learning-flow.js) decides when they appear.
+ * All are CSS and SVG (no images). Before an answer every option looks the same: no colour, size or motion
+ * gives the answer away.
  */
-import { buildTriangleFigure } from './triangle-figure.js';
-import { LEARNING_COPY } from './learning-content.js';
+import { buildTriangleFigure, drawTriangleGroup } from './triangle-figure.js';
+import { svgEl } from './triangle-draw.js';
 import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
-const ASSETS = 'assets/images/workshop/';
-export const WIDGET_IMAGES = [`${ASSETS}btn-uiPrimary.webp`, `${ASSETS}btn-uiNav.webp`, `${ASSETS}btn-uiSuccess.webp`, `${ASSETS}btn-uiDanger.webp`, `${ASSETS}crate-back.webp`, `${ASSETS}crate-front.webp`, `${ASSETS}card-frame.webp`, `${ASSETS}summary-card.webp`];
+/** The lesson's widgets use no images (kept as an export for the boot's preload list). */
+export const WIDGET_IMAGES = [];
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const reduced = () => prefersReducedMotion();
 
 function element(tag, className, html = '') {
   const node = document.createElement(tag);
@@ -33,80 +35,92 @@ function place(node, { left, top, right, bottom, width, height } = {}) {
 const enter = (node, name = 'is-entering', ms = 520) => playClassAnimation(node, name, ms);
 async function leave(node, ms = 320) {
   if (!node.isConnected) return;
-  if (!prefersReducedMotion()) await playClassAnimation(node, 'is-leaving', ms);
+  if (!reduced()) await playClassAnimation(node, 'is-leaving', ms);
   node.remove();
+}
+/** An element's box in `host` px (the card is scaled on the stage, so client px are divided back). */
+function boxIn(host, el) {
+  const h = host.getBoundingClientRect();
+  const k = h.width / (host.offsetWidth || 1) || 1;
+  const r = el.getBoundingClientRect();
+  return { left: (r.left - h.left) / k, top: (r.top - h.top) / k, width: r.width / k, height: r.height / k, cx: (r.left + r.width / 2 - h.left) / k, cy: (r.top + r.height / 2 - h.top) / k };
+}
+/** Moves `el` from where it was (`before`, a client rect) to where it is now, smoothly (FLIP). */
+function flipFrom(el, before, ms = 620) {
+  if (reduced() || !el.animate) return Promise.resolve();
+  const after = el.getBoundingClientRect();
+  const host = el.offsetParent ?? el.parentElement;
+  const k = host ? host.getBoundingClientRect().width / (host.offsetWidth || 1) || 1 : 1;
+  const dx = (before.left - after.left) / k;
+  const dy = (before.top - after.top) / k;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return Promise.resolve();
+  const anim = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: ms, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' });
+  return anim.finished.catch(() => {});
 }
 
 /* ---------- Buttons ---------- */
 
-/** A pill button with words: CHECK (yellow), CONTINUE (green). */
-export function createPillButton({ overlayEl, text, tone = 'yellow', at = {}, onPress, enabled = true }) {
-  const button = element('button', `ws-pill ws-pill--${tone} ws-interactive`, escapeHtml(text));
+/** A drafting-room button: CHECK (navy), CONTINUE and the final call to action (amber). */
+export function createPillButton({ overlayEl, text, tone = 'check', at = {}, onPress, enabled = true }) {
+  const button = element('button', `ws-btn ws-btn--${tone} ws-interactive`, `<span class="ws-btn__text">${escapeHtml(text)}</span>`);
   button.type = 'button';
   button.disabled = !enabled;
   place(button, at);
-  if (at.center) button.classList.add('ws-pill--center');
+  if (at.center) button.classList.add('ws-btn--center');
   button.addEventListener('click', () => {
     if (button.disabled) return;
     onPress?.();
   });
   overlayEl.appendChild(button);
-  enter(button, 'is-entering', 480);
+  enter(button, 'is-entering', 420);
   return {
     element: button,
     setEnabled(value) { button.disabled = !value; },
-    pressOnce() { button.disabled = true; },
+    pressOnce() { button.disabled = true; button.classList.add('is-pressed'); },
     remove: () => leave(button, 240),
   };
 }
 
-/* ---------- Chips, badges, cards ---------- */
+/* ---------- Tags and chips ---------- */
 
+/** A shape's name, stamped under it: "Scalene Triangle". */
 export function createBadge({ overlayEl, text, tone, at }) {
   const badge = element('div', `ws-badge ws-badge--${tone}`, escapeHtml(text));
   const { center = false, ...where } = at ?? {};
   place(badge, where);
-  if (center) badge.classList.add('ws-badge--centred');            // hugs its word, centred on `left`
+  if (center) badge.classList.add('ws-badge--centred');
   overlayEl.appendChild(badge);
-  enter(badge, 'is-entering', 600);
-  freshFocus(badge);
-  return { element: badge, remove: () => leave(badge) };
+  enter(badge, 'is-entering', 560);
+  return { element: badge, remove: () => leave(badge), pulse: () => playClassAnimation(badge, 'is-pulse', 700) };
 }
 
-/** A lens: "BY SIDES → Isosceles". Two of them merge into the badge stack (PDF L20). */
-export function createLens({ overlayEl, title, result, tone, at }) {
-  const lens = element('div', `ws-lens ws-lens--${tone}`, `<span class="ws-lens__title">${escapeHtml(title)}</span><span class="ws-lens__arrow" aria-hidden="true">→</span><span class="ws-lens__result">${escapeHtml(result)}</span>`);
-  place(lens, at);
-  overlayEl.appendChild(lens);
-  enter(lens, 'is-entering', 560);
-  freshFocus(lens);
-  return { element: lens, merge: () => playClassAnimation(lens, 'is-merging', 700), remove: () => leave(lens) };
-}
-
-export function createGreatJob({ overlayEl, at }) {
-  const chip = element('div', 'ws-greatjob', `<span class="ws-greatjob__tick" aria-hidden="true"></span>${escapeHtml(LEARNING_COPY.greatJob)}`);
-  place(chip, at);
+/** "Great job!" / "Amazing work!": the praise for an answer the learner found on their own. */
+export function createPraise({ overlayEl, text, at }) {
+  const chip = element('div', 'ws-praise', `<span class="ws-praise__tick" aria-hidden="true"></span>${escapeHtml(text)}`);
+  const { center = false, ...where } = at ?? {};
+  place(chip, where);
+  if (center) chip.classList.add('ws-praise--centred');
   overlayEl.appendChild(chip);
-  enter(chip, 'is-entering', 620);
-  freshFocus(chip);
+  enter(chip, 'is-entering', 560);
   return { element: chip, remove: () => leave(chip) };
 }
 
-/** A newly shown chip is the focus for a moment: the rest of the overlay steps back, then comes back. */
-function freshFocus(el, ms = 1500) {
-  el.classList.add('is-fresh');
-  setTimeout(() => el.classList.remove('is-fresh'), prefersReducedMotion() ? 0 : ms);
-}
+/* ---------- Answers: a row under the shape, or a column beside it ---------- */
 
-/* ---------- Single-choice question: a centred row of options under the triangle ---------- */
-
-export function createOptionCard({ overlayEl, prompt, options, audio, onSelect, at = { top: 556 } }) {
-  const row = element('div', 'ws-options-row');
-  row.setAttribute('role', 'radiogroup');
-  row.setAttribute('aria-label', prompt);
-  place(row, at);
+/**
+ * The options of one question. `layout` 'row' centres them on `at.left` (or the card), 'column' stacks them.
+ * A wrong pick turns retry-red, shakes and stays out; the right one turns green and, with `keepAsTag`, becomes
+ * the shape's tag while the others leave.
+ */
+export function createOptions({ overlayEl, prompt, options, audio, onSelect, at = {}, layout = 'row', hostEl = overlayEl }) {
+  const root = element('div', `ws-options ws-options--${layout}`);
+  root.setAttribute('role', 'radiogroup');
+  root.setAttribute('aria-label', prompt);
+  place(root, at);
+  if (layout === 'row' && at.left === undefined) root.classList.add('ws-options--centred');
+  let enabled = true;
   const buttons = options.map((option, index) => {
-    const button = element('button', 'ws-option ws-option--pill ws-interactive', `<span class="ws-option__text">${escapeHtml(option)}</span>`);
+    const button = element('button', 'ws-option ws-interactive', `<span class="ws-option__text">${escapeHtml(option)}</span>`);
     button.type = 'button';
     button.dataset.option = option;
     button.setAttribute('role', 'radio');
@@ -121,43 +135,95 @@ export function createOptionCard({ overlayEl, prompt, options, audio, onSelect, 
       }
       onSelect?.(option, button);
     });
-    row.appendChild(button);
+    root.appendChild(button);
     return button;
   });
-  let enabled = true;
-  overlayEl.appendChild(row);
-  enter(row, 'is-entering', 560);
+  hostEl.appendChild(root);
+  enter(root, 'is-entering', 560);
+  const find = (option) => buttons.find((b) => b.dataset.option === option);
   return {
-    element: row,
+    element: root,
+    buttons,
     setEnabled(value) {
       enabled = Boolean(value);
-      row.classList.toggle('is-locked', !enabled);
+      root.classList.toggle('is-locked', !enabled);
     },
-    markCorrect(option) {
-      for (const button of buttons) {
-        button.classList.toggle('is-correct', button.dataset.option === option);
-        button.disabled = true;
-      }
-    },
-    /** A gentle shake; the choice is cleared so the learner can try again. */
     async markIncorrect(option) {
-      const button = buttons.find((b) => b.dataset.option === option);
+      const button = find(option);
       if (!button) return;
-      button.classList.add('is-incorrect');
       button.classList.remove('is-selected');
-      button.disabled = true;                          // a wrong answer stays out: it cannot be tapped again
+      button.classList.add('is-incorrect');
       button.setAttribute('aria-checked', 'false');
       await playClassAnimation(button, 'is-shaking', 520);
+      button.disabled = true;                             // a ruled-out answer cannot be picked again
     },
-    remove: () => leave(row),
+    markCorrect(option) {
+      const button = find(option);
+      for (const b of buttons) b.classList.remove('is-selected');
+      button?.classList.add('is-correct');
+      buttons.forEach((b) => { b.disabled = true; });
+      return button;
+    },
+    /** The right answer stays as a tag; the other options leave and it slides to where they were. */
+    async keepAsTag(option, { tone } = {}) {
+      const button = find(option);
+      if (!button) return null;
+      const others = buttons.filter((b) => b !== button);
+      await Promise.all(others.map((b) => leave(b, 300)));
+      const before = button.getBoundingClientRect();
+      const tag = element('div', `ws-tag ws-tag--${tone ?? 'plain'}`, escapeHtml(option));
+      tag.dataset.option = option;
+      button.replaceWith(tag);
+      root.classList.add('is-settled');
+      await flipFrom(tag, before, 420);
+      return tag;
+    },
+    remove: () => leave(root),
   };
 }
 
-/* ---------- Multi-select grid (CFU: which are acute-angled?) ---------- */
+/** The tag stack beside (or under) the shape: answers kept as tags, in the order they were found. */
+export function createTagDock({ overlayEl, at = {} }) {
+  const dock = element('div', 'ws-dock');
+  place(dock, at);
+  overlayEl.appendChild(dock);
+  return {
+    element: dock,
+    get tags() { return [...dock.querySelectorAll('.ws-tag')]; },
+    /** Takes a tag in (from wherever it is now, smoothly). */
+    async adopt(tag) {
+      const before = tag.getBoundingClientRect();
+      dock.appendChild(tag);
+      await flipFrom(tag, before, 520);
+      return tag;
+    },
+    /** A tag made directly (a debug jump into the middle of the sequence). */
+    add(text, tone) {
+      const tag = element('div', `ws-tag ws-tag--${tone ?? 'plain'}`, escapeHtml(text));
+      tag.dataset.option = text;
+      dock.appendChild(tag);
+      enter(tag, 'is-entering', 420);
+      return tag;
+    },
+    /** The whole stack moves to `at` (left/top in overlay px) as a row or a column, smoothly. */
+    async moveTo(next, { row = false, ms = 760 } = {}) {
+      const tags = [...dock.children];
+      const before = tags.map((t) => t.getBoundingClientRect());
+      place(dock, next);
+      dock.classList.toggle('ws-dock--row', row);
+      await Promise.all(tags.map((t, i) => flipFrom(t, before[i], ms)));
+    },
+    pulse(i) { const tag = dock.children[i]; return tag ? playClassAnimation(tag, 'is-pulse', 700) : Promise.resolve(); },
+    remove: () => leave(dock),
+  };
+}
+
+/* ---------- Multi-select: four cards, pick every one that fits ---------- */
 
 export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
   const root = element('div', 'ws-grid');
   const selection = new Set();
+  let enabled = true;
   const buttons = cards.map((card, index) => {
     const button = element('button', 'ws-pick ws-interactive');
     button.type = 'button';
@@ -165,11 +231,13 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     button.setAttribute('aria-pressed', 'false');
     button.style.setProperty('--i', String(index));
     button.setAttribute('aria-label', `Triangle ${card.id}`);
-    const figure = buildTriangleFigure(card.spec, { width: 318, height: 270, labels: 'angles', arcs: true, square: true, pad: 6, strokeScale: 1.2, labelSize: 21 });
-    button.append(figure.svg, element('span', 'ws-pick__tick', ''));     // picked: a tick badge, no words
-    place(button, { left: 60 + index * 370, top: 70 });
+    // Angle values inside the corners, thin lines, room round the figure.
+    // Inside the card's frame (24 px): the figure never runs under it.
+    const figure = buildTriangleFigure(card.spec, { width: 302, height: 330, pad: 26, labels: 'angles', arcs: true, square: true, stroke: 4, labelSize: 24, radius: 32 });
+    button.append(figure.svg, element('span', 'ws-pick__tick', ''));
+    place(button, { left: 35 + index * 380, top: 92 });
     button.addEventListener('click', () => {
-      if (!enabled) return;
+      if (!enabled || button.disabled) return;
       audio?.play('uiTap');
       const on = !selection.has(card.id);
       if (on) selection.add(card.id); else selection.delete(card.id);
@@ -180,23 +248,33 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
     root.appendChild(button);
     return button;
   });
-  let enabled = true;
   overlayEl.appendChild(root);
   enter(root, 'is-entering', 560);
   return {
     element: root,
+    buttons,
     get selection() { return new Set(selection); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
-    /** After a wrong CHECK: wrong picks shake and clear, right picks stay. */
+    /** After a wrong CHECK: wrong picks shake red and clear (they can be picked again); right picks stay. */
     async shakeWrong(correctIds) {
       const wrong = buttons.filter((b) => selection.has(b.dataset.card) && !correctIds.includes(b.dataset.card));
+      wrong.forEach((b) => b.classList.add('is-incorrect'));
       await Promise.all(wrong.map((b) => playClassAnimation(b, 'is-shaking', 520)));
+      await new Promise((r) => setTimeout(r, reduced() ? 0 : 380));
       for (const b of wrong) {
         selection.delete(b.dataset.card);
-        b.classList.remove('is-selected');
-        b.classList.add('is-ruled-out');
-        b.disabled = true;                             // a wrong pick cannot be picked again
+        b.classList.remove('is-selected', 'is-incorrect');
         b.setAttribute('aria-pressed', 'false');
+      }
+      return wrong.map((b) => b.dataset.card);
+    },
+    /** Help after three tries: the right cards are picked for the learner. */
+    selectOnly(ids) {
+      for (const b of buttons) {
+        const on = ids.includes(b.dataset.card);
+        if (on) selection.add(b.dataset.card); else selection.delete(b.dataset.card);
+        b.classList.toggle('is-selected', on);
+        b.setAttribute('aria-pressed', String(on));
       }
     },
     markResult(correctIds) {
@@ -204,448 +282,663 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
         const right = correctIds.includes(b.dataset.card);
         b.classList.toggle('is-correct', right);
         b.classList.toggle('is-dimmed', !right);
+        b.classList.remove('is-selected');
       }
     },
     remove: () => leave(root),
   };
 }
 
-/* ---------- Sorting: drag each triangle card into its crate ---------- */
+/* ---------- Sorting: every triangle on view at once, three trays below ---------- */
 
+/** Where the bench cards and the trays sit (overlay px); pure, so the tests can check what stands over what. */
+export function sortLayout(cardCount, binCount, width = 1560) {
+  const CARD = 318;
+  const GAP = 40;
+  const TRAY = 440;                          // the bin art's shape: 440 x 189
+  const TRAY_GAP = 56;
+  const rowLeft = Math.round((width - (cardCount * CARD + (cardCount - 1) * GAP)) / 2);
+  const traysLeft = Math.round((width - (binCount * TRAY + (binCount - 1) * TRAY_GAP)) / 2);
+  return {
+    card: CARD,
+    tray: TRAY,
+    cards: Array.from({ length: cardCount }, (_, i) => ({ left: rowLeft + i * (CARD + GAP), top: 28 })),
+    trays: Array.from({ length: binCount }, (_, i) => ({ left: traysLeft + i * (TRAY + TRAY_GAP), top: 436 })),
+  };
+}
+
+/** A drag (or a tap, then a tap on a tray) carries a card; `toHost` maps client px into the overlay. */
+function makeDraggable(node, { hostEl, onStart, onMove, onEnd, enabled }) {
+  let drag = null;
+  node.addEventListener('pointerdown', (event) => {
+    if (!enabled() || drag) return;
+    event.preventDefault();
+    try { node.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
+    const k = hostEl.getBoundingClientRect().width / (hostEl.offsetWidth || 1) || 1;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, k, moved: false };
+    onStart?.();
+  });
+  node.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = (event.clientX - drag.x) / drag.k;
+    const dy = (event.clientY - drag.y) / drag.k;
+    if (Math.hypot(dx, dy) > 6) drag.moved = true;
+    onMove?.(dx, dy, event);
+  });
+  const end = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { moved } = drag;
+    drag = null;
+    onEnd?.(moved, event);
+  };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
+}
+
+/**
+ * Four cards on the bench, in a fixed order that never lines up with the trays (the card above a tray is never
+ * its answer); a card is dragged (or tapped, then its tray tapped) into a tray. A right drop sinks in with a
+ * stamp; a wrong one is shown red and goes back to its own place.
+ */
 export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted }) {
   const root = element('div', 'ws-sort');
-  // One triangle at a time sits on the bench with its lengths in view; the rest wait in a small pile on
-  // the left; the crates stand along the bottom. Reading the lengths (and the tick marks) is the task.
-  const BENCH = Object.freeze({ left: 610, top: 0, width: 340, height: 340 });   // a square card on the bench
-  const DECK_TILT = [0, -10, 10];                   // the waiting cards sit behind it, tilted left and right (a card stack)
-  const BIN = Object.freeze({ width: 280, xs: [180, 640, 1100], top: 410 });
-  const PLACED = Object.freeze({ width: 130, height: 130 });
-  const cardEls = new Map();
-  const binEls = new Map();
   let enabled = true;
   let selected = null;
-  let current = null;
+  const sorted = new Set();
+  const layout = sortLayout(cards.length, bins.length);
+  const CARD = layout.card;
 
-  cards.forEach((card, index) => {
-    const node = element('div', 'ws-sort-card ws-interactive is-waiting');
+  const trays = bins.map((bin, index) => {
+    const tray = element('button', 'ws-tray ws-interactive', `<span class="ws-tray__slots"></span><span class="ws-tray__label">${escapeHtml(bin.label)}</span>`);
+    tray.type = 'button';
+    tray.dataset.bin = bin.id;
+    tray.style.setProperty('--i', String(index));
+    tray.setAttribute('aria-label', `${bin.label} tray`);
+    place(tray, { ...layout.trays[index], width: layout.tray });
+    tray.addEventListener('click', () => { if (enabled && selected) drop(selected, bin.id); });
+    root.appendChild(tray);
+    return tray;
+  });
+  const trayOf = (id) => trays.find((t) => t.dataset.bin === id);
+
+  const cardEls = cards.map((card, index) => {
+    const node = element('button', 'ws-sort-card ws-interactive');
+    node.type = 'button';
     node.dataset.card = card.id;
-    node.setAttribute('role', 'button');
-    node.setAttribute('tabindex', '0');
+    node.style.setProperty('--i', String(index));
     node.setAttribute('aria-label', `Triangle ${card.id}`);
-    const figure = buildTriangleFigure(card.spec, { width: 320, height: 320, labels: 'sides', ticks: true, pad: 14, strokeScale: 1.5, labelSize: 25 });
-    node.appendChild(figure.svg);
-    node.style.setProperty('--i', String(index));
-    node.style.zIndex = String(3 - index);
-    place(node, BENCH);
-    node.style.setProperty('--tilt', `${DECK_TILT[index % DECK_TILT.length]}deg`);
+    const figure = buildTriangleFigure(card.spec, { width: CARD - 52, height: CARD - 48, pad: 6, labels: 'sides', ticks: true, stroke: 5, labelSize: 23 });
+    node.append(figure.svg);
+    place(node, { ...layout.cards[index], width: CARD, height: CARD });
+    makeDraggable(node, {
+      hostEl: overlayEl,
+      enabled: () => enabled && !sorted.has(card.id),
+      onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
+      onMove: (dx, dy) => {
+        node.style.translate = `${dx}px ${dy}px`;
+        const over = trayUnder(node);
+        trays.forEach((t) => t.classList.toggle('is-over', t === over));
+      },
+      onEnd: (moved) => {
+        node.classList.remove('is-dragging');
+        const over = moved ? trayUnder(node) : null;
+        trays.forEach((t) => t.classList.remove('is-over'));
+        if (over) { drop(card.id, over.dataset.bin); return; }
+        node.style.translate = '';
+        if (!moved) select(card.id);
+      },
+    });
     root.appendChild(node);
-    cardEls.set(card.id, { node, card, figure, placed: false });
+    return node;
   });
-  bins.forEach((bin, index) => {
-    const node = element('div', 'ws-bin ws-interactive');
-    node.dataset.bin = bin.id;
-    node.setAttribute('role', 'button');
-    node.setAttribute('tabindex', '0');
-    node.setAttribute('aria-label', `${bin.label} crate`);
-    // Two layers: the crate's back (behind a dropped card) and its front panel with the name (in front of it),
-    // so a card dropped in sinks into the box.
-    node.innerHTML = `<img class="ws-bin__back" src="${ASSETS}crate-back.webp" alt="" draggable="false">`;
-    node.style.setProperty('--i', String(index));
-    place(node, { left: BIN.xs[index], top: BIN.top, width: BIN.width });
-    const front = element('div', 'ws-bin-front', `<img src="${ASSETS}crate-front.webp" alt="" draggable="false"><span class="ws-bin__label">${escapeHtml(bin.label)}</span>`);
-    front.style.setProperty('--i', String(index));
-    place(front, { left: BIN.xs[index], top: BIN.top, width: BIN.width });
-    root.append(node, front);
-    binEls.set(bin.id, { node, front, bin });
-  });
+  const cardEl = (id) => cardEls.find((c) => c.dataset.card === id);
 
-  const scaleFactor = () => (root.getBoundingClientRect().width / root.offsetWidth) || 1;
-  /** The crate the dragged card is over: the one it overlaps most (its opening and the air just above count). */
-  function binUnder(cardNode) {
-    const c = cardNode.getBoundingClientRect();
-    let best = null;
-    let bestArea = 0;
-    for (const { node, bin } of binEls.values()) {
-      const r = node.getBoundingClientRect();
-      const top = r.top - r.height * 0.45;
-      const w = Math.min(c.right, r.right) - Math.max(c.left, r.left);
-      const h = Math.min(c.bottom, r.bottom) - Math.max(c.top, top);
-      if (w > 0 && h > 0 && w * h > bestArea) { bestArea = w * h; best = bin.id; }
-    }
-    return best;
-  }
-  function highlightBin(id) {
-    for (const { node, front, bin } of binEls.values()) { node.classList.toggle('is-over', bin.id === id); front.classList.toggle('is-over', bin.id === id); }
+  function trayUnder(node) {
+    const r = node.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return trays.find((t) => { const b = t.getBoundingClientRect(); return cx > b.left - 20 && cx < b.right + 20 && cy > b.top - 60 && cy < b.bottom + 20; }) ?? null;
   }
   function select(id) {
-    selected = id;
-    for (const entry of cardEls.values()) entry.node.classList.toggle('is-selected', entry.card.id === id);
+    if (!enabled || sorted.has(id)) return;
+    audio?.play('uiTap');
+    selected = selected === id ? null : id;
+    cardEls.forEach((c) => c.classList.toggle('is-selected', c.dataset.card === selected));
+    root.classList.toggle('is-choosing', Boolean(selected));
   }
-  /** The next waiting triangle grows out of the pile onto the bench. */
-  function advance() {
-    const next = [...cardEls.values()].find((e) => !e.placed && e !== current);
-    current = next ?? null;
-    if (!next) return;
-    next.node.classList.remove('is-waiting');
-    next.node.classList.add('is-current');
-    next.node.style.zIndex = '4';
-    place(next.node, BENCH);
-    audio?.play('badge');
+  /** Settles card `id` into tray `binId` (its slot in the tray's row of small cards). */
+  function settle(id, binId) {
+    const node = cardEl(id);
+    const tray = trayOf(binId);
+    sorted.add(id);
+    node.classList.remove('is-selected', 'is-dragging');
+    const inTray = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId).length - 1;
+    const total = cards.filter((x) => x.answer === binId).length;          // the bin's cards sit centred in it
+    const t = boxIn(overlayEl, tray);
+    const rowLeft = t.left + (t.width - (total * 104 + (total - 1) * 14)) / 2;
+    node.style.translate = '';
+    node.classList.add('is-sorted');
+    place(node, { left: Math.round(rowLeft + inTray * 118), top: Math.round(t.top + 14), width: 104, height: 104 });
+    node.disabled = true;
+    tray.classList.add('is-receiving');
+    setTimeout(() => tray.classList.remove('is-receiving'), 520);
+    // The bin is full: its gold plate shines and the bin glows for good.
+    if (inTray + 1 === total) setTimeout(() => { tray.classList.add('is-complete'); audio?.play('sparkle'); }, reduced() ? 0 : 420);
   }
-
-  async function settleInto(entry, binId, { dropped = false } = {}) {
-    const bin = binEls.get(binId);
-    const k = bins.findIndex((b) => b.id === binId);
-    entry.placed = true;
-    // It stays where it was dropped (over its crate): no slide back to the bench.
-    entry.node.classList.remove('is-dragging', 'is-selected', 'is-current');
-    // The lesson's cue first: the equal sides light up (none on a scalene, all three on an equilateral).
-    const equal = entry.figure.measured.equalSides;
-    const bodies = entry.node.querySelectorAll('.ws-figure__body');
-    bodies.forEach((line, i) => { if (equal[i]) line.classList.add('is-lit'); });
-    audio?.play('snapEqual');
-    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 520));
-    // Then it shrinks to just above its crate's opening and sinks in, behind the front panel, its top showing.
-    // A card dropped on the crate stays low (no hop); a card sent from the bench with a tap flies over first.
-    const left = BIN.xs[k] + (BIN.width - PLACED.width) / 2;
-    entry.node.style.transform = '';
-    entry.node.classList.add('is-placed');
-    entry.node.classList.toggle('is-dropped-in', dropped);
-    entry.node.style.zIndex = '5';
-    place(entry.node, { left, top: dropped ? BIN.top - PLACED.height + 40 : BIN.top - PLACED.height - 30, width: PLACED.width, height: PLACED.height });
-    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 480));
-    entry.node.style.zIndex = '2';                                     // between the crate's back and its front
-    entry.node.classList.add('is-dropping');
-    place(entry.node, { left, top: BIN.top - 22 });
-    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 420));
-    entry.node.classList.remove('is-dropping');
-    bodies.forEach((line) => line.classList.remove('is-lit'));
-    bin.node.classList.add('is-filled');
-    audio?.play('snapRight');
-    playClassAnimation(bin.node, 'is-receiving', 520);
-    playClassAnimation(bin.front, 'is-receiving', 520);
-    playClassAnimation(bin.front.querySelector('.ws-bin__label'), 'is-pulse', 480);
-    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 260));
-    advance();
-    if (!current) onAllSorted?.();                // only once the last card is in its crate
-  }
-  async function bounceBack(entry) {
-    entry.node.classList.remove('is-dragging');
-    entry.node.style.transform = '';
+  function drop(id, binId) {
+    selected = null;
+    cardEls.forEach((c) => c.classList.remove('is-selected'));
+    root.classList.remove('is-choosing');
+    const ok = onDrop?.(id, binId);
+    const node = cardEl(id);
+    if (ok) {
+      audio?.play('stamp');
+      settle(id, binId);
+      if (sorted.size === cards.length) onAllSorted?.();
+      return true;
+    }
+    // Wrong: the tray shows red for a moment and the card goes home.
     audio?.play('softNo');
-    // Look again: the three lengths pulse one after another.
-    entry.node.querySelectorAll('.ws-figure__label--side').forEach((el, i) => setTimeout(() => playClassAnimation(el, 'is-pulse', 560), 260 + i * 140));
-    await playClassAnimation(entry.node, 'is-shaking', 520);
-  }
-  async function attempt(cardId, binId) {
-    const entry = cardEls.get(cardId);
-    if (!entry || entry.placed || entry !== current || !enabled) return;
-    const ok = onDrop?.(cardId, binId);
-    const dropped = Boolean(entry.node.style.transform);       // dragged onto the crate (not tapped there)
-    select(null);
-    highlightBin(null);
-    if (ok) await settleInto(entry, binId, { dropped });
-    else await bounceBack(entry);
-  }
-
-  for (const entry of cardEls.values()) {
-    const { node } = entry;
-    let drag = null;
-    node.addEventListener('pointerdown', (event) => {
-      if (!enabled || entry.placed || entry !== current) return;
-      event.preventDefault();
-      try { node.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-      node.classList.add('is-dragging');
-      audio?.play('vertexPick');
-    });
-    node.addEventListener('pointermove', (event) => {
-      if (!drag || event.pointerId !== drag.id) return;
-      const k = scaleFactor();
-      const dx = (event.clientX - drag.x) / k;
-      const dy = (event.clientY - drag.y) / k;
-      if (Math.hypot(dx, dy) > 4) drag.moved = true;
-      node.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(0.72)`;
-      highlightBin(binUnder(node));
-    });
-    const finish = async (event) => {
-      if (!drag || (event && event.pointerId !== drag.id)) return;
-      const { moved } = drag;
-      drag = null;
-      if (!moved) {                                  // a tap: pick it up; tapping a crate puts it there
-        node.classList.remove('is-dragging');
-        node.style.transform = '';
-        select(selected === entry.card.id ? null : entry.card.id);
-        return;
-      }
-      const target = binUnder(node);
-      if (target) await attempt(entry.card.id, target);
-      else {
-        node.classList.remove('is-dragging');
-        node.style.transform = '';
-        highlightBin(null);
-      }
-    };
-    node.addEventListener('pointerup', finish);
-    node.addEventListener('pointercancel', finish);
-    node.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (entry === current) select(selected === entry.card.id ? null : entry.card.id); }
-    });
-  }
-  for (const { node, bin } of binEls.values()) {
-    const choose = () => { if (selected) attempt(selected, bin.id); };
-    node.addEventListener('click', choose);
-    node.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
-    });
+    const tray = trayOf(binId);
+    tray.classList.add('is-wrong');
+    node.classList.add('is-wrong');
+    setTimeout(() => { tray.classList.remove('is-wrong'); node.classList.remove('is-wrong'); }, reduced() ? 0 : 700);
+    node.classList.add('is-returning');
+    node.style.translate = '';
+    setTimeout(() => node.classList.remove('is-returning'), 460);
+    return false;
   }
 
   overlayEl.appendChild(root);
   enter(root, 'is-entering', 560);
-  setTimeout(advance, prefersReducedMotion() ? 0 : 620);
+  return {
+    element: root,
+    get sorted() { return new Set(sorted); },
+    setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
+    /** Help: card `id` is carried into its tray for the learner. */
+    async assist(id, binId, { hand } = {}) {
+      const node = cardEl(id);
+      const from = boxIn(overlayEl, node);
+      const to = boxIn(overlayEl, trayOf(binId));
+      if (hand) await hand.drag([from.cx, from.cy], [to.cx, to.cy - 20]);
+      audio?.play('stamp');
+      settle(id, binId);
+      if (sorted.size === cards.length) onAllSorted?.();
+    },
+    /** For the ghost hand: from the first unsorted card to its own tray (overlay px), and its figure. */
+    ghostPath() {
+      const card = cards.find((c) => !sorted.has(c.id));
+      if (!card) return null;
+      const a = boxIn(overlayEl, cardEl(card.id));
+      const b = boxIn(overlayEl, trayOf(bins.find((x) => x.id !== card.answer).id));   // shows the gesture, never the answer
+      return { figure: cardEl(card.id).querySelector('svg'), from: [a.cx, a.cy], to: [b.cx, b.cy - 20] };
+    },
+    /** The QA play-through's targets, in client px. */
+    targets() {
+      const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      return {
+        cards: cards.filter((c) => !sorted.has(c.id)).map((c) => ({ id: c.id, answer: c.answer, ...centre(cardEl(c.id)) })),
+        bins: Object.fromEntries(trays.map((t) => [t.dataset.bin, centre(t)])),
+      };
+    },
+    remove: () => leave(root),
+  };
+}
+
+/* ---------- Labelling: two triangles, four tags, two tags each ---------- */
+
+export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete }) {
+  const root = element('div', 'ws-label');
+  let enabled = true;
+  let selected = null;
+  const placed = new Map();          // tag id -> shape id
+  const W = 690;
+  const H = 514;
+  const lefts = [70, 800];
+  const boards = shapes.map((shape, index) => {
+    const card = element('button', 'ws-label-card ws-interactive');
+    card.type = 'button';
+    card.dataset.shape = shape.id;
+    card.setAttribute('aria-label', `Triangle ${shape.id}`);
+    const figure = buildTriangleFigure(shape.spec, { width: W - 56, height: 402, pad: 22, maxScale: 120, labels: 'both', ticks: true, arcs: true, square: true, stroke: 5, labelSize: 25, radius: 36 });
+    const slots = element('div', 'ws-label-card__slots', '<span class="ws-slot" data-by="sides"></span><span class="ws-slot" data-by="angles"></span>');
+    card.append(figure.svg, slots);
+    place(card, { left: lefts[index], top: 20, width: W, height: H });
+    card.addEventListener('click', () => { if (enabled && selected) drop(selected, shape.id); });
+    root.appendChild(card);
+    return card;
+  });
+  const boardOf = (id) => boards.find((b) => b.dataset.shape === id);
+  const tray = element('div', 'ws-label-tray');
+  root.appendChild(tray);
+  // The tags are mixed so neither the order nor the position gives a pairing away.
+  const order = [tags[2], tags[0], tags[3], tags[1]].filter(Boolean);
+  const tagEls = order.map((tag, index) => {
+    const node = element('button', 'ws-tag ws-tag--loose ws-interactive', escapeHtml(tag.text));
+    node.type = 'button';
+    node.dataset.tag = tag.id;
+    node.style.setProperty('--i', String(index));
+    makeDraggable(node, {
+      hostEl: overlayEl,
+      enabled: () => enabled && !placed.has(tag.id),
+      onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
+      onMove: (dx, dy) => {
+        node.style.translate = `${dx}px ${dy}px`;
+        const over = boardUnder(node);
+        boards.forEach((b) => b.classList.toggle('is-over', b === over));
+      },
+      onEnd: (moved) => {
+        node.classList.remove('is-dragging');
+        const over = moved ? boardUnder(node) : null;
+        boards.forEach((b) => b.classList.remove('is-over'));
+        if (over) { drop(tag.id, over.dataset.shape); return; }
+        node.style.translate = '';
+        if (!moved) select(tag.id);
+      },
+    });
+    tray.appendChild(node);
+    return node;
+  });
+  const tagEl = (id) => tagEls.find((t) => t.dataset.tag === id);
+  function boardUnder(node) {
+    const r = node.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return boards.find((b) => { const q = b.getBoundingClientRect(); return cx > q.left && cx < q.right && cy > q.top && cy < q.bottom + 30; }) ?? null;
+  }
+  function select(id) {
+    if (!enabled || placed.has(id)) return;
+    audio?.play('uiTap');
+    selected = selected === id ? null : id;
+    tagEls.forEach((t) => t.classList.toggle('is-selected', t.dataset.tag === selected));
+    root.classList.toggle('is-choosing', Boolean(selected));
+  }
+  async function settle(tagId, shapeId) {
+    const node = tagEl(tagId);
+    const tag = tags.find((t) => t.id === tagId);
+    const slot = boardOf(shapeId).querySelector(`.ws-slot[data-by="${tag.by}"]`);
+    placed.set(tagId, shapeId);
+    const before = node.getBoundingClientRect();
+    node.style.translate = '';
+    node.classList.remove('is-selected', 'is-dragging', 'ws-tag--loose');
+    node.classList.add('is-placed', `ws-tag--${tagId}`);
+    node.disabled = true;
+    slot.appendChild(node);
+    slot.classList.add('is-filled');
+    await flipFrom(node, before, 380);
+  }
+  function drop(tagId, shapeId) {
+    selected = null;
+    tagEls.forEach((t) => t.classList.remove('is-selected'));
+    root.classList.remove('is-choosing');
+    const shape = shapes.find((s) => s.id === shapeId);
+    const ok = shape.answers.includes(tagId);
+    onPlace?.(tagId, shapeId, ok);
+    const node = tagEl(tagId);
+    if (ok) {
+      audio?.play('stamp');
+      settle(tagId, shapeId);
+      if (placed.size === tags.length) onComplete?.();
+      return;
+    }
+    audio?.play('softNo');
+    const card = boardOf(shapeId);
+    card.classList.add('is-wrong');
+    node.classList.add('is-wrong');
+    setTimeout(() => { card.classList.remove('is-wrong'); node.classList.remove('is-wrong'); }, reduced() ? 0 : 700);
+    node.classList.add('is-returning');
+    node.style.translate = '';
+    setTimeout(() => node.classList.remove('is-returning'), 460);
+  }
+  overlayEl.appendChild(root);
+  enter(root, 'is-entering', 560);
   return {
     element: root,
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
-    /**
-     * Overlay-space points for the ghost hand: it presses the card's blank lower edge (never the triangle)
-     * and carries it along the crates' openings, all three alike, so the hint never gives the answer.
-     */
-    ghostPath() {
-      if (!current) return null;
-      return [[BENCH.left + BENCH.width / 2, BENCH.top + BENCH.height - 26], ...BIN.xs.map((x) => [x + BIN.width / 2, BIN.top + 14])];
+    /** Help: every tag still loose is carried to its triangle. */
+    async assistAll({ hand } = {}) {
+      for (const tag of tags) {
+        if (placed.has(tag.id)) continue;
+        const shape = shapes.find((s) => s.answers.includes(tag.id));
+        const from = boxIn(overlayEl, tagEl(tag.id));
+        const to = boxIn(overlayEl, boardOf(shape.id));
+        if (hand) await hand.drag([from.cx, from.cy], [to.cx, to.top + to.height - 40]);
+        audio?.play('stamp');
+        await settle(tag.id, shape.id);
+      }
+      if (placed.size === tags.length) onComplete?.();
     },
-    /** The triangle on the bench, for the ghost hand to carry a copy of. */
-    currentFigure: () => current?.figure.svg ?? null,
-    /** Client-space centres and which triangle is on the bench (for the automated play-through). */
+    ghostPath() {
+      const tag = tags.find((t) => !placed.has(t.id));
+      if (!tag) return null;
+      const a = boxIn(overlayEl, tagEl(tag.id));
+      const b = boxIn(overlayEl, boards[0]);
+      return { from: [a.cx, a.cy], to: [b.cx, b.cy] };
+    },
     targets() {
-      const centre = (node) => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-      return { current: current?.card.id ?? null, cards: Object.fromEntries([...cardEls].map(([id, e]) => [id, centre(e.node)])), bins: Object.fromEntries([...binEls].map(([id, e]) => [id, centre(e.node)])) };
+      const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      return {
+        tags: tags.filter((t) => !placed.has(t.id)).map((t) => ({ id: t.id, ...centre(tagEl(t.id)) })),
+        shapes: shapes.map((s) => ({ id: s.id, answers: s.answers, ...centre(boardOf(s.id)) })),
+      };
     },
     remove: () => leave(root),
   };
 }
 
-/** After sorting: the three triangles in their categories with a tick each (PDF CFU01 success). */
-export function createSortResult({ overlayEl, cards, bins }) {
-  const root = element('div', 'ws-sort-result');
-  bins.forEach((bin, index) => {
-    const card = cards.find((c) => c.answer === bin.id);
-    const panel = element('div', `ws-result-card ws-result-card--${bin.id}`);
-    // Its lengths and tick marks stay on the figure (that is why it belongs here); the name sits on the card's edge.
-    const figure = buildTriangleFigure(card.spec, { width: 360, height: 250, labels: 'sides', ticks: true, pad: 34 });
-    panel.append(element('span', 'ws-result-card__tick', ''), figure.svg, element('span', `ws-badge ws-badge--small ws-result-card__name`, escapeHtml(bin.label)));
-    panel.style.setProperty('--i', String(index));
-    place(panel, { left: 130 + index * 450, top: 90 });
-    root.appendChild(panel);
-  });
-  overlayEl.appendChild(root);
-  enter(root, 'is-entering', 700);
-  return { element: root, remove: () => leave(root) };
-}
-
-/* ---------- Two-way classifier (CFU: by sides and by angles): two rows under the triangle ---------- */
-
-export function createDualCard({ overlayEl, prompt, groups, audio, onChange, at = { top: 388 } }) {
-  const card = element('section', 'ws-dual');
-  card.setAttribute('aria-label', prompt);
-  place(card, at);
-  const selections = {};
-  const groupEls = {};
-  let enabled = true;
-  for (const group of groups) {
-    const wrap = element('div', 'ws-group');
-    wrap.dataset.group = group.id;
-    wrap.innerHTML = `<span class="ws-group__label">${escapeHtml(group.label)}</span><div class="ws-group__options" role="radiogroup" aria-label="${escapeHtml(group.label)}"></div>`;
-    const list = wrap.querySelector('.ws-group__options');
-    const buttons = group.options.map((option) => {
-      const button = element('button', 'ws-option ws-option--pill ws-interactive', `<span class="ws-option__text">${escapeHtml(option)}</span>`);
-      button.type = 'button';
-      button.dataset.option = option;
-      button.setAttribute('role', 'radio');
-      button.setAttribute('aria-checked', 'false');
-      button.addEventListener('click', () => {
-        if (!enabled) return;
-        audio?.play('uiTap');
-        selections[group.id] = option;
-        for (const other of buttons) {
-          other.classList.toggle('is-selected', other === button);
-          other.setAttribute('aria-checked', String(other === button));
-        }
-        onChange?.({ ...selections });
-        focusNextGroup();
-      });
-      list.appendChild(button);
-      return button;
-    });
-    card.appendChild(wrap);
-    groupEls[group.id] = { wrap, buttons, group };
-  }
-  overlayEl.appendChild(card);
-  enter(card, 'is-entering', 560);
-  // One row is the focus at a time: the first is open, the next waits (dimmed) until the first has an answer.
-  function focusNextGroup() {
-    const rows = [...card.querySelectorAll('.ws-group')];
-    const firstOpen = rows.findIndex((row) => !row.querySelector('.is-selected'));
-    rows.forEach((row, k) => { row.classList.toggle('is-waiting', firstOpen >= 0 && k > firstOpen); row.classList.toggle('is-active', k === firstOpen); });
-  }
-  focusNextGroup();
-  return {
-    element: card,
-    get selections() { return { ...selections }; },
-    setEnabled(value) { enabled = Boolean(value); card.classList.toggle('is-locked', !enabled); },
-    markCorrect() {
-      for (const { buttons } of Object.values(groupEls)) for (const b of buttons) { b.disabled = true; if (b.classList.contains('is-selected')) b.classList.add('is-correct'); }
-    },
-    async markWrong(groupIds) {
-      await Promise.all(groupIds.map(async (id) => {
-        const { buttons } = groupEls[id];
-        const chosen = buttons.find((b) => b.classList.contains('is-selected'));
-        if (!chosen) return;
-        chosen.classList.add('is-incorrect');
-        chosen.classList.remove('is-selected');
-        chosen.disabled = true;                        // stays out of the next try
-        chosen.setAttribute('aria-checked', 'false');
-        delete selections[id];
-        await playClassAnimation(chosen, 'is-shaking', 520);
-      }));
-      onChange?.({ ...selections });
-    },
-    remove: () => leave(card),
-  };
-}
-
-/* ---------- Summary ---------- */
+/* ---------- The bridge plan: the game's truss drawn on the blueprint, made of the lesson's triangles ---------- */
 
 /**
- * The summary (PDF p48), told as a recap: each category pops up as one big card the beaver explains from
- * behind, then shrinks into the collection row below; last comes the "both" card with its example.
+ * The game's own bridge (js/data/bridge-geometry.js there): a camelback truss quay to quay, 1472 x 357 game px. It is
+ * laid out at 0.9 with its deck at y 356 at the top of the sheet, over a shallow canal, so the plan is the bridge the
+ * learner will build; the recap's cards are collected in a row under it (`setScale` makes room for the handoff).
+ *
+ * Every member is cut at the joints on it, so the plan can be drawn either way and never draws a piece twice:
+ * stage by stage in the game's build order (`draw`), or kind by kind as the recap names them (`drawKind`, each
+ * kind's own triangles pencilled in), then `drawRest` for the members no triangle owns. `explain(kind)` writes a
+ * kind's reason on one of its triangles, where it stands in the bridge: its lengths (the equilateral panels are
+ * 21 m a side, so every length is whole metres) or its angles.
  */
-/** Adds `cls` to each element one after another (160 ms apart), each for `ms`. */
-function inTurn(list, cls, ms) {
-  [...(list ?? [])].forEach((el, i) => setTimeout(() => playClassAnimation(el, cls, ms), prefersReducedMotion() ? 0 : i * 160));
-}
-export function createSummaryView({ overlayEl, screen }) {
-  const root = element('div', 'ws-summary');
-  root.innerHTML = `<div class="ws-summary__row" aria-label="${escapeHtml(LEARNING_COPY.summary.sidesTitle)}, ${escapeHtml(LEARNING_COPY.summary.anglesTitle)}"></div>`;
-  const row = root.querySelector('.ws-summary__row');
-  const items = [...screen.bySides, ...screen.byAngles];
-  // Collected cards gather in two columns: by sides on the left, by angles on the right (nothing shown until a card lands).
-  const SLOT = Object.freeze({ width: 168, height: 168, top: 58, step: 196, xs: [90, 1302] });   // square, flat cards
-  const sideCount = screen.bySides.length;
-  const slotAt = (index) => {
-    const col = index < sideCount ? 0 : 1;
-    const k = col === 0 ? index : index - sideCount;
-    return { left: SLOT.xs[col], top: SLOT.top + k * SLOT.step, col };
+// The plan's top sits at y 4; at 0.96 it ends at 383 with the recap's cards under it (398-622, clear of the paper's
+// taped corners). For the handoff it eases to 0.77 (ends at 308) and the cards move up to 322, so the call to action
+// takes its usual place at the foot (556).
+export const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.77, cardsTop: 322 } });
+export function createBridgeDrawing({ overlayEl }) {
+  const G = { deckY: 672, left: 224, right: 1696, end: 216, equal: 412 };
+  const topY = G.deckY - (G.equal * Math.sqrt(3)) / 2;
+  const S = 0.9;
+  const X = (x) => 780 + (x - (G.left + G.right) / 2) * S;
+  const Y = (y) => 356 + (y - G.deckY) * S;
+  const centre = (G.left + G.right) / 2;
+  const mir = ([x, y]) => [2 * centre - x, y];
+  const B0 = [G.left, G.deckY]; const B1 = [G.left + G.end, G.deckY]; const B2 = [B1[0] + G.equal, G.deckY];
+  const T0 = [(B0[0] + B1[0]) / 2, G.deckY - 147]; const T1 = [(B1[0] + B2[0]) / 2, topY]; const T2 = [centre, topY];
+  const along = ([x1, y1], [x2, y2], x) => [x, y1 + ((x - x1) / (x2 - x1)) * (y2 - y1)];
+  const N = {
+    B0, B1, B2, B3: mir(B2), B4: mir(B1), B5: mir(B0), T0, T1, T2, T3: mir(T1), T4: mir(T0),
+    M0: [T0[0], G.deckY], M1: [T1[0], G.deckY], M2: [T2[0], G.deckY], M3: [mir(T1)[0], G.deckY], M4: [mir(T0)[0], G.deckY],
+    P1: along(T0, T1, B1[0]), Q2: [B2[0], topY],
   };
-  const slots = items.map((item, index) => {
-    const slot = element('div', `ws-summary__slot ws-summary__slot--${item.tone}`);
-    const at = slotAt(index);
-    place(slot, { left: at.left, top: at.top, width: SLOT.width, height: SLOT.height });
-    row.appendChild(slot);
-    return slot;
-  });
-  const titles = [LEARNING_COPY.summary.sidesTitle, LEARNING_COPY.summary.anglesTitle].map((text, col) => {
-    const chip = element('div', 'ws-summary__title', escapeHtml(text));
-    place(chip, { left: SLOT.xs[col] + SLOT.width / 2, top: SLOT.top - 54 });
-    row.appendChild(chip);
-    return chip;
-  });
-  overlayEl.appendChild(root);
-  const BIG = { left: 545, top: 110, width: 470, height: 470 };
-  const BOTH = { left: 560, top: 92, width: 440, height: 430 };
-  let big = null;
-
-  function figureFor(item, size) {
-    const [width, height] = size;
-    return buildTriangleFigure(item.spec, { width, height, labels: null, ticks: item.labels === 'sides', arcs: item.labels === 'angles', square: true, pad: Math.round(width * 0.08), strokeScale: width > 200 ? 1.3 : 0.9 }).svg;
+  N.P4 = mir(N.P1); N.Q3 = mir(N.Q2);
+  const V = (name) => [X(N[name][0]), Y(N[name][1])];
+  // The six tasks in the game's order: members drawn stage by stage, panels named by kind; `explain` is the panel
+  // the recap writes the reason on.
+  const STAGES = [
+    { kind: 'isosceles', members: ['B0-B2', 'B2-B3', 'B3-B5', 'B2-T2', 'T2-B3'], panels: [['B2', 'T2', 'B3']], explain: 0 },
+    { kind: 'equilateral', members: ['B1-T1', 'T1-B2', 'B3-T3', 'T3-B4'], panels: [['B1', 'T1', 'B2'], ['B3', 'T3', 'B4']], explain: 0 },
+    { kind: 'scalene', members: ['T1-T2'], panels: [['T1', 'B2', 'T2']], explain: 0 },
+    { kind: 'acute', members: ['T2-T3', 'B0-T0', 'T0-B1', 'B5-T4', 'T4-B4'], panels: [['T2', 'B3', 'T3'], ['B4', 'T4', 'B5'], ['B0', 'T0', 'B1']], explain: 0 },
+    { kind: 'right', members: ['T0-M0', 'T1-M1', 'T2-M2', 'T3-M3', 'T4-M4', 'B2-Q2', 'B3-Q3'], panels: [['M1', 'B2', 'T1'], ['B1', 'M1', 'T1'], ['T3', 'Q3', 'B3'], ['B3', 'M3', 'T3']], explain: 1 },
+    { kind: 'obtuse', members: ['P1-T1', 'T0-P1', 'P4-T3', 'T4-P4', 'B1-P1', 'B4-P4'], panels: [['P4', 'B4', 'T3'], ['P1', 'B1', 'T1']], explain: 1 },
+  ];
+  const svg = svgEl('svg', { class: 'ws-bridge', viewBox: '0 0 1560 640', 'aria-hidden': 'true' });
+  const P = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+  const deck = Y(G.deckY);
+  const xL = X(G.left);
+  const xR = X(G.right);
+  // The canal: quays at both ends, three piers under B1, the centre and B4, the water between them.
+  const ground = svgEl('g', { class: 'ws-bridge__ground' });
+  const water = deck + 36;
+  const floor = deck + 66;
+  let wave = `M ${xL + 20} ${water}`;
+  for (let x = xL + 20; x < xR - 20; x += 40) wave += ` q 10 -7 20 0 t 20 0`;
+  ground.append(
+    svgEl('path', { class: 'ws-bridge__pool', d: `${wave} L ${xR - 20} ${floor} L ${xL + 20} ${floor} Z` }),
+    svgEl('path', { class: 'ws-bridge__water', d: wave }),
+    svgEl('path', { class: 'ws-bridge__bank', d: `M 36 ${deck + 12} L ${xL + 12} ${deck + 12} L ${xL + 28} ${floor + 4} L 36 ${floor + 4} Z` }),
+    svgEl('path', { class: 'ws-bridge__bank', d: `M 1524 ${deck + 12} L ${xR - 12} ${deck + 12} L ${xR - 28} ${floor + 4} L 1524 ${floor + 4} Z` }),
+  );
+  for (const n of ['B1', 'M2', 'B4']) {
+    const x = V(n)[0];
+    ground.appendChild(svgEl('rect', { class: 'ws-bridge__pier', x: (x - 18).toFixed(1), y: (deck + 12).toFixed(1), width: 36, height: (floor - deck - 12).toFixed(1), rx: 3 }));
   }
+  ground.appendChild(svgEl('rect', { class: 'ws-bridge__slab', x: (xL - 8).toFixed(1), y: (deck + 2).toFixed(1), width: (xR - xL + 16).toFixed(1), height: 11, rx: 3 }));
+  const fills = svgEl('g', { class: 'ws-bridge__fills' });
+  const groups = STAGES.map((stage) => ({
+    ...stage,
+    els: stage.panels.map((names) => {
+      const el = svgEl('polygon', { class: `ws-bridge__panel ws-bridge__panel--${stage.kind}`, points: names.map((n) => P(V(n))).join(' ') });
+      fills.appendChild(el);
+      return el;
+    }),
+  }));
+  // Members cut at their joints: the joints on a-b in order from a.
+  const names = Object.keys(N);
+  function joints(a, b) {
+    const [ax, ay] = N[a];
+    const dx = N[b][0] - ax;
+    const dy = N[b][1] - ay;
+    const len2 = dx * dx + dy * dy;
+    return names
+      .map((n) => ({ n, t: ((N[n][0] - ax) * dx + (N[n][1] - ay) * dy) / len2, off: Math.abs((N[n][0] - ax) * dy - (N[n][1] - ay) * dx) / Math.sqrt(len2) }))
+      .filter((j) => j.t > -1e-6 && j.t < 1 + 1e-6 && j.off < 0.5)
+      .sort((p, q) => p.t - q.t)
+      .map((j) => j.n);
+  }
+  const members = svgEl('g', { class: 'ws-bridge__members' });
+  const pieces = new Map();
+  /** The pieces of a-b (made on first use), in drawing order. */
+  function piecesOf(a, b) {
+    const js = joints(a, b);
+    return js.slice(1).map((n, k) => {
+      const m = js[k];
+      const key = [m, n].sort().join('|');
+      if (!pieces.has(key)) {
+        const [p, q] = [V(m), V(n)];
+        const line = svgEl('line', { class: 'ws-bridge__member', x1: p[0].toFixed(1), y1: p[1].toFixed(1), x2: q[0].toFixed(1), y2: q[1].toFixed(1) });
+        const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        line.style.strokeDasharray = `${length} ${length}`;
+        line.style.strokeDashoffset = String(length);
+        line.style.opacity = '0';                    // until it is drawn (a round cap would show as a dot)
+        members.appendChild(line);
+        pieces.set(key, { line, length, ends: [m, n], drawn: false });
+      }
+      return pieces.get(key);
+    });
+  }
+  const memberIds = STAGES.flatMap((stage) => stage.members);
+  memberIds.forEach((id) => piecesOf(...id.split('-')));       // every piece exists from the start, undrawn
+  const nodes = svgEl('g', { class: 'ws-bridge__nodes' });
+  const nodeEls = {};
+  for (const name of names) {
+    const [x, y] = V(name);
+    nodeEls[name] = svgEl('circle', { class: 'ws-bridge__node', cx: x.toFixed(1), cy: y.toFixed(1), r: 6 });
+    nodes.appendChild(nodeEls[name]);
+  }
+  const notes = svgEl('g', { class: 'ws-bridge__notes' });
+  svg.append(ground, fills, members, nodes, notes);
+  // Scaled about the stage's top-left so the plan's top sits at BRIDGE_PLAN.top (the truss's top chord is at y 31).
+  const view = { s: 1, tx: 0, ty: 0 };
+  function setView(k) {
+    Object.assign(view, { s: k, tx: 780 * (1 - k), ty: BRIDGE_PLAN.top - 31 * k });
+    svg.style.transformOrigin = '0 0';
+    svg.style.transform = `translate(${view.tx.toFixed(1)}px, ${view.ty.toFixed(1)}px) scale(${k})`;
+  }
+  setView(BRIDGE_PLAN.scale);
+  overlayEl.appendChild(svg);
+  const toOverlay = ([x, y]) => [view.tx + x * view.s, view.ty + y * view.s];
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
+  const setNode = (name) => nodeEls[name].classList.add('is-set');
+  /** Pencils the pieces in, one after another (a piece already drawn is skipped); its joints are set as it starts. */
+  async function pencil(list, { audio, ms }) {
+    const todo = list.filter((p) => !p.drawn);
+    for (const p of todo) {
+      p.drawn = true;
+      p.line.style.opacity = '';
+      p.ends.forEach(setNode);
+      if (reduced()) { p.line.style.strokeDashoffset = '0'; continue; }
+      p.line.animate([{ strokeDashoffset: p.length }, { strokeDashoffset: 0 }], { duration: ms * 1.6, easing: 'ease-in-out', fill: 'forwards' });
+      audio?.play('pencil', { seconds: ms / 1000 });
+      await wait(ms);
+    }
+    await wait(todo.length ? ms * 1.6 : 0);
+    for (const p of todo) { p.line.style.strokeDasharray = ''; p.line.style.strokeDashoffset = ''; p.line.getAnimations?.().forEach((a) => a.cancel()); }
+    if ([...pieces.values()].every((p) => p.drawn)) svg.classList.add('is-drawn');
+  }
+  const panelPieces = (g) => g.panels.flatMap(([a, b, c]) => [...piecesOf(a, b), ...piecesOf(b, c), ...piecesOf(c, a)]);
+  const groupOf = (kind) => groups.find((g) => g.kind === kind);
+  /** Only this kind's panels take their colour (overlapping panels never mix); null clears them all. */
+  function focus(kind) {
+    groups.forEach((g) => g.els.forEach((el) => el.classList.toggle('is-lit', g.kind === kind)));
+    groupOf(kind)?.els.forEach((el) => playClassAnimation(el, 'is-flash', 600));
+  }
+  const explained = (g) => g.panels[g.explain].map(V);
+  const centroidOf = (pts) => pts.reduce((acc, p) => [acc[0] + p[0] / 3, acc[1] + p[1] / 3], [0, 0]);
+  const PX_PER_M = (G.equal * S) / 21;
+  const ANGLE_KINDS = ['acute', 'right', 'obtuse'];
+  return {
+    element: svg,
+    /** Draws the members stage by stage (the game's build order) with the pen. */
+    async draw({ audio, perMemberMs = 120 } = {}) {
+      for (const id of memberIds) await pencil(piecesOf(...id.split('-')), { audio, ms: perMemberMs });
+    },
+    /** One kind's own triangles pencilled in (sides another kind already drew are not drawn again). */
+    drawKind: (kind, { audio, ms = 100 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
+    /** The members no triangle owns (the verticals, the struts to the end posts): the frame is complete. */
+    drawRest: ({ audio, ms = 90 } = {}) => pencil([...pieces.values()], { audio, ms }),
+    focus,
+    /** Eases the plan to scale k about the top of the sheet. */
+    async setScale(k, { ms = 700 } = {}) {
+      svg.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
+      setView(k);
+      await wait(ms);
+      svg.style.transition = '';
+    },
+    /** The middle of the triangle a kind is explained on, on the overlay (where its card is made). */
+    pointOf: (kind) => toOverlay(centroidOf(explained(groupOf(kind)))),
+    /**
+     * The reason, written on the kind's triangle in the bridge: tick marks and lengths in metres, or the corner marks
+     * and degrees (the lesson's own figure style; the bridge's members are the triangle's sides). `reveal` shows the
+     * marks, then the values one by one; `fade` takes them away. One kind's notes at a time.
+     */
+    explain(kind) {
+      notes.replaceChildren();
+      const byAngles = ANGLE_KINDS.includes(kind);
+      const drawn = drawTriangleGroup(explained(groupOf(kind)), {
+        labels: byAngles ? 'angles' : 'sides', ticks: !byAngles, arcs: byAngles, square: true,
+        stroke: 7, labelSize: 30, radius: 46, pxPerCm: PX_PER_M, unit: 'm', className: `ws-bridge__note ws-bridge__note--${kind}`,
+      });
+      notes.appendChild(drawn.group);
+      const marks = [...drawn.group.querySelectorAll('.ws-figure__marks > *, .ws-figure__tick')];
+      const values = [...drawn.group.querySelectorAll('.ws-figure__label')];
+      [...marks, ...values].forEach((el) => el.classList.add('ws-note-part'));
+      return {
+        async reveal({ audio, gapMs = 240 } = {}) {
+          marks.forEach((el) => el.classList.add('is-shown'));
+          for (const el of values) {
+            if (!drawn.group.isConnected) return;
+            el.classList.add('is-shown');
+            audio?.play('bloop');
+            await wait(gapMs);
+          }
+        },
+        fade() {
+          if (!drawn.group.isConnected) return;
+          drawn.group.classList.add('is-fading');
+          setTimeout(() => drawn.group.remove(), reduced() ? 0 : 360);
+        },
+      };
+    },
+    remove: () => leave(svg, 400),
+  };
+}
+
+/* ---------- The recap: the cards collected in a row under the bridge plan ---------- */
+/**
+ * "Let's summarise what we learned": a row of six places across the sheet under the plan. Once a kind has been
+ * explained on the bridge, its card (figure and name plate) is made on that triangle and flies down into its place. A card
+ * can be lit (the one in focus; the others step back) and, once `tappable`, tapped to see its explanation again.
+ * Cards 232 x 224.
+ */
+export function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap = null }) {
+  const root = element('div', 'ws-recap');
+  const W = 232;
+  const H = 224;
+  const GAP = 16;
+  const left0 = Math.round((1560 - (items.length * W + (items.length - 1) * GAP)) / 2);
+  const box = (index) => ({ left: left0 + index * (W + GAP), top, width: W, height: H });
+  const cards = items.map((item, index) => {
+    const card = element('button', `ws-recap-card ws-recap-card--${item.tone}`);
+    card.type = 'button';
+    card.disabled = true;
+    card.dataset.kind = item.tone;
+    card.setAttribute('aria-label', `${item.name}. ${item.text}`);
+    // The figure and its name: the rule itself is said, and written on the bridge, so the card keeps the room for
+    // a big figure.
+    const figure = buildTriangleFigure(item.spec, {
+      width: W - 44, height: 144, pad: 2, labels: item.labels, ticks: item.labels === 'sides', arcs: item.labels === 'angles',
+      square: true, stroke: 4, labelSize: 19, radius: 24,
+    });
+    figure.svg.classList.add('ws-recap-card__figure');
+    const name = element('span', 'ws-tag ws-recap-card__name', `<i class="ws-recap-card__swatch"></i>${escapeHtml(item.name)}`);
+    card.append(figure.svg, name);
+    place(card, box(index));
+    card.hidden = true;
+    card.addEventListener('click', () => { if (!card.disabled) { squashCard(card); onTap?.(index); } });
+    root.appendChild(card);
+    return card;
+  });
+  const squashCard = (card) => playClassAnimation(card, 'is-tapped', 300);
+  overlayEl.appendChild(root);
   return {
     element: root,
-    /** Pops the big card for one category (the beaver peeks over its top edge from behind). */
-    popCard(index) {
-      const item = items[index];
-      big = element('div', `ws-summary__big ws-summary__big--${item.tone}`);
-      // The figure fills the card with its lengths or angles; the name is a tag on the card's bottom edge.
-      // The rule itself is said by the beaver (his bubble) while the figure shows it.
-      const figure = buildTriangleFigure(item.spec, { width: 430, height: 370, labels: item.labels, ticks: item.labels === 'sides', arcs: item.labels === 'angles', square: true, pad: 8, strokeScale: 1.7, labelSize: 27 }).svg;
-      big.append(figure, element('span', `ws-summary__tag ws-badge ws-badge--small ws-badge--${item.tone}`, escapeHtml(item.name)));
-      place(big, BIG);
-      root.appendChild(big);
-      enter(big, 'is-entering', 620);
-      return big;
+    cards,
+    /**
+     * Card i is made at `from` (overlay px, the middle of its triangle on the bridge) and flies in an arc down into
+     * its slot; resolves as it lands.
+     */
+    async collect(i, from) {
+      const card = cards[i];
+      const b = box(i);
+      card.hidden = false;
+      card.classList.add('is-collected');
+      if (reduced()) return;
+      const dx = from[0] - (b.left + W / 2);
+      const dy = from[1] - (b.top + H / 2);
+      const anim = card.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 1, offset: 0.2 },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(0.8) rotate(-4deg)`, opacity: 1, offset: 0.6 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 760, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
+      await anim.finished.catch(() => {});
+      playClassAnimation(card, 'is-landed', 420);
     },
-    /** The big card shrinks into its slot in the row and stays there as a small card. */
-    async collectCard(index) {
-      const item = items[index];
-      const slot = slots[index];
-      const card = big;
-      big = null;
-      if (!card) return;
-      const target = slotAt(index);
-      titles[target.col].classList.add('is-shown');
-      card.classList.add('is-collecting');
-      card.style.left = `${target.left}px`;
-      card.style.top = `${target.top}px`;
-      card.style.width = `${SLOT.width}px`;
-      card.style.height = `${SLOT.height}px`;
-      await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 560));
-      card.remove();
-      slot.classList.add('is-filled');
-      slot.append(figureFor(item, [150, 122]), element('span', `ws-summary__slot-tag ws-badge ws-badge--small ws-badge--${item.tone}`, escapeHtml(item.name)));   // the same name tag, on the card's bottom edge
-      playClassAnimation(slot, 'is-receiving', 480);
+    /** Every card in its slot at once (the handoff entered on its own). */
+    collectAll() { cards.forEach((c) => { c.hidden = false; c.classList.add('is-collected'); }); },
+    /** Card i takes the focus (the others step back). */
+    light(i) {
+      root.classList.add('is-focused');
+      cards.forEach((c, k) => c.classList.toggle('is-lit', k === i));
     },
-    /** The closing card: the example classified both ways, and the sentence that says so. */
-    popBothCard() {
-      big = element('div', 'ws-summary__big ws-summary__big--both');
-      const example = buildTriangleFigure(screen.example.spec, { width: 250, height: 170, labels: null, ticks: true, square: true, pad: 16, strokeScale: 1.3 }).svg;
-      const badges = element('div', 'ws-summary__badges', screen.example.badges.map((b) => `<span class="ws-badge ws-badge--${b.tone} ws-badge--small">${escapeHtml(b.text)}</span>`).join(''));
-      big.append(example, badges, element('p', 'ws-summary__both', escapeHtml(LEARNING_COPY.summary.both)));
-      place(big, BOTH);
-      root.appendChild(big);
-      enter(big, 'is-entering', 620);
-      return big;
+    unlight() { root.classList.remove('is-focused'); cards.forEach((c) => c.classList.remove('is-lit')); },
+    /** All six hop together, one after another. */
+    async hop() {
+      cards.forEach((c, k) => setTimeout(() => playClassAnimation(c, 'is-hop', 520), reduced() ? 0 : k * 90));
+      await new Promise((r) => setTimeout(r, reduced() ? 0 : cards.length * 90 + 520));
     },
-    /** Spoken-word cues on the open card: its name warms up, its figure pulses (Polygon recap style). */
-    pulseName() { const el = big?.querySelector('.ws-summary__tag'); if (el) playClassAnimation(el, 'is-pulse', 700); },
-    /** Word cues on the open card (dual coding): what he says lights up in the figure as he says it. */
-    lightSides() { inTurn(big?.querySelectorAll('.ws-figure__body'), 'is-lit', 900); },
-    pulseLengths() { inTurn(big?.querySelectorAll('.ws-figure__label--side'), 'is-pulse', 700); },
-    pulseEqual() {
-      if (!big) return;
-      const labels = [...big.querySelectorAll('.ws-figure__label--side')];
-      const count = (el) => labels.filter((x) => x.textContent === el.textContent).length;
-      inTurn(labels.filter((el) => count(el) > 1), 'is-pulse', 700);
-      inTurn(big.querySelectorAll('.ws-figure__tick'), 'is-pulse', 700);
+    /** The row moves up to y `to` (the handoff makes room for its call to action). */
+    async moveTo(to, { ms = 700 } = {}) {
+      root.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
+      root.style.transform = `translateY(${to - top}px)`;
+      await new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
+      root.style.transition = '';
     },
-    pulseCorners() { inTurn(big?.querySelectorAll('.ws-figure__wedge'), 'is-pulse', 700); },
-    pulseSpecial() {
-      if (!big) return;
-      const special = big.querySelectorAll('.ws-figure__square, .ws-figure__wedge.ws-corner--obtuse');
-      inTurn(special.length ? special : big.querySelectorAll('.ws-figure__wedge'), 'is-pulse', 900);
-      inTurn(big.querySelectorAll('.ws-figure__label--angle'), 'is-pulse', 700);
-    },
-    /** Once every card is home, the row hops together towards the middle, one after another. */
-    gather() {
-      slots.forEach((slot, i) => {
-        const dx = slotAt(i).col === 0 ? 16 : -16;      // each column hops towards the middle
-        slot.animate?.([{ translate: '0 0' }, { translate: `${dx}px -14px`, offset: 0.45 }, { translate: '0 0' }],   // a hop towards the middle and back: the columns stay under their titles
-          { duration: prefersReducedMotion() ? 0 : 520, delay: prefersReducedMotion() ? 0 : i * 70, easing: 'cubic-bezier(0.3, 1.2, 0.5, 1)' });
-      });
-      return new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 440 + slots.length * 70));
-    },
-    remove: () => leave(root),
+    /** Cards can be tapped to see their explanation again. */
+    setTappable(on) { root.classList.toggle('is-tappable', on); cards.forEach((c) => { c.disabled = !on; }); },
+    remove: () => leave(root, 400),
   };
 }
 
-/* ---------- The ghost hand: shows the gesture after a moment of idling (Fishing Frenzy's hand nudge) ---------- */
-const HAND_SVG = `<svg class="ws-ghost__hand" viewBox="-4 -4 76 90" aria-hidden="true"><path d="M20 7c0-3.6 2.9-6.5 6.5-6.5S33 3.4 33 7v25.5l3.4-1.3c3.2-1.2 6.8.3 8.1 3.4l.3.7 2.7-1c3.2-1.1 6.7.4 8 3.6l.4 1 2-.6c3.3-1 6.8.8 7.8 4.1.2.7.3 1.4.3 2.1V58c0 11.6-9.4 21-21 21h-6.4c-7.8 0-15-4.3-18.6-11.3L2.6 47.4c-1.6-3.1-.4-6.9 2.7-8.5 2.8-1.5 6.2-.7 8.1 1.8L20 49V7z" fill="#fff" stroke="#123b63" stroke-width="3.2" stroke-linejoin="round"/><path d="M33 33v12M45 35v10M55 38v8" stroke="#123b63" stroke-width="2.6" stroke-linecap="round" opacity=".55"/></svg>`;
+/* ---------- The ghost hand: shows the gesture after a moment of idling, and carries the help ---------- */
+const HAND_SVG = `<svg class="ws-ghost__hand" viewBox="-4 -4 76 90" aria-hidden="true"><path d="M20 7c0-3.6 2.9-6.5 6.5-6.5S33 3.4 33 7v25.5l3.4-1.3c3.2-1.2 6.8.3 8.1 3.4l.3.7 2.7-1c3.2-1.1 6.7.4 8 3.6l.4 1 2-.6c3.3-1 6.8.8 7.8 4.1.2.7.3 1.4.3 2.1V58c0 11.6-9.4 21-21 21h-6.4c-7.8 0-15-4.3-18.6-11.3L2.6 47.4c-1.6-3.1-.4-6.9 2.7-8.5 2.8-1.5 6.2-.7 8.1 1.8L20 49V7z" fill="#F7F1E4" stroke="#233F54" stroke-width="3.2" stroke-linejoin="round"/><path d="M33 33v12M45 35v10M55 38v8" stroke="#233F54" stroke-width="2.6" stroke-linecap="round" opacity=".55"/></svg>`;
 export function createGhostHand({ hostEl }) {
   const root = element('div', 'ws-ghost', `<span class="ws-ghost__card"></span><span class="ws-ghost__dot"></span>${HAND_SVG}`);
   const cardEl = root.querySelector('.ws-ghost__card');
   root.hidden = true;
   hostEl.appendChild(root);
   let anim = null;
-  const reduced = () => prefersReducedMotion();
   const at = ([x, y], extra = {}) => ({ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`, ...extra });
   /** Appear on the first point, press, travel through the rest, hold, fade. */
   function dragFrames(pts) {
@@ -659,6 +952,7 @@ export function createGhostHand({ hostEl }) {
     anim?.cancel();
     if (reduced()) return Promise.resolve();
     root.hidden = false;
+    root.style.transform = '';
     root.classList.toggle('is-dragging', pressed);
     root.classList.toggle('is-carrying', carrying);
     anim = root.animate(frames, { duration, easing: 'ease-in-out', fill: 'forwards' });
@@ -666,7 +960,7 @@ export function createGhostHand({ hostEl }) {
   }
   return {
     element: root,
-    /** Press on `from`, carry a ghost of it (a corner) along `path`, let go at the end. */
+    /** Press on `from`, carry along `path`, let go at the end. */
     drag(from, ...path) {
       return play(dragFrames([from, ...path]), 1100 + 650 * path.length, { pressed: true });
     },
@@ -683,6 +977,17 @@ export function createGhostHand({ hostEl }) {
       points.forEach((p, i) => { frames.push(at(p, { opacity: 1, offset: 0.08 + step * i })); frames.push(at([p[0], p[1] + 10], { opacity: 1, offset: 0.08 + step * i + step * 0.45 })); });
       frames.push(at(points[points.length - 1], { opacity: 0, offset: 1 }));
       return play(frames, 900 * points.length + 600);
+    },
+    /** Follows a point live (the help moving a corner): 'start' shows it pressed, 'end' lets go. */
+    follow(point, phase = 'move') {
+      anim?.cancel();
+      anim = null;
+      root.hidden = false;
+      root.classList.add('is-dragging');
+      root.classList.remove('is-carrying');
+      root.style.opacity = '1';
+      root.style.transform = `translate(${point[0].toFixed(1)}px, ${point[1].toFixed(1)}px)`;
+      if (phase === 'end') setTimeout(() => { root.hidden = true; root.style.opacity = ''; root.classList.remove('is-dragging'); }, reduced() ? 0 : 500);
     },
     stop() { anim?.cancel(); anim = null; root.hidden = true; },
     remove() { this.stop(); root.remove(); },

@@ -59,6 +59,114 @@ function makeNoise(context, out, buffer) {
 
 /* ---- One-shot cues ---- */
 const SOUNDS = {
+  // The lesson's sounds (js/learning): pen, tape measure, protractor, paper, plates, the climbing chime.
+  chime: {
+    loud: true,
+    minInterval: 0.4,
+    play: ({ tone, t0 }) => {
+      tone({ t0, type: 'sine', freq: 1318, duration: 0.7, gain: 0.08, release: 0.6 });
+      tone({ t0: t0 + 0.09, type: 'sine', freq: 1975, duration: 0.8, gain: 0.06, release: 0.7 });
+    },
+  },
+  paperRoll: {
+    minInterval: 1,
+    play: ({ noise, t0 }) => {
+      noise({ t0, duration: 0.85, gain: 0.08, filter: 'bandpass', freq: 2600, freqEnd: 700, q: 0.7, attack: 0.05, release: 0.3 });
+      noise({ t0: t0 + 0.86, duration: 0.1, gain: 0.1, filter: 'lowpass', freq: 500 });
+    },
+  },
+  paperUnfold: {
+    minInterval: 1,
+    play: ({ noise, tone, t0 }) => {
+      for (let i = 0; i < 9; i += 1) noise({ t0: t0 + i * 0.1, duration: 0.12, gain: 0.05 + Math.random() * 0.04, filter: 'bandpass', freq: 1300 + Math.random() * 1600, q: 0.8, release: 0.08 });
+      noise({ t0: t0 + 1, duration: 0.16, gain: 0.1, filter: 'lowpass', freq: 600, release: 0.12 });
+      tone({ t0: t0 + 1, type: 'sine', freq: 110, freqEnd: 70, duration: 0.12, gain: 0.08 });
+    },
+  },
+  pencil: {
+    minInterval: 0.05,
+    play: ({ noise, t0, options }) => {
+      const seconds = Math.max(0.12, Math.min(1.4, options?.seconds ?? 0.4));
+      const grains = Math.max(2, Math.round(seconds / 0.07));
+      for (let i = 0; i < grains; i += 1) {
+        noise({ t0: t0 + (i * seconds) / grains, duration: 0.09, gain: 0.03 + Math.random() * 0.025, filter: 'bandpass', freq: 2800 + Math.random() * 900, q: 1.1, attack: 0.01, release: 0.06 });
+      }
+    },
+  },
+  protractorSlide: {
+    minInterval: 0.3,
+    play: ({ noise, t0 }) => noise({ t0, duration: 0.5, gain: 0.05, filter: 'lowpass', freq: 1100, freqEnd: 700, attack: 0.05, release: 0.25 }),
+  },
+  protractorSweep: {
+    minInterval: 0.3,
+    play: ({ tone, noise, t0, options }) => {
+      const seconds = Math.max(0.3, Math.min(1.6, options?.seconds ?? 1));
+      tone({ t0, type: 'sine', freq: 520, freqEnd: 880, duration: seconds, gain: 0.025, attack: 0.05, release: 0.2 });
+      for (let i = 0; i < Math.round(seconds / 0.09); i += 1) noise({ t0: t0 + i * 0.09, duration: 0.012, gain: 0.03, filter: 'highpass', freq: 4500 });
+    },
+  },
+  stamp: {
+    minInterval: 0.12,
+    play: ({ tone, noise, t0 }) => {
+      tone({ t0, type: 'sine', freq: 170, freqEnd: 72, duration: 0.12, gain: 0.2 });
+      noise({ t0, duration: 0.06, gain: 0.12, filter: 'lowpass', freq: 1000 });
+    },
+  },
+  tapeIn: {
+    minInterval: 0.3,
+    play: ({ noise, tone, t0 }) => {
+      noise({ t0, duration: 0.34, gain: 0.07, filter: 'bandpass', freq: 1200, freqEnd: 3200, q: 1.4, release: 0.1 });
+      noise({ t0: t0 + 0.36, duration: 0.03, gain: 0.22, filter: 'bandpass', freq: 1900, q: 2 });
+      tone({ t0: t0 + 0.36, type: 'sine', freq: 180, freqEnd: 90, duration: 0.08, gain: 0.12 });
+    },
+  },
+  tapeLock: {
+    minInterval: 0.1,
+    play: ({ tone, noise, t0 }) => {
+      noise({ t0, duration: 0.025, gain: 0.2, filter: 'bandpass', freq: 2500, q: 2.5 });
+      tone({ t0, type: 'square', freq: 1150, freqEnd: 900, duration: 0.03, gain: 0.03 });
+    },
+  },
+  tapeOut: {
+    minInterval: 0.3,
+    play: ({ tone, noise, t0, options }) => {
+      const seconds = Math.max(0.3, Math.min(1.6, options?.seconds ?? 1));
+      tone({ t0, type: 'sawtooth', freq: 150, freqEnd: 230, duration: seconds, gain: 0.018, release: 0.2 });
+      const clicks = Math.round(seconds / 0.045);
+      for (let i = 0; i < clicks; i += 1) {
+        const at = t0 + seconds * Math.pow(i / clicks, 1.4);
+        noise({ t0: at, duration: 0.018, gain: 0.05 * (1 - (i / clicks) * 0.5), filter: 'bandpass', freq: 3400, q: 2.2, attack: 0.002, release: 0.012 });
+      }
+    },
+  },
+  /** Spot confetti: a party-popper pop (a puff of noise and a quick upward chirp). */
+  pop: {
+    minInterval: 0.08,
+    play: ({ tone, noise, t0 }) => {
+      noise({ t0, duration: 0.07, gain: 0.16, filter: 'bandpass', freq: 1800, freqEnd: 900, q: 0.8, release: 0.06 });
+      tone({ t0: t0 + 0.01, type: 'sine', freq: 620, freqEnd: 1500, duration: 0.11, gain: 0.08, release: 0.08 });
+    },
+  },
+  /** Twinkles as confetti falls (three quick high notes). */
+  sparkle: {
+    minInterval: 0.2,
+    play: ({ tone, t0 }) => {
+      [2093, 2637, 3136, 4186].forEach((freq, i) => tone({ t0: t0 + i * 0.06, type: 'sine', freq, duration: 0.16, gain: 0.035, release: 0.14 }));
+    },
+  },
+  /** A checkpoint is passed: a short brassy fanfare, bigger than one right answer. */
+  fanfare: {
+    loud: true,
+    minInterval: 1.5,
+    play: ({ tone, t0 }) => {
+      [[392, 0, 0.12], [523, 0.12, 0.12], [659, 0.24, 0.12], [784, 0.36, 0.5]].forEach(([freq, at, d]) => {
+        tone({ t0: t0 + at, type: 'square', freq, duration: d, gain: 0.05, release: d * 0.6 });
+        tone({ t0: t0 + at, type: 'triangle', freq: freq * 2, duration: d, gain: 0.05, release: d * 0.6 });
+      });
+      [523, 659, 784, 1046].forEach((freq) => tone({ t0: t0 + 0.36, type: 'sine', freq, duration: 1.0, gain: 0.05, release: 0.8 }));
+    },
+  },
+
   uiTap: { minInterval: 0.04, play: ({ tone, t0 }) => tone({ t0, freq: 720, freqEnd: 960, duration: 0.06, gain: 0.08 }) },
   /* ---- Comic touches during play: short and quiet, so they never cover the narration ---- */
   /** The hook arrives over a frame: a soft rising bloop. */
@@ -692,7 +800,11 @@ export function createAudioManager() {
         lastLoudAt = t0;
       }
       lastPlayed.set(name, now);
-      definition.play({ t0, options, tone: makeTone(context, master), noise: makeNoise(context, master, noiseBuffer) });
+      // options.pitch (a streak climbing) scales every tone of the cue; noise stays as it is.
+      const pitch = options?.pitch ?? 1;
+      const baseTone = makeTone(context, master);
+      const tone = pitch === 1 ? baseTone : (args) => baseTone({ ...args, freq: args.freq * pitch, ...(args.freqEnd ? { freqEnd: args.freqEnd * pitch } : {}) });
+      definition.play({ t0, options, tone, noise: makeNoise(context, master, noiseBuffer) });
     },
     startLoop(name, options) {
       if (activeLoops.has(name) || !LOOPS[name] || !isReady()) return;

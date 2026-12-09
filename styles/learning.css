@@ -1,34 +1,87 @@
-/* ---------- Triangle Workshop (js/learning): the learning section, inside the game world ----------
-   The board lives in the world layer (the camera can still cut to the cab), between the placed frames
-   and the yard platform. Stage px throughout; the stage scales as one. Keyframes are prefixed ws-. */
+/* ---------- Triangle Workshop (js/learning): a blueprint on a construction-site worktable ----------
+   Palette (tokens.css): blueprint navy, warm paper, timber, safety amber, success green, retry red.
+   The board lives in the world layer, stage px throughout; the stage scales as one. Keyframes are prefixed ws-. */
 .workshop-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.workshop-layer > .workshop { pointer-events: auto; }
+.workshop-layer > .workshop, .workshop-layer > .ws-intro { pointer-events: auto; }
 
-/* ----- The quiet workshop behind the lesson (assets/images/workshop/learning-backdrop.webp) ----- */
+/* ----- The way in: the crew's huddle at the worktable, then a drone arc up to the table top (workshop-intro.js) ----- */
+.sprite-actor { position: absolute; background-size: 200% 200%; background-repeat: no-repeat; pointer-events: none; }
+.site-worker { filter: drop-shadow(0 3px 2px rgba(10, 24, 40, 0.28)); }
+/* a soft contact shadow on the road plates under the boots (its own element, under the sprite), so they stand on
+   the deck, not in front of it (js/gameplay/site-crew.js) */
+.site-worker-shadow {
+  position: absolute; width: 50px; height: 7px; margin: -3.5px 0 0 -25px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(20, 28, 40, 0.45), rgba(20, 28, 40, 0.2) 60%, rgba(20, 28, 40, 0));
+}
+/* The sky above the huddle art (its top row is #74adde): what the tilting camera shows above the picture. */
+.ws-intro { position: absolute; inset: 0; z-index: 6; overflow: hidden; opacity: 0; transition: opacity 700ms var(--ease-out); background: linear-gradient(#5e9dd6, #74adde 40%, #8fbfe4); }
+.ws-intro.is-on { opacity: 1; }
+.ws-intro.is-on.is-leaving { opacity: 0; transition: opacity 1100ms cubic-bezier(0.4, 0, 0.6, 1); }
+/* The way out: on the stage (out of the camera's reach), fading in over the table top as the drone comes down. */
+.ws-intro--outro { transition-duration: 1000ms; }
+.ws-intro__rig { position: absolute; inset: 0; transform-origin: 50% 72%; will-change: transform, opacity; }
+.ws-intro__site { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ws-intro__skip {
+  position: absolute; right: 44px; bottom: 38px; z-index: 2; display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 22px 11px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.85); cursor: pointer;
+  background: rgba(20, 58, 107, 0.72); color: #fff; font: 700 22px var(--font-ui); letter-spacing: 0.3px;
+  transition: opacity 300ms, background 160ms;
+}
+.ws-intro__skip:hover { background: var(--bp-navy); }
+.ws-intro__skip:focus-visible { outline: 3px solid var(--bp-amber); outline-offset: 3px; }
+.ws-intro.is-flying .ws-intro__skip { opacity: 0; pointer-events: none; }
+.learning-backdrop.is-settling { animation: ws-overhead-settle 1200ms cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+@keyframes ws-overhead-settle { 0% { transform: scale(1.32) rotate(-5deg); filter: blur(4px); } 100% { transform: none; filter: none; } }
+
+/* ----- The worktable behind the lesson (assets/images/workshop/worktable.webp) ----- */
 .learning-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 900ms var(--ease-out); pointer-events: none; }
 .learning-backdrop.is-on { opacity: 1; }
+.learning-backdrop.is-under { transition: none; }      /* already there under the fading cutscene */
 .crane { transition: opacity 700ms var(--ease-out); }
 .crane.is-away { opacity: 0; pointer-events: none; }
 
-/* ----- The lesson card: a wide, simple panel with thin borders over the workshop wall ----- */
-/* The card keeps its 1600 × 820 coordinate system (BOARD in workshop-board.js) and is shown 10% bigger. */
-.workshop { position: absolute; left: 80px; top: 69px; width: 1760px; height: 902px; transform-origin: 50% 100%; }
-.workshop.is-lowered { transform: translateY(60px) scale(0.98); opacity: 0; }
-.workshop.is-rising { animation: ws-rise 900ms var(--ease-out) both; }
-.workshop.is-lowering { animation: ws-lower 700ms var(--ease-in) forwards; }
-.workshop__card {
-  position: absolute; left: 0; top: 0; width: 1600px; height: 820px; transform: scale(1.1); transform-origin: 0 0;
-  background: url("../assets/images/workshop/card-frame.webp") center / 100% 100% no-repeat;   /* flat generated frame: navy edge, gold line, corner screws */
+/* ----- The blueprint: 1600 × 820 card px (BOARD in workshop-board.js), shown 6% bigger, centred on the table ----- */
+.workshop { position: absolute; left: 112px; top: 104px; width: 1696px; height: 870px; }
+.workshop__card { position: absolute; left: 0; top: 0; width: 1600px; height: 820px; transform: scale(1.06); transform-origin: 0 0; font-family: var(--font-ui); }
+.workshop__paper {
+  position: absolute; inset: 0; border-radius: 4px; background-color: var(--bp-paper);
+  background-image:
+    linear-gradient(var(--bp-grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--bp-grid-major) 1px, transparent 1px),
+    linear-gradient(var(--bp-grid) 1px, transparent 1px), linear-gradient(90deg, var(--bp-grid) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 20px 20px, 20px 20px;
+  background-position: 20px 20px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 3px 6px rgba(30, 20, 8, 0.28), 0 22px 44px rgba(30, 20, 8, 0.34);
 }
-/* The narration box: at the top of the card, as wide as its words, never a bar of empty space. */
+.workshop__paper::before { content: ""; position: absolute; inset: 16px; border: 2px solid rgba(35, 63, 84, 0.5); pointer-events: none; }   /* the drawing frame */
+.workshop__tape { position: absolute; width: 118px; height: 32px; background: rgba(226, 161, 61, 0.62); box-shadow: 0 1px 2px rgba(30, 20, 8, 0.18); }
+.workshop__tape--tl { left: -36px; top: 10px; rotate: -36deg; }
+.workshop__tape--tr { right: -36px; top: 10px; rotate: 36deg; }
+.workshop__tape--bl { left: -36px; bottom: 10px; rotate: 36deg; }
+.workshop__tape--br { right: -36px; bottom: 10px; rotate: -36deg; }
+
+/* The blueprint: already open on the table in the huddle scene, so it never unrolls. As the camera's push lands,
+   it lies there a little close and soft, then settles to rest (OPEN_MS in workshop-board.js). */
+.workshop.is-lowered { opacity: 0; }
+.workshop.is-ready .workshop__card { transform: scale(1.12); filter: blur(2px); }
+.workshop.is-opening .workshop__card { animation: ws-open 1000ms cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+@keyframes ws-open {
+  0% { transform: scale(1.12); filter: blur(2px); }
+  100% { transform: scale(1); filter: blur(0); }
+}
+
+
+/* ----- The narration strip: the whole line at once, as wide as its words, wrapping when long ----- */
 .ws-narration {
-  position: absolute; left: 50%; top: 26px; translate: -50% 0; z-index: 4;
-  width: max-content; max-width: 1520px; padding: 14px 38px 15px; border-radius: 22px; text-align: center; white-space: nowrap;
-  background: #1d3a5f; color: #fff8ec; font-family: var(--font-display);
-  box-shadow: 0 6px 16px rgba(29, 58, 95, 0.25);
+  position: absolute; left: 50%; top: 32px; translate: -50% 0; z-index: 4;
+  width: max-content; max-width: 1360px; padding: 16px 40px 17px; border-radius: 18px; text-align: center;
+  background: linear-gradient(180deg, #2d69ad, #173f72); color: #fff;          /* the game's task banner */
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 0 0 3px #0f2f57, 0 0 0 7px #c9d1db, 0 0 0 8px #5d6875, 0 10px 18px rgba(10, 30, 60, 0.3);
 }
-.ws-narration__text { margin: 0; font-size: 31px; line-height: 1.22; }
-.ws-narration.is-swapping { animation: instruction-boing 550ms cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.ws-narration__text { margin: 0; font-size: 31px; font-weight: 600; line-height: 1.26; letter-spacing: 0.1px; text-wrap: balance; }
+.ws-narration .reveal-line .w.key { color: var(--bp-amber); font-weight: 700; text-shadow: none; }
+/* A new line: the strip stays solid (never an empty, faded box); only its words settle in. */
+.ws-narration.is-swapping .ws-narration__text { animation: ws-strip-swap 360ms var(--ease-out) both; }
+@keyframes ws-strip-swap { 0% { opacity: 0.2; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
 
 /* The drawing surface: the live canvas and the screen's widgets over it. */
 .workshop__surface { position: absolute; left: 20px; top: 150px; width: 1560px; height: 640px; }
@@ -40,406 +93,427 @@
 /* One state owns the input: taps only in WAITING_FOR_INPUT / INTERACTING, drags only in INTERACTING. */
 .workshop:not([data-state="WAITING_FOR_INPUT"]):not([data-state="INTERACTING"]) .ws-interactive { pointer-events: none !important; }
 .workshop:not([data-state="INTERACTING"]) .ws-canvas { pointer-events: none; }
-/* The beaver: in front at the bottom-left, or behind the summary's big card with only his head showing. */
-.workshop__guide { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
-.workshop.is-peeking .workshop__guide { z-index: 1; }
-.ws-pill--center { left: 50%; translate: -50% 0; }
-.ws-pill.is-entering { animation: cta-enter 480ms var(--ease-back) both; }
 
-/* ----- Name badges, GREAT JOB, lenses ----- */
-.ws-badge {
-  /* The game's name tag: navy with the card frame's gold line and white letters (the narration box's colours). */
-  display: inline-flex; align-items: center; justify-content: center; padding: 8px 28px 7px; white-space: nowrap; text-align: center;
-  background: linear-gradient(180deg, #1c4a7c 0%, #12345f 100%); border: 3px solid #f6c21a; border-radius: 999px; color: #fff;
-  font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: 1px;
-  box-shadow: 0 4px 0 #0b223f, 0 8px 14px rgba(11, 34, 63, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+/* ----- Buttons and answers: the game's glossy pill kit (assets/images/workshop/btn-ui*.webp, made in Figma) -----
+   One picture per colour, 3-sliced: the caps keep their shape, the middle stretches, and the same pill drawn again
+   behind the label (::before) hides the slice seams. Gold acts (answers, CHECK), blue moves on (CONTINUE), green is
+   a right answer, red a wrong one. */
+.ws-btn, .ws-option {
+  isolation: isolate; display: inline-flex; align-items: center; justify-content: center;
+  height: 72px; padding: 0 8px; white-space: nowrap; cursor: pointer;
+  background: none; border: 0 solid transparent; border-width: 0 40px; border-radius: 0;
+  border-image: var(--pill) 0 var(--cap) 0 var(--cap) fill stretch;
+  font: 800 27px/1 var(--font-display); letter-spacing: 0.3px; color: #5a2a00; text-shadow: 0 1px 0 var(--shade);
+  filter: drop-shadow(0 4px 0 var(--drop));
+  transition: transform 90ms, filter 90ms, opacity 160ms;
+  --pill: url("../assets/images/workshop/btn-uiPrimary.webp"); --cap: 82; --shade: rgba(255, 244, 200, 0.7); --drop: rgba(140, 80, 0, 0.35);
+}
+.ws-btn::before, .ws-option::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: 0; left: -41px; right: -41px;
+  border-style: solid; border-width: 0 40px; border-image: inherit;
+}
+.ws-btn { position: absolute; min-width: 150px; letter-spacing: 1.4px; text-transform: uppercase; }
+.ws-btn--continue, .ws-btn--go {
+  --pill: url("../assets/images/workshop/btn-uiNav.webp"); --cap: 83; --shade: rgba(12, 70, 140, 0.55); --drop: rgba(10, 60, 120, 0.35);
+  color: #fff; text-shadow: 0 2px 0 var(--shade);
+}
+.ws-btn--go { height: 80px; font-size: 30px; }
+@media (hover: hover) { .ws-btn:not(:disabled):hover, .ws-option:not(:disabled):not(.is-selected):hover { transform: translateY(-3px); filter: brightness(1.05) drop-shadow(0 6px 0 var(--drop)); } }
+.ws-btn:active:not(:disabled), .ws-btn.is-pressed, .ws-option:active:not(:disabled) { transform: translateY(4px); filter: brightness(0.94); }
+.ws-btn:focus-visible, .ws-option:focus-visible { outline: none; filter: brightness(1.08) drop-shadow(0 4px 0 var(--drop)); }
+.ws-btn--center { left: 50%; translate: -50% 0; }
+.ws-btn:disabled:not(.is-pressed) { opacity: 0.42; cursor: default; }
+.ws-btn:focus-visible { outline: 3px solid var(--bp-amber); outline-offset: 3px; }
+.ws-btn.is-entering { animation: ws-rise-in 420ms var(--ease-out) both; }
+
+/* ----- Name tags, answer tags, praise ----- */
+/* Name plates, the house style of the other lessons (Fishing Frenzy's in-card name plates): the banner's navy glass
+   with a gold rim and the name in gold, pill-round, a soft shadow and no raised base, so a name never reads as a
+   button. */
+.ws-badge, .ws-tag {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-align: center;
+  font: 800 32px/1.1 var(--font-display); letter-spacing: 0.3px; color: #ffd166; text-shadow: 0 2px 3px rgba(0, 0, 0, 0.3);
+  padding: 10px 30px 9px; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(16, 58, 122, 0.97), rgba(6, 30, 74, 0.98)); border: 3px solid #ffc94d;
+  box-shadow: 0 8px 20px rgba(0, 20, 60, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .ws-badge { position: absolute; pointer-events: none; }
 .ws-badge--centred { translate: -50% 0; }
-/* The same families as text on white (summary slots, lenses, result cards): darker, readable. */
-.ws-summary__slot--scalene, .ws-result-card--scalene .ws-result-card__name { --badge: #8e24aa; } .ws-summary__slot--isosceles, .ws-lens--isosceles { --badge: #1565c0; }
-.ws-summary__slot--equilateral { --badge: #2e7d32; } .ws-summary__slot--acute { --badge: #c45f00; } .ws-summary__slot--right, .ws-lens--right { --badge: #c62828; } .ws-summary__slot--obtuse { --badge: #a86f00; }
-.ws-summary__big--scalene { --badge: #8e24aa; } .ws-summary__big--isosceles { --badge: #1565c0; } .ws-summary__big--equilateral { --badge: #2e7d32; }
-.ws-summary__big--acute { --badge: #c45f00; } .ws-summary__big--right { --badge: #c62828; } .ws-summary__big--obtuse { --badge: #a86f00; }
-.ws-badge--small { position: static; padding: 5px 24px 4px; font-size: 22px; border-width: 3px; }
-.ws-badge.is-entering { animation: ws-badge-in 640ms cubic-bezier(0.2, 1.7, 0.4, 1) both; }
-.ws-greatjob {
-  position: absolute; display: inline-flex; align-items: center; gap: 12px; padding: 10px 22px; border-radius: 14px; white-space: nowrap;
-  background: linear-gradient(#3bc26a, #1f8a44); color: #fff; border: 3px solid #fff; box-shadow: 0 6px 0 #11592b;
-  font-family: var(--font-display); font-size: 25px; letter-spacing: 1px;
+.ws-badge.is-entering { animation: ws-plate-in 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.ws-badge.is-pulse, .ws-tag.is-pulse { animation: ws-tag-pulse 700ms var(--ease-out); }
+.ws-tag { font-size: 27px; padding: 8px 30px 7px; }
+.ws-tag.is-entering { animation: ws-plate-in 460ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.ws-praise {
+  position: absolute; display: inline-flex; align-items: center; gap: 10px; padding: 9px 22px 10px 14px; border-radius: 6px; white-space: nowrap;
+  background: var(--bp-green); color: var(--bp-paper-light); font: 700 25px/1.1 var(--font-ui); letter-spacing: 0.3px;
+  box-shadow: 0 3px 0 #2c5e4f, 0 8px 14px rgba(30, 70, 55, 0.22); pointer-events: none;
 }
-.ws-greatjob__tick { position: relative; width: 28px; height: 28px; border-radius: 50%; background: #fff; flex: none; }
-.ws-greatjob__tick::after { content: ""; position: absolute; left: 10px; top: 5px; width: 7px; height: 13px; border: solid #1f8a44; border-width: 0 4px 4px 0; transform: rotate(40deg); }
-.ws-greatjob.is-entering { animation: ws-badge-in 620ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-.ws-lens {
-  position: absolute; display: inline-flex; align-items: center; gap: 12px; width: max-content; padding: 10px 22px; border-radius: 999px;
-  background: linear-gradient(180deg, #1c4a7c 0%, #12345f 100%); border: 3px solid #f6c21a; color: #fff; font-family: var(--font-display);
-  box-shadow: 0 4px 0 #0b223f, 0 8px 14px rgba(11, 34, 63, 0.25);
-}
-.ws-lens__title { font-size: 17px; letter-spacing: 1.5px; color: #ffe27a; }
-.ws-lens__arrow { font-size: 24px; color: #f6c21a; }
-.ws-lens__result { font-size: 24px; color: #fff; font-weight: 700; }
-.ws-lens.is-entering { animation: ws-slide-in-right 560ms var(--ease-out) both; }
-.ws-lens.is-merging { animation: ws-merge 700ms var(--ease-in) forwards; }
+.ws-praise--centred { translate: -50% 0; }
+.ws-praise__tick { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--bp-paper-light); flex: none; }
+.ws-praise__tick::after { content: ""; position: absolute; left: 9px; top: 5px; width: 6px; height: 12px; border: solid var(--bp-green); border-width: 0 3.5px 3.5px 0; transform: rotate(40deg); }
+.ws-praise.is-entering { animation: ws-stamp 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+/* A tag the two names sit in under the triangle (L21 / L22) or beside it (L19 / L20 / CFU05). */
+.ws-dock { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.ws-dock--row { flex-direction: row; align-items: center; gap: 18px; translate: -50% 0; }
 
-/* ----- Answer options under the triangle: a centred row of pills, every one alike until it is checked ----- */
-.ws-options-row { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: 22px; justify-content: center; }
-.ws-options-row.is-entering .ws-option--pill { animation: ws-pop-in 520ms var(--ease-back) both; animation-delay: calc(var(--i) * 90ms); }
-.ws-dual { position: absolute; left: 50%; translate: -50% 0; display: flex; flex-direction: row; gap: 40px; align-items: stretch; }
-.ws-dual.is-entering { animation: ws-fade-up 480ms var(--ease-out) both; }
-.ws-dual .ws-group {
-  /* Each way of classifying is its own card (Fishing Frenzy's shape card); its name sits on the card's top edge. */
-  position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; padding: 36px 22px 22px;
-  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%); border: 4px solid #fff; border-radius: 22px;
-  box-shadow: 0 0 0 3px #8db9ee, 0 8px 0 3px #5b8fd6, 0 14px 20px rgba(18, 59, 99, 0.16);
-}
-.ws-dual .ws-group__label { position: absolute; left: 50%; top: -24px; translate: -50% 0; margin: 0; padding: 7px 24px 6px; border-radius: 999px; background: #fff8e3; border: 4px solid #f0b000; box-shadow: 0 3px 10px rgba(110, 70, 0, 0.16); font-family: var(--font-display); font-size: 21px; font-weight: 800; letter-spacing: 0.6px; color: #6b4300; white-space: nowrap; }
-.ws-dual .ws-group__options { display: flex; gap: 12px; }
-.ws-option.is-shaking { animation: ws-shake 520ms ease-in-out; }
+/* ----- Answer options: a row under the shape or a column beside it; all alike until checked ----- */
+.ws-options { position: absolute; display: flex; gap: 18px; }
+.ws-options--centred { left: 50%; translate: -50% 0; }
+.ws-options--column { flex-direction: column; align-items: stretch; width: 440px; gap: 14px; }
+.ws-option { position: relative; }
+.ws-options.is-entering .ws-option { animation: ws-rise-in 420ms var(--ease-out) both; animation-delay: calc(var(--i) * 70ms); }
+.ws-option.is-selected { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px rgba(255, 196, 0, 0.95)) drop-shadow(0 4px 0 var(--drop)); transform: translateY(2px); }
+.ws-option.is-correct { --pill: url("../assets/images/workshop/btn-uiSuccess.webp"); --cap: 83; --shade: rgba(20, 90, 30, 0.5); --drop: rgba(20, 90, 30, 0.35); color: #fff; text-shadow: 0 2px 0 var(--shade); animation: ws-good 520ms var(--ease-out); opacity: 1; }
+.ws-option.is-incorrect { --pill: url("../assets/images/workshop/btn-uiDanger.webp"); --cap: 83; --shade: rgba(130, 20, 20, 0.5); --drop: rgba(130, 20, 20, 0.35); color: #fff; text-shadow: 0 2px 0 var(--shade); }
+.ws-option.is-incorrect:disabled { opacity: 0.6; filter: grayscale(0.35); cursor: not-allowed; }
 .ws-option:disabled { cursor: default; }
-.ws-group { margin-top: 10px; }
-.ws-group__label { display: block; margin: 0 0 8px 4px; font-size: 17px; letter-spacing: 2px; color: #1d6fb8; }
+.ws-option:disabled:not(.is-correct):not(.is-incorrect) { opacity: 0.55; }
+.ws-option.is-shaking, .ws-pick.is-shaking { animation: ws-shake 520ms ease-in-out; }
+.ws-options.is-settled { gap: 0; }
 
-/* ----- Multi-select cards ----- */
-.ws-grid { position: absolute; inset: 0; }
-.ws-pick, .ws-sort-card, .ws-result-card {
-  /* Fishing Frenzy's shape card: white to ice-blue, white border, blue rim and a raised blue base. */
-  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%); border: 4px solid #fff; border-radius: 20px;
-  box-shadow: 0 0 0 3px #8db9ee, 0 8px 0 3px #5b8fd6, 0 14px 20px rgba(18, 59, 99, 0.18);
-}
-.ws-pick {
-  position: absolute; width: 330px; height: 290px; padding: 0; cursor: pointer;
-  transition: transform 160ms var(--ease-out), box-shadow 160ms, background 160ms, opacity 300ms, filter 300ms;
-}
-.ws-pick svg { position: absolute; left: 6px; top: 16px; }
-@media (hover: hover) { .ws-pick:not(:disabled):not(.is-selected):hover { transform: translateY(-4px); box-shadow: 0 0 0 3px #6ea6ea, 0 11px 0 3px #4b80cc, 0 18px 24px rgba(18, 59, 99, 0.22); } }
-.ws-pick:active { transform: translateY(5px); box-shadow: 0 0 0 3px #6ea6ea, 0 3px 0 3px #4b80cc, 0 5px 9px rgba(18, 59, 99, 0.18); }
-.ws-pick.is-selected { transform: translateY(-4px); background: linear-gradient(180deg, #fffdf2 0%, #fff3c4 100%); box-shadow: 0 0 0 4px #f0b000, 0 8px 0 4px #c98a00, 0 0 22px 4px rgba(255, 196, 0, 0.45); }
-.ws-pick.is-correct { background: linear-gradient(180deg, #f2fffb 0%, #d4f6ec 100%); box-shadow: 0 0 0 4px #16a98b, 0 8px 0 4px #0b6e66, 0 0 24px 6px rgba(51, 207, 173, 0.45); }
-.ws-pick.is-dimmed { opacity: 0.5; filter: grayscale(1); }
-.ws-pick__tick { position: absolute; right: 12px; top: 12px; width: 40px; height: 40px; border-radius: 50%; background: #f0b000; border: 3px solid #fff; box-shadow: 0 2px 4px rgba(110, 70, 0, 0.3); opacity: 0; transform: scale(0.4); transition: opacity 160ms, transform 220ms var(--ease-back); }
-.ws-pick__tick::after { content: ""; position: absolute; left: 12px; top: 5px; width: 9px; height: 17px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(40deg); }
-.ws-pick.is-selected .ws-pick__tick, .ws-pick.is-correct .ws-pick__tick { opacity: 1; transform: scale(1); }
-.ws-pick.is-correct .ws-pick__tick { background: #16a98b; }
-.ws-pick.is-shaking { animation: ws-shake 520ms ease-in-out; }
-.ws-grid.is-entering .ws-pick { animation: ws-pop-in 560ms var(--ease-back) both; animation-delay: calc(var(--i) * 110ms); }
-
-/* ----- Sorting into crates: one triangle on the bench, a pile waiting, three crates below ----- */
-.ws-sort { position: absolute; inset: 0; }
-.ws-sort-card {
-  position: absolute; width: 340px; height: 340px; border-radius: 22px; cursor: grab; touch-action: none; overflow: hidden;
-  transition: rotate 420ms var(--ease-out), scale 420ms var(--ease-out), transform 320ms var(--ease-out), left 520ms var(--ease-out), top 520ms var(--ease-out), width 520ms var(--ease-out), height 520ms var(--ease-out), box-shadow 200ms, border-width 300ms;
-}
-.ws-sort-card svg { position: absolute; left: 6px; top: 6px; width: 320px; height: 320px; transition: width 520ms var(--ease-out), height 520ms var(--ease-out), left 520ms var(--ease-out), top 520ms var(--ease-out), opacity 300ms; }
-.ws-sort-card.is-waiting { cursor: default; rotate: var(--tilt, 0deg); scale: 0.97; }   /* behind the bench card, tilted left / right */
-.ws-sort-card.is-waiting svg { opacity: 0; }
-.ws-sort-card.is-dragging { transition: none; cursor: grabbing; z-index: 6 !important; box-shadow: 0 18px 28px rgba(6, 24, 48, 0.35); }
-.ws-sort-card.is-selected { box-shadow: 0 0 0 4px #f0b000, 0 8px 0 4px #c98a00, 0 0 22px 4px rgba(255, 196, 0, 0.45); }
-.ws-sort-card.is-placed { width: 130px; height: 130px; cursor: default; border-width: 3px; animation: ws-collect-arc 520ms ease-in-out both; }
-.ws-sort-card.is-placed svg { width: 118px; height: 118px; left: 2px; top: 2px; }
-.ws-sort-card.is-placed.is-dropped-in { animation: none; }   /* dropped on its crate: it sinks straight in, no hop */
-.ws-sort-card.is-shaking { animation: ws-shake 520ms ease-in-out; }
-.ws-figure__body.is-lit, .ws-sort-card .ws-figure__body.is-lit { stroke: #ffd000; filter: drop-shadow(0 0 4px #ffb020) drop-shadow(0 0 10px rgba(255, 176, 32, 0.9)); }   /* the equal sides light up on a right drop */
-.ws-figure__label.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-sort.is-entering .ws-sort-card, .ws-sort.is-entering .ws-bin, .ws-sort.is-entering .ws-bin-front { animation: ws-pop-in 560ms var(--ease-back) both; animation-delay: calc(var(--i) * 110ms); }
-.ws-bin, .ws-bin-front { position: absolute; height: 196px; text-align: center; font-family: var(--font-display); }
-.ws-bin { z-index: 1; cursor: pointer; }
-.ws-bin-front { z-index: 3; pointer-events: none; }
-.ws-bin img, .ws-bin-front img { position: absolute; left: 50%; top: 0; width: 260px; height: auto; translate: -50% 0; transform-origin: 50% 100%; transition: transform 200ms var(--ease-out), filter 200ms; }
-.ws-bin img { filter: drop-shadow(0 6px 8px rgba(6, 24, 48, 0.3)); }
-.ws-bin.is-over img, .ws-bin-front.is-over img { transform: scale(1.05); filter: brightness(1.08) drop-shadow(0 0 10px rgba(255, 214, 60, 0.9)); }
-.ws-bin.is-receiving img, .ws-bin-front.is-receiving img { animation: ws-receive 520ms var(--ease-out); }
-.ws-sort-card.is-dropping { transition: top 420ms cubic-bezier(0.5, 0, 0.75, 0); }       /* falls in */
-.ws-bin__label {   /* painted on the crate's navy plate: the plate is the tag */
-  position: absolute; z-index: 2; left: 50%; top: 96px; translate: -50% 0; width: 188px; height: 44px; display: flex; align-items: center; justify-content: center;
-  color: #fff; font-family: var(--font-display); font-size: 22px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 0 rgba(4, 18, 50, 0.6); white-space: nowrap;
-}
-.ws-bin__label.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-sort-result { position: absolute; inset: 0; }
-.ws-result-card { position: absolute; width: 400px; height: 300px; padding: 10px 16px 0; text-align: center; font-family: var(--font-display); color: #123b63; overflow: visible; }
-.ws-result-card svg { display: block; margin: 4px auto 0; width: 360px; height: 250px; }
-.ws-result-card .ws-result-card__name { position: absolute; left: 50%; bottom: -26px; translate: -50% 0; }   /* the name chip straddles the card's bottom edge */
-.ws-result-card__tick { position: absolute; right: 12px; top: 12px; width: 40px; height: 40px; border-radius: 50%; background: #16a98b; border: 3px solid #fff; box-shadow: 0 2px 4px rgba(11, 110, 102, 0.3); }
-.ws-result-card__tick::after { content: ""; position: absolute; left: 12px; top: 5px; width: 9px; height: 17px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(40deg); }
-.ws-sort-result.is-entering .ws-result-card { animation: ws-pop-in 600ms var(--ease-back) both; animation-delay: calc(var(--i) * 140ms); }
-
-/* ----- Summary ----- */
-.ws-summary { position: absolute; inset: 0; font-family: var(--font-display); color: var(--color-navy); }
-.ws-summary__big {
-  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 64px 34px 30px;
-  background: url("../assets/images/workshop/summary-card.webp") center / 100% 100% no-repeat;   /* flat generated square card: navy edge, gold line, ribbon tab */
-  text-align: center; overflow: hidden; z-index: 2;
-  transition: left 560ms var(--ease-in), top 560ms var(--ease-in), width 560ms var(--ease-in), height 560ms var(--ease-in), opacity 300ms ease 300ms;
-}
-.ws-summary__big.is-entering { animation: ws-card-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.ws-summary__big.is-collecting { opacity: 0; animation: ws-collect-arc 560ms ease-in-out both; }   /* flies to its slot on a small upward arc */
-.ws-summary__big svg.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-summary__big.is-collecting > * { opacity: 0; transition: opacity 200ms; }
-.ws-summary__badges { display: flex; gap: 10px; justify-content: center; }
-.ws-summary__both { margin: 4px 0 0; font-family: var(--font-display); font-size: 25px; font-weight: 700; line-height: 1.25; text-align: center; color: #123b63; text-wrap: balance; }
-.ws-summary__row { position: absolute; inset: 0; pointer-events: none; }
-.ws-summary__slot {
-  position: absolute; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  opacity: 0; transform: scale(0.8); transition: opacity 300ms, transform 360ms var(--ease-back);
-}
-.ws-summary__slot svg { display: block; margin-top: -4px; }
-.ws-summary__slot.is-filled { opacity: 1; transform: none; background: #fff; border: 4px solid var(--badge, #8db9ee); box-shadow: 0 6px 14px rgba(18, 59, 99, 0.14); }   /* flat: a collected card is not a button */
-.ws-summary__slot.is-receiving { animation: ws-receive 480ms var(--ease-out); }
-
-/* ----- The live triangle (SVG) ----- */
+/* ----- The live triangle (SVG): navy lines on the paper, a paper edge keeps them clear of the grid ----- */
 .ws-hidden { opacity: 0 !important; pointer-events: none !important; }
-.ws-side, .ws-angle, .ws-side-label, .ws-vertex, .ws-tick, .ws-angle__arc, .ws-angle__square, .ws-angle__label { transition: opacity 260ms var(--ease-out); }
-/* Each line is a strong theme colour; its deeper shade makes a tight edge glow (no black outline, no halo band). */
-.ws-tri { --tone: #ff8f1f; --tone-deep: #c45f00; }
-.ws-side[data-tone="orange"], .ws-side-label[data-tone="orange"] { --tone: #ff8f1f; --tone-deep: #c45f00; }
-.ws-side[data-tone="green"], .ws-side-label[data-tone="green"] { --tone: #3bc26a; --tone-deep: #1f8a44; }
-.ws-side[data-tone="purple"], .ws-side-label[data-tone="purple"] { --tone: #a35ff0; --tone-deep: #6a2fc0; }
-.ws-side[data-tone="blue"], .ws-side-label[data-tone="blue"] { --tone: #2f8fe6; --tone-deep: #1565c0; }
-.ws-side__body {
-  fill: none; stroke: var(--tone); stroke-width: 18; stroke-linecap: round; transition: stroke 320ms, stroke-width 320ms, filter 320ms;
-  filter: drop-shadow(0 0 2px var(--tone-deep)) drop-shadow(0 0 2px var(--tone-deep)) drop-shadow(0 4px 5px rgba(70, 35, 0, 0.22));
-}
-.ws-tick { stroke: #10243a; stroke-width: 6; stroke-linecap: round; }
-/* While some sides / angles are named, the others step back (Fishing Frenzy's focusing rule). */
+.ws-side, .ws-angle, .ws-side-label, .ws-vertex, .ws-tick, .ws-angle__arc, .ws-angle__square, .ws-angle__wedge, .ws-angle__label, .ws-angle__query { transition: opacity 260ms var(--ease-out); }
+.ws-tri { --tone: var(--bp-navy); --tone-deep: var(--bp-navy); }
+.ws-side[data-tone="orange"], .ws-side-label[data-tone="orange"] { --tone: #b8792b; --tone-deep: #8f5a18; }
+.ws-side[data-tone="green"], .ws-side-label[data-tone="green"] { --tone: var(--bp-green); --tone-deep: #2e6453; }
+.ws-side[data-tone="purple"], .ws-side-label[data-tone="purple"] { --tone: #5d5a92; --tone-deep: #45426f; }
+.ws-side__edge { stroke: var(--bp-paper); stroke-width: 20; stroke-linecap: round; }
+.ws-side__body { fill: none; stroke: var(--tone); stroke-width: 10; stroke-linecap: round; transition: stroke 300ms, stroke-width 300ms, opacity 300ms; }
+.ws-tick { stroke: var(--bp-navy); stroke-width: 5.5; stroke-linecap: round; }
 .ws-tri.is-focusing .ws-side:not(.is-emphasis) .ws-side__body, .ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__arc,
-.ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__square, .ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__label { opacity: 0.42; }
-.ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__wedge { opacity: 0.35; }
-.ws-side__body, .ws-angle__arc, .ws-angle__square, .ws-angle__label { transition: opacity 300ms var(--ease-out); }
-.ws-trace-glow { fill: none; stroke: #ffd000; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 0 4px #ffb020) drop-shadow(0 0 12px rgba(255, 176, 32, 0.9)); }   /* the gold light that runs along a named line */
-.ws-tri.is-drawing .ws-side__body { filter: drop-shadow(0 0 3px var(--tone-deep)) drop-shadow(0 0 8px #ffd000) drop-shadow(0 0 16px rgba(255, 176, 32, 0.8)); }   /* the pen glows while a side is drawn */
-.ws-side.is-emphasis .ws-side__body { stroke-width: 24; filter: drop-shadow(0 0 3px var(--tone-deep)) drop-shadow(0 0 12px var(--tone)) drop-shadow(0 0 24px var(--tone)) brightness(1.08); }
-.ws-side.is-pulse .ws-side__body { animation: ws-stroke-pulse 640ms var(--ease-out); }
-.ws-angle.is-pulse .ws-angle__arc, .ws-angle.is-pulse .ws-angle__square { animation: ws-arc-pulse 640ms var(--ease-out); }
+.ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__square, .ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__label { opacity: 0.32; }
+.ws-tri.is-focusing .ws-angle:not(.is-emphasis) .ws-angle__wedge { opacity: 0.25; }
+.ws-side.is-emphasis .ws-side__body { stroke-width: 13; }
+.ws-side.is-emphasis .ws-side__edge { stroke: rgba(226, 161, 61, 0.55); stroke-width: 25; }
+.ws-side.is-pulse .ws-side__body { animation: ws-stroke-pulse 620ms var(--ease-out); }
 .ws-tri.is-closed .ws-side__body { animation: ws-flash 620ms ease-out; }
-/* Corners: a white dot with an orange bolt. When a corner can be dragged the dot breathes; the one to drag pulses and glows. */
+.ws-side.is-measuring .ws-side__body { stroke: #4a6a82; }
+.ws-trace { fill: none; stroke: var(--bp-amber); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* Corners: a paper bolt-plate with a navy rim and an amber pin. A draggable corner breathes; the one to drag pulses. */
 .ws-vertex__hit { fill: transparent; pointer-events: all; }
-.ws-vertex__point { transform-box: fill-box; transform-origin: center; transition: filter 200ms; filter: drop-shadow(0 3px 3px rgba(70, 35, 0, 0.3)); }
-.ws-vertex__plate { fill: #fff; stroke: #c45f00; stroke-width: 5; transition: fill 160ms, stroke 160ms; }
-.ws-vertex__bolt { fill: #ff8f1f; }
+.ws-vertex__point { transform-box: fill-box; transform-origin: center; }
+.ws-vertex__plate { fill: var(--bp-paper-light); stroke: var(--bp-navy); stroke-width: 4; transition: fill 160ms; }
+.ws-vertex__bolt { fill: var(--bp-amber); }
 .ws-canvas.is-draggable .ws-vertex { cursor: grab; }
-.ws-canvas.is-draggable .ws-vertex__point { animation: ws-point-breathe 1.5s ease-in-out infinite; }
-.ws-vertex.is-hinted .ws-vertex__point { animation: ws-point-pulse 0.95s ease-in-out infinite; filter: drop-shadow(0 0 5px rgba(255, 143, 31, 1)) drop-shadow(0 0 16px rgba(255, 143, 31, 0.8)); }
-.ws-vertex.is-hinted .ws-vertex__plate { fill: #ffd23f; }
-.ws-spark { fill: #ffd23f; stroke: #c45f00; stroke-width: 1.5; animation: ws-spark-fly 640ms var(--ease-out) forwards; }
+.ws-canvas.is-draggable .ws-vertex__point { animation: ws-point-breathe 1.6s ease-in-out infinite; }
+.ws-vertex.is-hinted .ws-vertex__point { animation: ws-point-pulse 1s ease-in-out infinite; }
+.ws-vertex.is-hinted .ws-vertex__plate { fill: var(--bp-amber); }
 .ws-vertex.is-dragging { cursor: grabbing; }
-.ws-vertex.is-dragging .ws-vertex__point { animation: none; transform: scale(1.18); }
-.ws-vertex.is-dragging .ws-vertex__plate { fill: #ffd23f; stroke: #c45f00; }
+.ws-vertex.is-dragging .ws-vertex__point { animation: none; transform: scale(1.2); }
+.ws-vertex.is-dragging .ws-vertex__plate { fill: var(--bp-amber); }
 .ws-vertex.is-pop .ws-vertex__point { animation: ws-vertex-pop 420ms var(--ease-back); }
-/* Angles: theme blue; an obtuse one turns red. */
-/* Each corner has its own colour so the three angles are told apart at a glance; an obtuse one is red. */
-.ws-angle { --angle: #1565c0; }
-.ws-angle[data-hue="1"] { --angle: #00796b; }
-.ws-angle[data-hue="2"] { --angle: #ad1457; }
-.ws-angle.is-obtuse { --angle: #d8463b; }
-.ws-angle__wedge { fill: var(--angle); fill-opacity: 0.45; transition: opacity 260ms, fill 300ms, fill-opacity 300ms; }   /* a solid colour slice between the sides (drawn under them), rimmed by the arc */
-.ws-angle.is-emphasis .ws-angle__wedge { fill-opacity: 0.62; }
-.ws-angle__arc { fill: none; stroke: var(--angle); stroke-width: 6; stroke-linecap: round; transition: stroke 300ms; }
-.ws-angle__square { fill: none; stroke: var(--angle); stroke-width: 7; stroke-linejoin: round; transition: stroke 300ms; }
-.ws-angle__label { font-family: var(--font-display); font-size: 30px; font-weight: 700; fill: var(--angle); paint-order: stroke; stroke: #fff; stroke-width: 7px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; transition: fill 300ms; }
-.ws-angle.is-emphasis .ws-angle__arc, .ws-angle.is-emphasis .ws-angle__square { stroke-width: 10; filter: drop-shadow(0 0 4px var(--angle)) drop-shadow(0 0 14px var(--angle)); }
-.ws-angle.is-emphasis .ws-angle__label { font-size: 34px; }
-.ws-angle.is-pulse .ws-angle__label { animation: ws-glow-pulse 700ms ease-out; }
-.ws-angle__label.is-pop { animation: ws-glow-in 700ms ease-out both; }   /* the value appears where it stays, with a glow */
-/* Side lengths: just the number, outlined in white; it takes the side's colour when the sides are coloured. */
-.ws-side-label__text { font-family: var(--font-display); font-size: 31px; font-weight: 700; fill: #10243a; paint-order: stroke; stroke: #fff; stroke-width: 8px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; transition: fill 300ms; }
+.ws-tri.is-snapped .ws-side__body { stroke: #1d4f6e; }
+.ws-spark { fill: var(--bp-amber); animation: ws-spark-fly 640ms var(--ease-out) forwards; }
+/* Angles: one colour per value (equal angles share it); an obtuse one is retry red. Drawn under the sides. */
+.ws-angle { --angle: #2f6e98; --angle-ink: #275d82; }   /* ink: the label's darker shade of the hue, readable on its tinted wedge (>= 4.5:1) */
+.ws-angle[data-hue="1"] { --angle: #3d7c68; --angle-ink: #2e6453; }
+.ws-angle[data-hue="2"] { --angle: #8a5f40; --angle-ink: #7a5236; }
+.ws-angle.is-obtuse { --angle: var(--bp-red); --angle-ink: #b3261e; }
+.ws-angle__wedge { fill: var(--angle); fill-opacity: 0.2; transition: opacity 260ms, fill-opacity 300ms; }
+.ws-angle.is-emphasis .ws-angle__wedge { fill-opacity: 0.36; }
+.ws-angle__arc { fill: none; stroke: var(--angle); stroke-width: 6; stroke-linecap: round; }
+.ws-angle__square { fill: none; stroke: var(--angle); stroke-width: 6; stroke-linejoin: miter; }
+.ws-angle.is-emphasis .ws-angle__arc, .ws-angle.is-emphasis .ws-angle__square { stroke-width: 8; }
+.ws-angle__label { font-family: var(--font-ui); font-size: 30px; font-weight: 700; paint-order: stroke; stroke: var(--bp-paper); stroke-width: 6px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; fill: var(--angle-ink, var(--angle)); }
+.ws-angle.is-emphasis .ws-angle__label { font-size: 33px; }
+.ws-angle.is-hinted .ws-angle__label { opacity: 0.16; }      /* the drag hint crosses it: the hint comes first */
+.ws-angle.is-pulse .ws-angle__label, .ws-angle.is-pulse .ws-angle__arc, .ws-angle.is-pulse .ws-angle__square { animation: ws-ink-pulse 700ms ease-out; }
+.ws-angle__label.is-pop { animation: ws-ink-in 600ms ease-out both; }
+.ws-angle__query { font-family: var(--font-ui); font-size: 44px; font-weight: 700; fill: #b37a25; paint-order: stroke; stroke: var(--bp-paper); stroke-width: 7px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
+.ws-angle__query.is-pop { animation: ws-query-pop 520ms var(--ease-back) both; transform-box: fill-box; transform-origin: center; }
+/* Side lengths: text only; equal lengths share a colour, different lengths differ. */
+.ws-side-label__text { font-family: var(--font-ui); font-size: 30px; font-weight: 700; fill: var(--bp-navy); paint-order: stroke; stroke: var(--bp-paper); stroke-width: 7px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
+.ws-side-label[data-hue="1"] .ws-side-label__text, .ws-figure__label--side.ws-sidehue--1 { fill: #2e6453; }
+.ws-side-label[data-hue="2"] .ws-side-label__text, .ws-figure__label--side.ws-sidehue--2 { fill: #7a5236; }
 .ws-side-label[data-tone] .ws-side-label__text { fill: var(--tone-deep); }
-.ws-side-label.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-side-label.is-pop { animation: ws-glow-in 700ms ease-out both; }
-.ws-tape-strip { transition: opacity 400ms; filter: drop-shadow(0 3px 4px rgba(60, 40, 0, 0.3)); }
-.ws-tape-strip__band { fill: #f7c531; stroke: #5a4310; stroke-width: 1.5; }
-.ws-tape-strip__hook { fill: #5a4310; }
-.ws-tape-strip__lead { stroke: #f7c531; stroke-width: 8; stroke-linecap: round; filter: drop-shadow(0 1px 1px rgba(122, 90, 16, 0.35)); transition: opacity 300ms; }   /* up from the side to his hand */
-.ws-tape-strip__lead.is-leaving { opacity: 0; }
-.ws-tape-strip.is-leaving { opacity: 0; }
+.ws-side-label.is-pulse { animation: ws-ink-pulse 700ms ease-out; }
+.ws-side-label.is-pop { animation: ws-slide-out 600ms var(--ease-out) both; }
+@keyframes ws-slide-out { 0% { opacity: 0; transform: translate(var(--ox, 0), var(--oy, 0)); } 100% { opacity: 1; transform: none; } }
+/* The count of PDF L02: a bold number beside each side. */
+.ws-coin__text { font-family: var(--font-ui); font-size: 46px; font-weight: 700; fill: #b37a25; paint-order: stroke; stroke: var(--bp-paper); stroke-width: 8px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
+.ws-coin.is-pop .ws-coin__text { animation: ws-vertex-pop 500ms var(--ease-back); transform-box: fill-box; transform-origin: center; }
 /* The drag hint: a dashed arrow from the pulsing corner to a dashed target. */
 .ws-hint { animation: ws-hint-bob 1.3s ease-in-out infinite; }
-.ws-hint__line { stroke: #1565c0; stroke-width: 5; stroke-dasharray: 11 9; stroke-linecap: round; }
-.ws-hint__ghost { fill: rgba(21, 101, 192, 0.14); stroke: #1565c0; stroke-width: 4; stroke-dasharray: 6 5; }
-.ws-hint__arrow { fill: #1565c0; }
-.ws-coin__text { font-family: var(--font-display); font-size: 46px; font-weight: 700; fill: #10243a; paint-order: stroke; stroke: #fff; stroke-width: 8px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
-.ws-coin.is-pop .ws-coin__text { animation: ws-vertex-pop 500ms var(--ease-back); transform-box: fill-box; transform-origin: center; }
+.ws-hint__line { stroke: #b37a25; stroke-width: 4; stroke-dasharray: 10 8; stroke-linecap: round; }
+.ws-hint__ghost { fill: rgba(226, 161, 61, 0.16); stroke: #b37a25; stroke-width: 3; stroke-dasharray: 6 5; }
+.ws-hint__arrow { fill: #b37a25; }
 
-/* ----- Static figures (checkpoint cards, sorting cards, summary) ----- */
+/* ----- The tape measure (PDF L04): case, blade with cm marks, hook ----- */
+.ws-tape { filter: drop-shadow(0 4px 4px rgba(30, 20, 8, 0.3)); transition: opacity 260ms; }
+.ws-tape.is-arriving { animation: ws-fade-in 300ms var(--ease-out) both; }
+.ws-tape.is-leaving { opacity: 0; }
+.ws-tape__blade { fill: url(#ws-tape-steel); stroke: #9a6f12; stroke-width: 1.4; }
+.ws-tape__shine { fill: rgba(255, 255, 255, 0.45); }
+.ws-tape__case { transition: transform 120ms; }
+.ws-tape.is-locked .ws-tape__art { animation: ws-tape-click 220ms ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes ws-tape-click { 40% { transform: scale(0.94, 1.04); } 100% { transform: none; } }
+.ws-tape__tick { stroke: #2a2a2a; stroke-width: 1.6; }
+.ws-tape__num { font-family: var(--font-ui); font-size: 15px; font-weight: 800; fill: #1f1f1f; dominant-baseline: central; }
+.ws-tape__zero { stroke: var(--bp-red); stroke-width: 2; }
+.ws-tape__hook { fill: #59616a; }
+/* ----- The protractor (PDF L11): clear acrylic, navy scale, red pointer ----- */
+.ws-protractor { filter: drop-shadow(0 6px 8px rgba(20, 50, 80, 0.28)); }
+.ws-protractor__body { fill: url(#ws-acrylic); stroke: #1d4f7a; stroke-width: 3; }
+.ws-protractor__glare { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 4; stroke-linecap: round; }
+.ws-protractor__window { fill: none; stroke: rgba(35, 63, 84, 0.35); stroke-width: 1.2; }
+.ws-protractor__tick { stroke: var(--bp-navy); stroke-width: 1.2; }
+.ws-protractor__tick.is-major { stroke-width: 1.8; }
+.ws-protractor__num { font-family: var(--font-ui); font-size: 13px; font-weight: 800; fill: #173f72; text-anchor: middle; dominant-baseline: central; }
+.ws-protractor__base { stroke: var(--bp-navy); stroke-width: 2.4; }
+.ws-protractor__centre { fill: #e53935; stroke: #fff; stroke-width: 2.5; }
+.ws-protractor__reading { fill: rgba(255, 184, 0, 0.42); }
+.ws-protractor__needle { stroke: #e53935; stroke-width: 4; stroke-linecap: round; }
+.ws-angle.is-measuring .ws-angle__label { font-size: 33px; }
+/* ----- The 90° reference (PDF L13) ----- */
+.ws-ref90 { transition: opacity 300ms; }
+.ws-ref90.is-entering { animation: ws-fade-in 420ms var(--ease-out) both; }
+.ws-ref90.is-leaving { opacity: 0; }
+.ws-ref90__rays, .ws-ref90__square { fill: none; stroke: var(--bp-red); stroke-width: 3; stroke-dasharray: 9 7; stroke-linecap: round; }
+.ws-ref90__square { stroke-dasharray: none; }
+.ws-ref90__text { font-family: var(--font-ui); font-size: 24px; font-weight: 700; fill: var(--bp-red); paint-order: stroke; stroke: var(--bp-paper); stroke-width: 5px; text-anchor: middle; dominant-baseline: central; }
+
+/* ----- Static figures (example rows, cards) ----- */
 .ws-figure { display: block; overflow: visible; }
-.ws-figure__edge { fill: none; stroke: #c45f00; stroke-linecap: round; }      /* the deeper shade edges the orange line, as on the big triangle */
-.ws-figure__body { fill: none; stroke: #ff8f1f; stroke-linecap: round; }
-.ws-figure__node { fill: #fff; stroke: #c45f00; stroke-width: 3; }
-.ws-figure__tick { stroke: #10243a; stroke-width: 4; stroke-linecap: round; }
-.ws-figure__wedge { fill: #1565c0; fill-opacity: 0.45; }
-.ws-figure__arc { fill: none; stroke: #1565c0; stroke-width: 4; stroke-linecap: round; }
-.ws-figure__square { fill: none; stroke: #1565c0; stroke-width: 4; }
-.ws-figure__label { font-family: var(--font-display); font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
-.ws-figure__label--side { font-size: 19px; fill: #1d3a5f; }
-.ws-figure__label--angle { font-size: 19px; fill: #1565c0; }
+.ws-figure__edge { fill: none; stroke: var(--bp-paper); stroke-linecap: round; }
+.ws-pick .ws-figure__edge, .ws-sort-card .ws-figure__edge, .ws-label-card .ws-figure__edge { stroke: var(--bp-paper-light); }
+.ws-figure__body { fill: none; stroke: var(--bp-navy); stroke-linecap: round; }
+.ws-figure__body.is-strong { stroke: #b37a25; }
+.ws-figure__node { fill: var(--bp-paper-light); stroke: var(--bp-navy); stroke-width: 2; }
+.ws-figure__tick { stroke: var(--bp-navy); stroke-linecap: round; }
+.ws-corner--0 { --corner: #2f6e98; --corner-ink: #275d82; } .ws-corner--1 { --corner: #3d7c68; --corner-ink: #2e6453; } .ws-corner--2 { --corner: #8a5f40; --corner-ink: #7a5236; } .ws-corner--obtuse { --corner: var(--bp-red); --corner-ink: #b3261e; }
+.ws-figure__wedge { fill: var(--corner, #2f6e98); fill-opacity: 0.2; }
+.ws-figure__wedge.is-strong { fill-opacity: 0.4; }
+.ws-figure__arc, .ws-figure__square { fill: none; stroke: var(--corner, #2f6e98); stroke-width: 2.5; }
+.ws-figure__label { font-family: var(--font-ui); font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--bp-paper); stroke-width: 4px; stroke-linejoin: round; }
+.ws-pick .ws-figure__label, .ws-sort-card .ws-figure__label, .ws-label-card .ws-figure__label { stroke: var(--bp-paper-light); }
+.ws-figure__label--side { fill: var(--bp-navy); }
+.ws-figure__label--angle { fill: var(--corner-ink, var(--corner, #275d82)); }
+/* Example rows drawn on the blueprint: marks and values come in once the pen has drawn the sides. */
+.ws-example { transition: opacity 400ms var(--ease-out); }
+.ws-example.is-pending { opacity: 0; }
+.ws-example .ws-figure__marks, .ws-example .ws-figure__ticks, .ws-example .ws-figure__node, .ws-example .ws-figure__label { transition: opacity 360ms var(--ease-out); }
+.ws-example.is-drawing .ws-figure__marks, .ws-example.is-drawing .ws-figure__ticks, .ws-example.is-drawing .ws-figure__node, .ws-example.is-drawing .ws-figure__label { opacity: 0; }
+.ws-example.is-receding { opacity: 0; transition: opacity 280ms var(--ease-out); }
+.ws-example.is-focus .ws-figure__label, .ws-example.is-focus .ws-figure__ticks { opacity: 0; }
 
-/* ----- The beaver (assets/images/workshop/beaver-*.webp, stepped frames) ----- */
-.guide { position: absolute; width: 0; height: 0; pointer-events: none; }
-.guide { transition: left 520ms var(--ease-out), top 520ms var(--ease-out); }
-.guide.is-instant, .guide.is-instant .guide__pivot { transition: none; }
-.guide__pivot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transition: transform 520ms var(--ease-out); }
-.guide.is-walking .guide__body { animation: ws-guide-steps 130ms ease-in-out 4 alternate; }
-.guide__body { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; animation: ws-breathe 3.4s ease-in-out infinite; }
-.guide__frame { position: absolute; opacity: 0; filter: drop-shadow(0 8px 6px rgba(40, 30, 10, 0.28)); }   /* frames switch at once: a cross-fade showed two poses */
-.guide__frame.is-on { opacity: 1; }
-.guide.is-talking .guide__body { animation: ws-guide-talk 320ms ease-in-out infinite alternate; }
-.guide.is-entering { animation: ws-guide-enter 640ms var(--ease-back) both; }
-.guide.is-entering .guide__body { animation: ws-guide-steps 175ms ease-in-out 4 alternate; }
-.guide.is-leaving { animation: ws-guide-leave 500ms var(--ease-in) forwards; }
-
-/* ----- Keyframes ----- */
-@keyframes ws-rise { 0% { transform: translateY(70px) scale(0.98); opacity: 0; } 70% { opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
-@keyframes ws-lower { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(70px) scale(0.98); opacity: 0; } }
-@keyframes ws-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
-@keyframes ws-pop-in { 0% { opacity: 0; transform: scale(0.72) translateY(10px); } 60% { opacity: 1; transform: scale(1.04) translateY(-2px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes ws-fade-up { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: translateY(0); } }
-@keyframes ws-fade-out { 0% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes ws-slide-in-right { 0% { opacity: 0; transform: translateX(60px); } 100% { opacity: 1; transform: translateX(0); } }
-@keyframes ws-merge { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.85) translateX(-30px); } }
-@keyframes ws-receive { 0% { transform: scale(1); } 40% { transform: scale(0.96, 0.92); } 100% { transform: scale(1); } }
-@keyframes ws-point-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
-@keyframes ws-vertex-pop { 0% { transform: scale(0.2); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
-@keyframes ws-opt-good { 0% { transform: scale(1); } 45% { transform: scale(1.07); } 100% { transform: scale(1); } }
-@keyframes ws-glow-pulse { 0%, 100% { filter: none; } 40% { filter: drop-shadow(0 0 5px rgba(255, 170, 40, 0.95)) drop-shadow(0 0 12px rgba(255, 170, 40, 0.7)); } }
-@keyframes ws-glow-in { 0% { opacity: 0; filter: none; } 35% { opacity: 1; filter: drop-shadow(0 0 5px rgba(255, 170, 40, 0.95)) drop-shadow(0 0 12px rgba(255, 170, 40, 0.7)); } 100% { opacity: 1; filter: none; } }
-@keyframes ws-card-enter { 0% { opacity: 0; transform: scale(0.82) translateY(14px); } 62% { opacity: 1; transform: scale(1.03) translateY(0); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes ws-collect-arc { 0% { translate: 0 0; } 50% { translate: 0 -40px; } 100% { translate: 0 0; } }
-@keyframes ws-stroke-pulse { 0% { stroke-width: 18; } 45% { stroke-width: 27; filter: drop-shadow(0 0 3px var(--tone-deep)) drop-shadow(0 0 14px var(--tone)) brightness(1.15); } 100% { stroke-width: 18; } }
-@keyframes ws-arc-pulse { 0% { stroke-width: 7; } 45% { stroke-width: 12; filter: drop-shadow(0 0 10px var(--angle)); } 100% { stroke-width: 7; } }
-@keyframes ws-flash { 0% { filter: brightness(1); } 30% { filter: brightness(1.45) drop-shadow(0 0 4px var(--tone-deep)) drop-shadow(0 0 16px var(--tone)); } 100% { filter: brightness(1); } }
-@keyframes ws-hint-bob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(3px, -4px); } }
-@keyframes ws-point-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.45); } }
-@keyframes ws-spark-fly { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; } }
-@keyframes ws-badge-in { 0% { opacity: 0; transform: scale(0.5) translateY(14px); } 60% { opacity: 1; transform: scale(1.08) translateY(-2px); } 100% { transform: scale(1) translateY(0); } }
-@keyframes ws-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: translateY(-1.5px) scale(1.005, 1.012); } }
-@keyframes ws-guide-talk { from { transform: translateY(0) scale(1, 1); } to { transform: translateY(-2px) scale(1.01, 0.99); } }
-@keyframes ws-guide-enter { 0% { opacity: 0; transform: translateY(70px) scale(0.55); } 62% { opacity: 1; transform: translateY(-12px) scale(1.06); } 100% { opacity: 1; transform: translateY(0) scale(1); } }   /* he pops up from his feet */
-@keyframes ws-guide-steps { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-7px) rotate(2deg); } }
-@keyframes ws-guide-leave { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(70px) scale(0.55); } }   /* and sinks away the same way */
-
-@media (prefers-reduced-motion: reduce) {
-  .workshop *, .guide, .guide * { animation: none !important; transition: none !important; }
-  .workshop.is-lowered { opacity: 0; }
+/* ----- Multi-select cards (CFU03): thin outlines, values inside the corners, room between cards ----- */
+.ws-grid { position: absolute; inset: 0; }
+.ws-pick {
+  position: absolute; width: 350px; height: 380px; padding: 0; cursor: pointer; background: none;
+  border: 0 solid transparent; border-radius: 0; border-image: url("../assets/images/workshop/card-frame.webp") 75 fill / 24px; filter: drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24));
+  transition: transform 160ms var(--ease-out), opacity 300ms, filter 200ms;
 }
+.ws-pick svg { position: absolute; left: 24px; top: 24px; }
+@media (hover: hover) { .ws-pick:not(:disabled):not(.is-selected):hover { transform: translateY(-5px) rotate(-0.6deg); filter: drop-shadow(0 12px 12px rgba(20, 40, 70, 0.28)) brightness(1.03); } }
+.ws-pick:active:not(:disabled) { transform: scale(0.97); }
+.ws-pick:focus-visible { outline: none; filter: brightness(1.06) drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24)); }
+.ws-pick.is-selected { transform: translateY(-6px) scale(1.03); filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 14px rgba(255, 196, 0, 0.95)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); animation: ws-pick-pop 320ms var(--ease-back); }
+.ws-pick.is-incorrect { filter: drop-shadow(0 0 12px rgba(230, 60, 50, 0.9)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); animation: ws-shake 520ms ease-in-out; }
+.ws-pick.is-correct { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 14px rgba(60, 200, 90, 0.95)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); animation: ws-pick-pop 420ms var(--ease-back); }
+.ws-pick.is-dimmed { opacity: 0.42; filter: grayscale(0.8); }
+.ws-pick__tick { position: absolute; right: 26px; top: 26px; width: 38px; height: 38px; box-shadow: 0 3px 0 rgba(120, 70, 0, 0.35); border-radius: 50%; background: var(--bp-amber); opacity: 0; transform: scale(0.5); transition: opacity 160ms, transform 220ms var(--ease-back); }
+.ws-pick__tick::after { content: ""; position: absolute; left: 12px; top: 6px; width: 7px; height: 14px; border: solid var(--bp-paper-light); border-width: 0 3.5px 3.5px 0; transform: rotate(40deg); }
+.ws-pick.is-selected .ws-pick__tick, .ws-pick.is-correct .ws-pick__tick { opacity: 1; transform: scale(1); }
+.ws-pick.is-correct .ws-pick__tick { background: var(--bp-green); }
+.ws-grid.is-entering .ws-pick { animation: ws-rise-in 460ms var(--ease-out) both; animation-delay: calc(var(--i) * 90ms); }
 
-/* Standalone build: the replay button after the workshop (the painted button, breathing like Start). */
-.learning-replay { position: absolute; left: 50%; top: 860px; width: 160px; height: 174px; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; }
-.learning-replay img { width: 112%; max-width: none; margin: -6% -6% -12% -6%; height: auto; display: block; filter: drop-shadow(0 14px 14px rgba(6, 24, 48, 0.35)); animation: start-breathe 1.7s ease-in-out infinite; }
-.learning-replay:active img { animation: none; transform: translateY(8px) scale(0.96); }
+/* ----- Sorting (CFU01): the inspection bench above, three trays below ----- */
+.ws-sort { position: absolute; inset: 0; }
+.ws-sort-card {
+  position: absolute; padding: 0; cursor: grab; touch-action: none; overflow: hidden; background: none;
+  border: 0 solid transparent; border-radius: 0; border-image: url("../assets/images/workshop/card-frame.webp") 75 fill / 24px; filter: drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24));
+  transition: left 420ms var(--ease-out), top 420ms var(--ease-out), width 420ms var(--ease-out), height 420ms var(--ease-out), transform 160ms var(--ease-out), filter 200ms, border-image-width 420ms;
+}
+.ws-sort-card svg { position: absolute; left: 26px; top: 24px; width: calc(100% - 52px); height: calc(100% - 48px); }   /* inside the frame */
+.ws-sort-card.is-dragging { transition: none; cursor: grabbing; z-index: 6; transform: scale(1.06) rotate(-3deg); filter: drop-shadow(0 20px 18px rgba(20, 40, 70, 0.32)); }
+@media (hover: hover) { .ws-sort-card:not(:disabled):not(.is-sorted):hover { transform: translateY(-5px) rotate(-0.6deg); } }
+.ws-sort-card.is-returning { transition: translate 420ms cubic-bezier(0.3, 1.4, 0.5, 1), filter 200ms; }
+.ws-sort-card.is-selected { transform: translateY(-6px) scale(1.03); filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 14px rgba(255, 196, 0, 0.95)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); }
+.ws-sort-card.is-wrong { filter: drop-shadow(0 0 12px rgba(230, 60, 50, 0.9)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); animation: ws-shake 520ms ease-in-out; }
+.ws-sort-card.is-sorted { cursor: default; z-index: 3; border-image-width: 15px; animation: ws-card-land 460ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+.ws-sort-card.is-sorted .ws-figure__label { opacity: 0; }
+.ws-sort-card:focus-visible { outline: none; filter: brightness(1.06) drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24)); }
+.ws-tray {
+  position: absolute; height: 189px; padding: 0; cursor: pointer; border: 0; border-radius: 0;   /* the bin art is 900 x 386 */
+  background: url("../assets/images/workshop/sort-bin.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 10px 10px rgba(20, 40, 70, 0.26)); transition: transform 180ms var(--ease-out), filter 180ms;
+}
+/* the name sits on the bin's gold plate (x 17.1-82.4 %, y 77.5-95.1 % of the art) */
+.ws-tray__label { position: absolute; left: 17.1%; right: 17.6%; top: 77.5%; height: 17.6%; display: flex; align-items: center; justify-content: center; color: #4a2800; font: 800 25px/1 var(--font-display); letter-spacing: 0.5px; text-shadow: 0 1px 0 rgba(255, 240, 190, 0.75); }
+.ws-tray.is-over, .ws-sort.is-choosing .ws-tray:hover { transform: translateY(-5px) scale(1.03); filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 16px rgba(255, 196, 0, 0.9)) drop-shadow(0 12px 12px rgba(20, 40, 70, 0.3)); }
+.ws-sort.is-choosing .ws-tray { animation: ws-tray-call 1200ms ease-in-out infinite; }
+.ws-tray.is-wrong { filter: drop-shadow(0 0 14px rgba(230, 60, 50, 0.9)) drop-shadow(0 10px 10px rgba(20, 40, 70, 0.26)); animation: ws-shake 520ms ease-in-out; }
+.ws-tray.is-receiving { animation: ws-receive 480ms var(--ease-out); }
+/* Dealt like a hand of cards: each flies up from the bench's foot, turning, and lands with a bounce; the bins rise. */
+.ws-sort.is-entering .ws-sort-card { animation: ws-deal 620ms cubic-bezier(0.25, 1.35, 0.45, 1) both; animation-delay: calc(var(--i) * 120ms); }
+.ws-sort.is-entering .ws-tray { animation: ws-rise-in 460ms var(--ease-out) both; animation-delay: calc(300ms + var(--i) * 90ms); }
+@keyframes ws-deal { 0% { opacity: 0; transform: translate(calc((2 - var(--i)) * 120px), 360px) rotate(calc(var(--i) * 14deg - 24deg)) scale(0.5); } 70% { opacity: 1; transform: translateY(-8px) rotate(1deg) scale(1.03); } 100% { opacity: 1; transform: none; } }
+/* Alive while they wait: a slow sway each (rotate only, so a drag or a tap never fights it). */
+.ws-sort:not(.is-entering) .ws-sort-card:not(.is-sorted):not(.is-dragging):not(.is-selected) { animation: ws-sway 2.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.7s); }
+@keyframes ws-sway { 0%, 100% { rotate: -1.2deg; } 50% { rotate: 1.2deg; } }
+/* A full bin: the plate's shine sweeps across and the bin keeps a soft gold glow. */
+.ws-tray.is-complete { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 14px rgba(255, 196, 0, 0.75)) drop-shadow(0 10px 10px rgba(20, 40, 70, 0.26)); }
+.ws-tray__label::after { content: ''; position: absolute; inset: 8% 2%; border-radius: 999px; pointer-events: none; opacity: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 48%, transparent 66%) no-repeat; background-size: 220% 100%; background-position: 130% 0; }
+.ws-tray.is-complete .ws-tray__label::after { animation: ws-sheen 900ms ease-out 1 both; }
+@keyframes ws-sheen { 0% { opacity: 1; background-position: 130% 0; } 100% { opacity: 1; background-position: -30% 0; } }
 
-/* TEMPORARY review aid (?debug=1): the screen list with Back / Next. */
-.ws-debug { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(9, 29, 51, 0.85); border: 2px solid rgba(255, 255, 255, 0.5); color: #fff; font-family: var(--font-display); font-size: 18px; pointer-events: auto; }
-.ws-debug__btn { padding: 8px 16px; border-radius: 999px; background: #f2b400; color: #2a1a05; font-family: var(--font-display); font-size: 18px; border: 2px solid #fff; }
-.ws-debug__btn:active { transform: translateY(2px); }
-.ws-debug.is-waiting .ws-debug__btn--next { box-shadow: 0 0 0 4px rgba(255, 214, 60, 0.7); }
-.ws-debug__select { padding: 6px 10px; border-radius: 10px; font: 16px var(--font-body); color: #10243a; }
-.ws-debug__state { min-width: 170px; opacity: 0.85; font-size: 15px; font-family: var(--font-body); }
+/* ----- Labelling (CFU06): two triangles, two slots each, four tags ----- */
+.ws-label { position: absolute; inset: 0; }
+.ws-label-card {
+  position: absolute; display: flex; flex-direction: column; align-items: center; padding: 22px 28px 0; cursor: default; background: none;
+  border: 0 solid transparent; border-radius: 0; border-image: url("../assets/images/workshop/card-frame.webp") 75 fill / 24px; filter: drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24));
+  transition: transform 180ms var(--ease-out), filter 200ms;
+}
+.ws-label-card.is-over, .ws-label.is-choosing .ws-label-card:hover { transform: translateY(-4px); filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 14px rgba(255, 196, 0, 0.95)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); }
+.ws-label-card.is-wrong { filter: drop-shadow(0 0 12px rgba(230, 60, 50, 0.9)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); animation: ws-shake 520ms ease-in-out; }
+.ws-label-card__slots { display: flex; gap: 18px; margin-top: 4px; }
+.ws-slot { position: relative; display: flex; align-items: center; justify-content: center; width: 232px; height: 54px; border-radius: 8px; border: 2px dashed rgba(35, 63, 84, 0.4); }
+.ws-slot::before { content: attr(data-by); position: absolute; font: 600 18px/1 var(--font-ui); letter-spacing: 1px; text-transform: uppercase; color: rgba(35, 63, 84, 0.42); }
+.ws-slot.is-filled { border-color: transparent; }
+.ws-slot.is-filled::before { content: none; }
+.ws-label-tray { position: absolute; left: 50%; top: 556px; translate: -50% 0; display: flex; gap: 26px; }
+/* CFU06: a loose tag is an answer to pick, so it wears the answer pill (gold, the same 3-slice kit); placed in its
+   slot it becomes a name plate, like a picked answer. */
+.ws-tag.ws-tag--loose {
+  isolation: isolate; height: 72px; padding: 0 8px; border-radius: 0; background: none; box-shadow: none;
+  border: 0 solid transparent; border-width: 0 40px; border-image: var(--pill) 0 var(--cap) 0 var(--cap) fill stretch;
+  font: 800 27px/1 var(--font-display); letter-spacing: 0.3px; color: #5a2a00; text-shadow: 0 1px 0 var(--shade);
+  filter: drop-shadow(0 4px 0 var(--drop)); cursor: grab; touch-action: none; transition: transform 90ms, filter 90ms;
+  --pill: url("../assets/images/workshop/btn-uiPrimary.webp"); --cap: 82; --shade: rgba(255, 244, 200, 0.7); --drop: rgba(140, 80, 0, 0.35);
+}
+.ws-tag--loose::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: 0; left: -41px; right: -41px;
+  border-style: solid; border-width: 0 40px; border-image: inherit;
+}
+@media (hover: hover) { .ws-tag--loose:not(.is-dragging):not(.is-selected):hover { transform: translateY(-3px); filter: brightness(1.05) drop-shadow(0 6px 0 var(--drop)); } }
+.ws-tag--loose.is-dragging { cursor: grabbing; z-index: 6; position: relative; transform: scale(1.06) rotate(-2deg); filter: drop-shadow(0 16px 14px rgba(0, 20, 60, 0.32)); }
+.ws-tag--loose.is-selected { transform: translateY(-4px) scale(1.04); filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px rgba(255, 196, 0, 0.95)) drop-shadow(0 4px 0 var(--drop)); }
+.ws-tag--loose.is-wrong { --pill: url("../assets/images/workshop/btn-uiDanger.webp"); --cap: 83; --shade: rgba(130, 20, 20, 0.5); --drop: rgba(130, 20, 20, 0.35); color: #fff; text-shadow: 0 2px 0 var(--shade); animation: ws-shake 520ms ease-in-out; }
+.ws-tag--loose.is-returning { transition: translate 420ms var(--ease-out); }
+.ws-tag.is-placed { cursor: default; font-size: 23px; padding: 6px 20px 5px; }
+.ws-label.is-entering .ws-label-card, .ws-label.is-entering .ws-tag { animation: ws-rise-in 460ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 80ms); }
 
-/* The ghost hand: a white glove that shows the gesture; while it drags, a ghost of the corner / card rides under its finger. */
+/* ----- The bridge plan (recap + handoff): the game's truss drawn on the blueprint ----- */
+.ws-bridge { position: absolute; left: 0; top: 0; width: 1560px; height: 640px; overflow: visible; pointer-events: none; }
+.ws-bridge__bank { fill: rgba(147, 103, 72, 0.2); stroke: var(--bp-timber); stroke-width: 3; stroke-linejoin: round; }
+.ws-bridge__pier { fill: rgba(35, 63, 84, 0.14); stroke: var(--bp-navy); stroke-width: 3; }
+.ws-bridge__slab { fill: rgba(35, 63, 84, 0.2); stroke: var(--bp-navy); stroke-width: 2.5; }
+.ws-bridge__pool { fill: rgba(58, 140, 210, 0.13); stroke: none; }
+.ws-bridge__water { fill: none; stroke: #2f6e98; stroke-width: 3; stroke-linecap: round; }
+.ws-bridge__member { stroke: var(--bp-navy); stroke-width: 7; stroke-linecap: round; }
+.ws-bridge__node { fill: var(--bp-paper-light); stroke: var(--bp-navy); stroke-width: 3.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ws-bridge__node.is-set { opacity: 1; animation: ws-node-set 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }   /* a joint is set as its first member is drawn */
+@keyframes ws-node-set { 0% { transform: scale(0); } 100% { transform: none; } }
+/* One colour per kind (the legend's swatches): a flash as the kind is named, then a light tint that stays. */
+.ws-bridge__panel { fill: transparent; fill-opacity: 0.4; transition: fill 420ms var(--ease-out), fill-opacity 420ms; }
+.ws-bridge__panel--isosceles { --kind: #ffb000; } .ws-bridge__panel--equilateral { --kind: #3aa6ff; } .ws-bridge__panel--scalene { --kind: #ff7a3d; }
+.ws-bridge__panel--acute { --kind: #43c06b; } .ws-bridge__panel--right { --kind: #8e6cf0; } .ws-bridge__panel--obtuse { --kind: #ff5fa2; }
+.ws-bridge__panel.is-lit { fill: var(--kind); }
+.ws-bridge__panel.is-flash { animation: ws-panel-flash 600ms ease-out; }
+@keyframes ws-panel-flash { 30% { fill-opacity: 0.75; } }
+.ws-bridge .ws-bridge__ground { animation: ws-fade-in 600ms var(--ease-out) both; }
+/* A kind's reason written on its triangle in the bridge: the members are its sides, so only marks and values show. */
+.ws-bridge__note .ws-figure__sides, .ws-bridge__note .ws-figure__node { display: none; }
+.ws-bridge__note .ws-figure__label { stroke: var(--bp-paper-light); stroke-width: 7px; }
+.ws-bridge__note.is-fading { opacity: 0; transition: opacity 340ms var(--ease-in); }
+.ws-note-part { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ws-note-part.is-shown { opacity: 1; transition: opacity 240ms var(--ease-out); }
+.ws-figure__label.ws-note-part.is-shown { animation: ws-note-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes ws-note-pop { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: none; } }
+
+/* ----- The ghost hand: shows the gesture; while it drags, a ghost of the corner / card rides under its finger ----- */
 .ws-ghost { position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none; will-change: transform, opacity; }
-.ws-ghost__hand { position: absolute; left: -26px; top: -5px; width: 68px; height: 80px; filter: drop-shadow(0 6px 6px rgba(18, 59, 99, 0.3)); }
-.ws-ghost__dot { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 210, 63, 0.55); border: 3px dashed #c45f00; opacity: 0; transition: opacity 200ms; }
+.ws-ghost__hand { position: absolute; left: -26px; top: -5px; width: 68px; height: 80px; overflow: visible; filter: drop-shadow(0 6px 6px rgba(24, 46, 62, 0.3)); }
+.ws-ghost__dot { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; background: rgba(226, 161, 61, 0.5); border: 2px dashed #b37a25; opacity: 0; transition: opacity 200ms; }
 .ws-ghost.is-dragging .ws-ghost__dot { opacity: 1; }
-/* Carrying a card: a small see-through copy of it rides just above the finger (no corner dot). */
-.ws-ghost__card { position: absolute; left: -62px; top: -132px; width: 124px; height: 124px; border-radius: 16px; overflow: hidden; opacity: 0;
-  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%); border: 3px solid #fff; box-shadow: 0 0 0 2px #8db9ee, 0 10px 18px rgba(18, 59, 99, 0.22); }
+.ws-ghost__card { position: absolute; left: -62px; top: -132px; width: 124px; height: 124px; border-radius: 10px; overflow: hidden; opacity: 0; background: var(--bp-paper-light); border: 2px solid rgba(35, 63, 84, 0.55); }
 .ws-ghost__card svg { display: block; width: 100%; height: 100%; }
 .ws-ghost.is-carrying .ws-ghost__card { opacity: 0.85; }
 .ws-ghost.is-carrying .ws-ghost__dot { display: none; }
 
-.ws-sort-card.is-placed .ws-figure__label--side { font-size: 0; }
+/* ----- Keyframes ----- */
+@keyframes ws-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+@keyframes ws-rise-in { 0% { opacity: 0; transform: translateY(12px); } 100% { opacity: 1; transform: none; } }
+@keyframes ws-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ws-fade-out { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ws-stamp { 0% { opacity: 0; transform: scale(1.35) rotate(-3deg); } 55% { opacity: 1; transform: scale(0.97) rotate(0.5deg); } 100% { opacity: 1; transform: none; } }
+@keyframes ws-tag-pulse { 0%, 100% { transform: none; } 40% { transform: translateY(-4px) scale(1.07); filter: brightness(1.12); } }
+/* A name plate arrives: rises a little, overshoots, settles (Fishing Frenzy's chipIn, with a spring). */
+@keyframes ws-plate-in { 0% { opacity: 0; transform: translateY(14px) scale(0.86); } 60% { opacity: 1; transform: translateY(-3px) scale(1.04); } 100% { opacity: 1; transform: none; } }
+@keyframes ws-good { 0% { transform: none; } 45% { transform: scale(1.05); } 100% { transform: none; } }
+@keyframes ws-receive { 0% { transform: none; } 30% { transform: scale(1.04, 0.94); } 60% { transform: scale(0.98, 1.03); } 100% { transform: none; } }
+@keyframes ws-card-land { 0% { transform: translateY(-26px) scale(1.15); } 55% { transform: translateY(3px) scale(0.96, 1.04); } 100% { transform: none; } }
+@keyframes ws-pick-pop { 0% { transform: scale(0.94); } 60% { transform: translateY(-8px) scale(1.06); } 100% { transform: translateY(-6px) scale(1.03); } }
+@keyframes ws-tray-call { 0%, 100% { transform: none; } 50% { transform: translateY(-3px); } }
+@keyframes ws-point-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+@keyframes ws-point-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.45); } }
+@keyframes ws-vertex-pop { 0% { transform: scale(0.2); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@keyframes ws-query-pop { 0% { opacity: 0; transform: scale(0.3); } 65% { opacity: 1; transform: scale(1.2); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ws-ink-pulse { 0%, 100% { opacity: 1; } 40% { opacity: 0.45; } }
+@keyframes ws-ink-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ws-stroke-pulse { 0% { stroke-width: 7; } 45% { stroke-width: 11; stroke: #b37a25; } 100% { stroke-width: 7; } }
+@keyframes ws-flash { 0% { stroke: var(--tone); } 35% { stroke: #b37a25; } 100% { stroke: var(--tone); } }
+@keyframes ws-hint-bob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(3px, -4px); } }
+@keyframes ws-spark-fly { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; } }
 
-/* Focus: while the shape's sides or angles are being named, the other UI steps back; a chip that has just
-   appeared is the focus, so the rest of the overlay steps back until it settles. */
-.ws-overlay > * { transition: opacity 300ms var(--ease-out), filter 300ms var(--ease-out); }
-.workshop.is-shape-focus .ws-overlay > *:not(.is-fresh):not(.ws-ghost):not(:has(.is-fresh)) { opacity: 0.35; filter: saturate(0.6); }
-.ws-overlay:has(> .is-fresh) > *:not(.is-fresh):not(.ws-ghost):not(.ws-badge-row) { opacity: 0.4; filter: saturate(0.6); }
-.ws-badge-row:has(> .is-fresh) > *:not(.is-fresh) { opacity: 0.45; }
-.ws-badge-row { position: absolute; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 16px; }
-.ws-badge-row > .ws-badge, .ws-badge-row > .ws-greatjob { position: static; translate: none; }
-
-.ws-badge-row > .ws-lens { position: static; }
-/* Both-ways checkpoint: rows of equal width, one row in focus at a time. */
-.ws-dual .ws-group { transition: opacity 300ms var(--ease-out), filter 300ms var(--ease-out); }
-.ws-dual .ws-group.is-waiting { opacity: 0.45; filter: saturate(0.5); }
-
-.ws-corner--0 { --corner: #1565c0; } .ws-corner--1 { --corner: #00796b; } .ws-corner--2 { --corner: #ad1457; } .ws-corner--obtuse { --corner: #d8463b; }
-.ws-figure__wedge.ws-corner--0, .ws-figure__wedge.ws-corner--1, .ws-figure__wedge.ws-corner--2, .ws-figure__wedge.ws-corner--obtuse { fill: var(--corner); fill-opacity: 0.45; }
-.ws-figure__arc[class*="ws-corner--"], .ws-figure__square[class*="ws-corner--"] { stroke: var(--corner); stroke-width: 4; fill: none; }
-.ws-figure__label--angle[class*="ws-corner--"] { fill: var(--corner); }
-
-.ws-ghost__hand { overflow: visible; }
-
-/* ---------- Buttons and answer states: Polygon's button kit (assets/images/workshop/btn-ui*.webp, made in Figma) ----------
-   One picture per colour, 3-sliced: caps keep their proportion, the middle stretches, and the same pill drawn again
-   behind the label (::before) hides the slice seams. Gold acts (answers, CHECK), blue moves on (CONTINUE), green is
-   a right answer, red a wrong one. */
-.ws-option.ws-option--pill, .ws-pill {
-  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  height: 72px; padding: 0 8px; white-space: nowrap; cursor: pointer;
-  background: none; border: 0 solid transparent; border-width: 0 40px; border-radius: 0;
-  border-image: var(--pill) 0 var(--cap) 0 var(--cap) fill stretch;
-  font-family: var(--font-display); font-weight: 800; font-size: 27px; letter-spacing: 0.3px; color: #fff;
-  filter: drop-shadow(0 4px 0 var(--drop)); text-shadow: 0 2px 0 var(--shade);
-  transition: transform 90ms, filter 90ms, opacity 160ms;
-  --pill: url("../assets/images/workshop/btn-uiPrimary.webp"); --cap: 82; --shade: rgba(255, 244, 200, 0.7); --drop: rgba(140, 80, 0, 0.35);
+@media (prefers-reduced-motion: reduce) {
+  .workshop *, .workshop { animation: none !important; transition: none !important; }
+  .workshop.is-lowered { opacity: 0; }
 }
-.ws-option.ws-option--pill::before, .ws-pill::before {
-  content: ''; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: 0; left: -41px; right: -41px;
-  border-style: solid; border-width: 0 40px; border-image: inherit;
+
+/* Standalone build: the replay key after the lesson. */
+.learning-replay {
+  position: absolute; left: 50%; top: 880px; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 14px; height: 68px; padding: 0 34px 0 26px;
+  border: 0; border-radius: 8px; cursor: pointer; background: var(--bp-amber); color: var(--bp-navy-deep);
+  font: 700 25px/1 var(--font-ui); letter-spacing: 1.2px; text-transform: uppercase; box-shadow: 0 4px 0 #b37a25, 0 10px 18px rgba(30, 20, 8, 0.3);
 }
-.ws-option.ws-option--pill, .ws-pill--yellow { color: #5a2a00; text-shadow: 0 1px 0 var(--shade); }
-.ws-pill { position: absolute; }
-.ws-pill--green { --pill: url("../assets/images/workshop/btn-uiNav.webp"); --cap: 83; --shade: rgba(12, 70, 140, 0.55); --drop: rgba(10, 60, 120, 0.35); color: #fff; }
-.ws-option.ws-option--pill.is-correct { --pill: url("../assets/images/workshop/btn-uiSuccess.webp"); --cap: 83; --shade: rgba(20, 90, 30, 0.5); --drop: rgba(20, 90, 30, 0.35); color: #fff; text-shadow: 0 2px 0 var(--shade); animation: ws-opt-good 600ms ease-out both; }
-.ws-option.ws-option--pill.is-incorrect { --pill: url("../assets/images/workshop/btn-uiDanger.webp"); --cap: 83; --shade: rgba(130, 20, 20, 0.5); --drop: rgba(130, 20, 20, 0.35); color: #fff; text-shadow: 0 2px 0 var(--shade); }
-.ws-option.ws-option--pill.is-selected { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px rgba(255, 196, 0, 0.95)) drop-shadow(0 4px 0 var(--drop)); transform: translateY(2px); }
-@media (hover: hover) { .ws-option.ws-option--pill:not(:disabled):not(.is-selected):hover, .ws-pill:not(:disabled):hover { transform: translateY(-3px); filter: brightness(1.05) drop-shadow(0 6px 0 var(--drop)); } }
-.ws-option.ws-option--pill:active:not(:disabled), .ws-pill:active:not(:disabled) { transform: translateY(4px); filter: drop-shadow(0 0 0 transparent) brightness(0.94); }
-.ws-option.ws-option--pill:disabled:not(.is-correct):not(.is-incorrect), .ws-pill:disabled { opacity: 0.55; cursor: default; }
+.learning-replay svg { width: 30px; height: 30px; }
+.learning-replay:active { transform: translate(-50%, calc(-50% + 3px)); box-shadow: 0 1px 0 #b37a25; }
+.learning-replay:focus-visible { outline: 3px solid var(--bp-paper-light); outline-offset: 3px; }
+.learning-replay.is-entering { animation: ws-fade-in 500ms var(--ease-out) both; }
 
-/* Both-ways checkpoint: Polygon's smaller pill, so both rows and CHECK fit under the shape. */
-.ws-dual .ws-option.ws-option--pill { height: 60px; font-size: 24px; border-width: 0 33px; min-width: 150px; }
-.ws-dual .ws-option.ws-option--pill::before { left: -34px; right: -34px; border-width: 0 33px; }
-
-/* The beaver's own lines use the game's speech bubble (components.css), inside the card, above everything. */
-.workshop__card > .speech-bubble.ws-say { z-index: 7; max-width: 440px; }
-/* Card angle values: the corner's colour, one shade deeper so small numbers stay readable on white (>= 4.5:1). */
-.ws-figure__label--angle.ws-corner--0 { fill: #0d4fa3; } .ws-figure__label--angle.ws-corner--1 { fill: #00695c; }
-.ws-figure__label--angle.ws-corner--2 { fill: #8e1047; } .ws-figure__label--angle.ws-corner--obtuse { fill: #b3261e; }
-
-/* Side lengths: equal lengths share a colour, different lengths differ (a toned side keeps its own colour). */
-.ws-side-label[data-hue="0"] .ws-side-label__text, .ws-figure__label--side.ws-sidehue--0 { fill: #b45309; }
-.ws-side-label[data-hue="1"] .ws-side-label__text, .ws-figure__label--side.ws-sidehue--1 { fill: #1b6e38; }
-.ws-side-label[data-hue="2"] .ws-side-label__text, .ws-figure__label--side.ws-sidehue--2 { fill: #5b2bb5; }
-.ws-side-label[data-tone][data-hue] .ws-side-label__text { fill: var(--tone-deep); }
-
-/* A wrong answer stays out: greyed, red-tinted, not tappable. */
-.ws-option.ws-option--pill.is-incorrect:disabled { --pill: url("../assets/images/workshop/btn-uiDanger.webp"); --cap: 83; color: #fff; opacity: 0.6; filter: grayscale(0.35); cursor: not-allowed; }
-.ws-pick.is-ruled-out { opacity: 0.45; filter: grayscale(1); cursor: not-allowed; }
-
-/* The summary's two columns: a gold title chip over each, shown when its first card lands. */
-.ws-summary__title { position: absolute; translate: -50% 0; padding: 7px 22px 6px; border-radius: 999px; background: #fff8e3; border: 4px solid #f0b000;
-  box-shadow: 0 3px 10px rgba(110, 70, 0, 0.16); font-family: var(--font-display); font-size: 21px; font-weight: 800; letter-spacing: 0.6px; color: #6b4300; white-space: nowrap;
-  opacity: 0; transform: translateY(8px); transition: opacity 300ms, transform 360ms var(--ease-back); }
-.ws-summary__title.is-shown { opacity: 1; transform: none; }
-/* The closing "both ways" card wears the same shape-card look as the collected cards. */
-.ws-summary__big.ws-summary__big--both { --badge: #1d3a5f; gap: 10px; padding: 60px 30px 30px; }
-
-/* Ducked behind a summary card he is hidden, so he never hangs in the air once the card has flown away. */
-.guide { transition: left 520ms var(--ease-out), top 520ms var(--ease-out), opacity 180ms; }
-.guide.is-ducked { opacity: 0; }
-
-/* The summary's big card: the figure fills it; the name tag sits on the middle of its bottom edge. */
-.ws-summary__big:not(.ws-summary__big--both) { overflow: visible; justify-content: center; padding: 50px 18px 34px; }
-.ws-summary__big svg.ws-figure { overflow: visible; }
-.ws-summary__tag { position: absolute !important; left: 50%; bottom: -24px; translate: -50% 0; font-size: 27px; padding: 7px 28px 6px; }
-.ws-summary__tag.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-summary__big.is-collecting .ws-summary__tag { opacity: 0; }
-.ws-figure__wedge.is-pulse, .ws-figure__square.is-pulse, .ws-figure__tick.is-pulse { animation: ws-glow-pulse 700ms ease-out; }
-.ws-figure__wedge.is-pulse { fill-opacity: 0.75 !important; }
-
-/* A collected card keeps its name tag, on the middle of its bottom edge. */
-.ws-summary__slot { overflow: visible; justify-content: flex-start; padding-top: 10px; }
-.ws-summary__slot-tag { position: absolute !important; left: 50%; bottom: -17px; translate: -50% 0; font-size: 17px; padding: 4px 14px 3px; border-width: 2px; }
+/* TEMPORARY review aid (?debug=1): the screen list with Back / Next. */
+.ws-debug { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(24, 46, 62, 0.9); border: 1px solid rgba(247, 241, 228, 0.5); color: #fff; font-family: var(--font-ui); font-size: 18px; pointer-events: auto; }
+.ws-debug__btn { padding: 8px 16px; border-radius: 6px; background: var(--bp-amber); color: var(--bp-navy-deep); font: 700 17px var(--font-ui); border: 0; }
+.ws-debug__btn:active { transform: translateY(2px); }
+.ws-debug.is-waiting .ws-debug__btn--next { box-shadow: 0 0 0 4px rgba(226, 161, 61, 0.6); }
+.ws-debug__select { padding: 6px 10px; border-radius: 6px; font: 16px var(--font-ui); color: var(--bp-navy); }
+.ws-debug__state { min-width: 170px; opacity: 0.85; font-size: 15px; }
 
 .ws-tri.is-instant, .ws-tri.is-instant * { transition: none !important; }
+
+/* ----- Celebrations (js/learning/workshop-juice.js): spot confetti and the checkpoint shower ----- */
+.ws-bit { position: absolute; z-index: 30; pointer-events: none; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); will-change: transform, opacity; }
+.ws-bit--dot { border-radius: 50%; }
+.ws-bit--star { border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 36%, 100% 38%, 69% 60%, 80% 100%, 50% 76%, 20% 100%, 31% 60%, 0 38%, 38% 36%); }
+
+/* ----- What we learned (RECAP): the bridge plan above, the collected cards in a row under it ----- */
+.ws-recap { position: absolute; inset: 0; }
+.ws-recap-card {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px 22px 16px; box-sizing: border-box; margin: 0;
+  font: inherit; color: inherit; background: none; cursor: default; -webkit-tap-highlight-color: transparent;
+  border: 0 solid transparent; border-image: url("../assets/images/workshop/card-frame.webp") 75 fill / 24px;
+  filter: drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24)); transition: filter 260ms, transform 260ms var(--ease-out), opacity 260ms;
+}
+.ws-recap-card:disabled { opacity: 1; }
+.ws-recap-card:focus-visible { outline: none; filter: brightness(1.06) drop-shadow(0 7px 9px rgba(20, 40, 70, 0.24)); }
+.ws-recap-card--isosceles { --kind: #ffb000; } .ws-recap-card--equilateral { --kind: #3aa6ff; } .ws-recap-card--scalene { --kind: #ff7a3d; }
+.ws-recap-card--acute { --kind: #43c06b; } .ws-recap-card--right { --kind: #8e6cf0; } .ws-recap-card--obtuse { --kind: #ff5fa2; }
+.ws-recap-card.is-landed { animation: ws-card-land 420ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+/* The card being explained comes forward in its kind's colour (the same colour as its triangles on the plan); the rest step back. */
+.ws-recap-card.is-lit { transform: translateY(-6px) scale(1.04); filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 14px var(--kind)) drop-shadow(0 8px 10px rgba(20, 40, 70, 0.25)); z-index: 2; }
+.ws-recap.is-focused .ws-recap-card:not(.is-lit) { opacity: 0.6; }
+.ws-recap-card.is-hop { animation: ws-hop 520ms cubic-bezier(0.3, 1.3, 0.5, 1); }
+/* Collected cards can be tapped to see their explanation again. */
+.ws-recap.is-tappable .ws-recap-card { cursor: pointer; }
+@media (hover: hover) { .ws-recap.is-tappable .ws-recap-card:not(.is-lit):hover { transform: translateY(-5px); } }
+.ws-recap-card.is-tapped { animation: ws-tap-squash 300ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes ws-tap-squash { 0% { scale: 1; } 35% { scale: 0.94 1.04; } 100% { scale: 1; } }
+.ws-recap-card__figure { flex: none; }
+.ws-recap-card .ws-figure__edge, .ws-recap-card .ws-figure__label { stroke: var(--bp-paper-light); }
+.ws-recap-card__name { font-size: 19px; padding: 5px 15px 4px 10px; gap: 7px; }
+.ws-recap-card__swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--kind); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2); }
+@keyframes ws-card-spring { 0% { opacity: 0; transform: translateY(26px) scale(0.8) rotate(-3deg); } 60% { opacity: 1; transform: translateY(-6px) scale(1.04) rotate(1deg); } 100% { opacity: 1; transform: none; } }
+@keyframes ws-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-16px) scale(1.03); } 70% { transform: translateY(2px) scale(0.99, 1.01); } }

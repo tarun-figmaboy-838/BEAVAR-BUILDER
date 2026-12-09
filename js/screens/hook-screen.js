@@ -14,11 +14,12 @@ const TRY_TARGET_X = 960;          // the middle spot on the deck
 
 /**
  * The hook before the workshop: the operator gets on with the bridge, lifts a frame from the yard and
- * sets it on the glowing spot, and it does not fit: it shakes loose and drops into the canal. He looks
+ * sets it on the glowing spot; the site crew comes to fit it (a hammer blow, a turn of the wrench) and it
+ * will not take. They get off the deck, it shakes loose and drops into the canal, and they walk back. He looks
  * at the frames left in the yard (all triangles, all different) and sees what he needs first: to learn
  * about triangles. In the standalone build he also says why he is stuck (the game said it already).
  */
-export function createHookScreen({ audio, camera, crane, claw, triangles, bridge, feedback, builder, fx, screenManager, nextScreen = 'learning', sayFramesLine = false }) {
+export function createHookScreen({ audio, camera, crane, claw, triangles, bridge, feedback, builder, crew, fx, screenManager, nextScreen = 'learning', sayFramesLine = false }) {
   const scope = createSequenceScope();
 
   async function say(text) {
@@ -42,6 +43,10 @@ export function createHookScreen({ audio, camera, crane, claw, triangles, bridge
     triangles.placeInWorld(item, released.left, released.top, released.scale);
     await triangles.seat(item);
     bridge.hideDemoSpots?.();
+    // The crew tries to fit it, as they fit every frame in the game; it will not take, and they step off the deck.
+    const corners = item.localVertices.map(([x, y]) => [released.left + x * released.scale, released.top + y * released.scale]);
+    await crew?.fit(corners, { hits: 1, signal: scope.signal });
+    crew?.clearDeck({ signal: scope.signal }).catch(() => {});
     // It does not fit: a wobble, the alarm, and it drops into the canal.
     audio.play('incorrect');
     setTimeout(() => audio.play('wahwah'), 350);
@@ -57,6 +62,7 @@ export function createHookScreen({ audio, camera, crane, claw, triangles, bridge
     setTimeout(() => fx.splash(TRY_TARGET_X, 760), 760);
     await falling;
     crane.alarm(false);
+    crew?.toPosts({ signal: scope.signal }).catch(() => {});
     await homeTrip;
   }
 
@@ -64,6 +70,7 @@ export function createHookScreen({ audio, camera, crane, claw, triangles, bridge
     try {
       camera.reset(600).catch(() => {});
       builder.show();
+      crew?.show();
       triangles.showIntroPile();
       triangles.enterPlatform?.();
       await wait(700, scope.signal);
@@ -91,6 +98,8 @@ export function createHookScreen({ audio, camera, crane, claw, triangles, bridge
       bridge.hideDemoSpots?.();
       crane.alarm(false);
       crane.discardCargo();
+      crew?.hide();                     // a skipped hook never leaves a worker mid-deck: back at their posts
+      crew?.show();
       await feedback.hideBubble();
     },
   };

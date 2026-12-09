@@ -7,6 +7,9 @@ function random(min, max) {
 }
 
 /** Short-lived effects: hot-metal sparks, glows and smoke (CSS), splashes (ripple sprites), confetti. */
+// The game's colours for a spot burst: gold and navy first, then bright pops.
+const BURST_COLORS = ['#ffc83d', '#2d69ad', '#ffffff', '#43c06b', '#ffb000', '#ff7a3d', '#3aa6ff', '#ff5fa2'];
+
 export function createConstructionFx({ fxLayer }) {
   function spawn(className, x, y, { tag = 'div', src, lifetime = 1000, vars = {} } = {}) {
     const element = document.createElement(tag);
@@ -110,6 +113,29 @@ export function createConstructionFx({ fxLayer }) {
       if (prefersReducedMotion()) return;
       for (let i = 0; i < 7; i += 1) {
         spawn('fx-drop', x + random(-30, 30), y - 6, { lifetime: 800, vars: { '--dx': `${random(-34, 34)}px` } });
+      }
+    },
+    /** Spot confetti: paper bits, dots and stars thrown up out of one point (a frame locks in), falling back. */
+    burst(x, y, { count = 30, spread = 190 } = {}) {
+      if (prefersReducedMotion()) return;
+      const shapes = ['', '', 'fx-bit--dot', 'fx-bit--star'];
+      for (let i = 0; i < count; i += 1) {
+        const bit = document.createElement('i');
+        bit.className = `fx-bit ${shapes[i % shapes.length]}`;
+        const paper = !bit.className.includes('--');
+        const w = paper ? random(10, 15) : random(11, 17);
+        bit.style.cssText = `left:${x}px;top:${y}px;width:${w.toFixed(1)}px;height:${(paper ? random(16, 24) : w).toFixed(1)}px;background:${BURST_COLORS[i % BURST_COLORS.length]}`;
+        fxLayer.appendChild(bit);
+        const angle = -Math.PI / 2 + random(-1.35, 1.35);
+        const dist = spread * random(0.5, 1.1);
+        const dx = Math.cos(angle) * dist;
+        const dy = Math.sin(angle) * dist;
+        const spin = random(-600, 600);
+        bit.animate([
+          { transform: 'translate(-50%, -50%) scale(0.3)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${(dx * 0.85).toFixed(1)}px), calc(-50% + ${(dy * 0.85).toFixed(1)}px)) rotate(${(spin / 2).toFixed(0)}deg)`, opacity: 1, offset: 0.35 },
+          { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${(dy + spread).toFixed(1)}px)) rotate(${spin.toFixed(0)}deg) scale(0.7)`, opacity: 0 },
+        ], { duration: random(900, 1300), easing: 'cubic-bezier(0.15, 0.75, 0.35, 1)', fill: 'forwards' }).onfinish = () => bit.remove();
       }
     },
     confetti(count = 110) {

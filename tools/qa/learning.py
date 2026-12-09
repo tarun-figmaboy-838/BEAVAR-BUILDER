@@ -1,10 +1,15 @@
 """Automated play-through of the Triangle Workshop (the learning section) with real mouse input.
 
 Run:  python3 tools/qa/learning.py [output-dir] [STOP_AT=screen-id]
-Opens the game at ?start=learning, plays every screen: wrong answers first, then right ones; drags
-corners to each goal (and once off the board, fast); sorts the cards (one wrong drop first); multi-select
-and the two-way classifier (wrong first); rapid NEXT clicks; resizes mid-lesson. Screenshots of every
-learner-facing state go to test-results/learning/. Fails on any console error or warning.
+Opens the game, presses Play, watches the hook, then plays every lesson screen with real mouse input:
+  questions and classifiers: a wrong answer first (spoken feedback, the option stays out), then the right one;
+  drags: L07 and CFU04 fail twice on purpose (the worked answer: the help moves a corner and explains; marked helped),
+         L09 fails once then succeeds (praise, not helped), L15 gets a wild drag off the board first;
+  the sort: a wrong tray, a tap-then-tap placement and drags; the multi-select: a wrong set and an incomplete set;
+  the labelling board: a wrong triangle first; the handoff: the call to action into the game.
+Checks the one-geometry rule (a kept triangle never changes between screens; the camera may), the attempt
+records, overlapping UI and design rules at every screenshot, resizes mid-lesson, and fails on any console error.
+Screenshots go to test-results/learning/.
 """
 import json
 import os
@@ -23,22 +28,33 @@ os.makedirs(OUT, exist_ok=True)
 PORT, DEBUG_PORT = 8795, 9339
 GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&start=learning&qa=1"
 
-# The deck's answer keys, typed in again here so the content map is checked against a second source.
+# The answer keys, typed in again here so the content map is checked against a second source.
 CORRECT = {
-    "L05": "All three are different", "L12": "All are acute angles", "L19": "Isosceles", "L20": "Right-angled",
+    "L05": ["All three are different"], "L12": ["All are acute angles"], "L19": ["Isosceles"], "L20": ["Right-Angled"],
+    "CFU05": ["Scalene", "Obtuse-Angled"],
 }
-WRONG = {"L05": "Two sides are equal", "L12": "One angle is right angle", "L19": "Scalene", "L20": "Acute-angled"}
-SORT_ANSWERS = {"A": "scalene", "B": "isosceles", "C": "equilateral"}
+WRONG = {"L05": "Two sides are equal", "L12": "One angle is right angle", "L19": "Scalene", "L20": "Acute-Angled", "CFU05": "Isosceles"}
+SORT_ANSWERS = {"A": "isosceles", "B": "scalene", "C": "equilateral", "D": "isosceles"}
 MULTI_CORRECT = ["A", "D"]
-DUAL_CORRECT = {"sides": "Scalene", "angles": "Obtuse"}
-TEACH_KINDS = {"draw", "count", "morph", "measureSides", "measureAngles", "compare90", "discover", "dualReveal", "lenses"}
-FORBIDDEN_WORDS = ["Not quite", "Great choice", "Compare the three", "TRIANGLE WORKSHOP", "MEASURE MODE", "ANGLE MEASURE", "reference"]
+LABEL_ANSWERS = {"scalene": "P", "right": "P", "isosceles": "Q", "obtuse": "Q"}
+TEACH_KINDS = {"draw", "count", "types", "measureSides", "bridgeAngles", "measureAngles", "compare90", "discover", "recall", "dualTags", "recap"}
+def _arg_set(name, default):
+    """FAIL_THREE=L09,L15 on the command line replaces a default set (a second pass covers the other drags)."""
+    raw = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith(name + "=")), None)
+    return default if raw is None else {x for x in raw.split(",") if x}
+
+
+FAIL_THREE = _arg_set("FAIL_THREE", {"L07", "CFU04"})   # drags missed until the help takes over (two misses)
+DRAG_HELP_AFTER = 2
+FAIL_ONCE = _arg_set("FAIL_ONCE", {"L09"})              # one wrong drag, then the learner's own success
+# The same triangle carries over between these screens: its corners must not change (the camera may move).
+KEEP_PAIRS = {("L03", "L04"), ("L04", "L05"), ("L05", "L06"), ("L06", "L07"), ("L08", "L09"), ("T01", "L11"), ("L11", "L12"), ("L12", "L13"), ("L13", "L14"), ("L14", "L15"), ("L19", "L20"), ("L20", "L21"), ("L21", "L22")}
+FORBIDDEN_WORDS = ["Great choice", "Compare the three", "TRIANGLE WORKSHOP", "MEASURE MODE", "ANGLE MEASURE", "reference", "By sides", "By angles", "\u2192"]
 
 failures = []
 
 # Every screenshot also checks that no two visible pieces of UI on the card sit on top of each other
-# (numbers, corners, the narration box, widgets, the beaver), except pairs that belong together: the
-# beaver stands on corners and peeks over widgets, and a container may hold its children.
+# (numbers, corners, the narration strip, widgets), except pairs that belong together.
 OVERLAP_JS = """
 (() => {
   const card = document.querySelector('.workshop__card');
@@ -60,36 +76,31 @@ OVERLAP_JS = """
     items.push({ el, kind, tag: `${kind}${i}`, text: (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 24), l: r.left, t: r.top, r: r.right, b: r.bottom });
   });
   add('.ws-narration', 'narration');
-  add('.ws-side-label', 'cm');
-  add('.ws-angle__label', 'deg');
-  add('.ws-vertex__point', 'corner');
+  add('.ws-tri .ws-side-label__text', 'cm');
+  add('.ws-tri .ws-angle__label', 'deg');
+  add('.ws-tri .ws-angle__query', 'query');
+  add('.ws-tri .ws-vertex__point', 'corner');
   add('.ws-coin', 'count');
-  // A screen's root wrapper spans the whole overlay: check its children instead of the wrapper itself.
+  add('.ws-example .ws-figure__label', 'figlabel');
   const overlay = card.querySelector('.ws-overlay');
   const ob = overlay ? overlay.getBoundingClientRect() : null;
   const isWrapper = (el) => { const r = el.getBoundingClientRect(); return ob && r.width > ob.width * 0.85 && r.height > ob.height * 0.85; };
   const leaves = (el) => (isWrapper(el) ? [...el.children].flatMap(leaves) : [el]);
   card.querySelectorAll('.ws-overlay > *').forEach((el) => {
-    leaves(el).filter((x) => !x.matches('.ws-pill')).forEach((x) => {
-      if (!visible(x)) return;
+    if (el.matches('.ws-bridge, .ws-ghost, .ws-bit')) return;           // confetti pieces fly over everything
+    leaves(el).forEach((x) => {
+      if (!visible(x) || x.matches('.ws-ghost')) return;
       const b = x.getBoundingClientRect();
-      items.push({ el: x, kind: 'widget', tag: `widget${items.length}`, text: (x.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24), l: b.left, t: b.top, r: b.right, b: b.bottom });
+      items.push({ el: x, kind: 'widget', tag: `widget${items.length}`, text: (x.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 24), l: b.left, t: b.top, r: b.right, b: b.bottom });
     });
   });
-  add('.ws-option--pill', 'option');
-  add('.ws-pill', 'button');            // CHECK / CONTINUE: must touch nothing
-  add('.ws-bin__label', 'tag');
-  add('.guide__body', 'beaver');
-  const together = new Set(['beaver|corner', 'beaver|widget', 'widget|option']);
   const hits = [];
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j];
     if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-    const inCrate = (x, y) => x.el.matches('.ws-sort-card.is-placed, .ws-bin') && y.el.matches('.ws-bin, .ws-bin-front, .ws-bin__label');   // a sorted card sits in its crate by design
-    if (inCrate(a, b) || inCrate(b, a)) continue;
-    if (a.el.matches('.ws-sort-card.is-waiting') || b.el.matches('.ws-sort-card.is-waiting')) continue;   // the deck sits behind the bench card
-    if (a.el.matches('.ws-ghost') || b.el.matches('.ws-ghost')) continue;                           // the ghost hand passes over things
-    if (together.has(`${a.kind}|${b.kind}`) || together.has(`${b.kind}|${a.kind}`)) continue;
+    const sorted = (x, y) => x.el.matches('.ws-sort-card.is-sorted') && y.el.matches('.ws-tray');      // a sorted card sits in its tray
+    if (sorted(a, b) || sorted(b, a)) continue;
+    if (a.el.matches('.ws-sort-card.is-dragging, .ws-tag.is-dragging') || b.el.matches('.ws-sort-card.is-dragging, .ws-tag.is-dragging')) continue;
     const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     if (w > 4 && h > 4) hits.push(`${a.tag}"${a.text}" x ${b.tag}"${b.text}" ${Math.round(w)}x${Math.round(h)}px`);
   }
@@ -113,60 +124,77 @@ DESIGN_JS = """
   const shown = (el) => { if (el.closest('[hidden], .ws-hidden')) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     for (let n = el; n && n !== document.body; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false; } return true; };
   const surface = card.querySelector('.workshop__surface').getBoundingClientRect();
-  const k = surface.width / 1560;                          // stage px per surface px
+  const k = surface.width / 1560;                          // client px per surface px
   const cardRect = card.getBoundingClientRect();
   const state = window.__learning?.state?.() ?? {};
-  // 1. shape centred and big (screens that show the live triangle, not the sort / grid / summary)
-  const tri = card.querySelector('.ws-tri');
-  const busy = card.querySelector('.ws-sort, .ws-grid, .ws-summary, .ws-sort-result');
-  if (tri && shown(tri) && !busy && Array.isArray(state.points)) {
-    const xs = state.points.map((p) => p[0]); const ys = state.points.map((p) => p[1]);
+  // 1. the live shape is big, and centred unless it stands beside a column of answers
+  const corners = [...card.querySelectorAll('.ws-tri .ws-vertex__point')].filter(shown).map((el) => { const r = el.getBoundingClientRect(); return [(r.left + r.width / 2 - surface.left) / k, (r.top + r.height / 2 - surface.top) / k]; });
+  if (corners.length === 3 && !['INTERACTING', 'FEEDBACK', 'CHECKING'].includes(state.state)) {
+    const xs = corners.map((p) => p[0]); const ys = corners.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    if (Math.abs(cx - 780) > 24 && state.state !== 'INTERACTING') out.push(`shape off-centre by ${Math.round(cx - 780)}px`);
-    if (Math.max(w, h) < 330) out.push(`shape small (${Math.round(Math.max(w, h))}px)`);
-    if (Math.max(w / 820, h / 380) < 0.78 && state.state !== 'INTERACTING') out.push(`shape leaves the card empty (${Math.round(w)} x ${Math.round(h)}px)`);   // space use
+    const side = !!card.querySelector('.ws-options--column, .ws-dock:not(.ws-dock--row)');
+    if (!side && Math.abs(cx - 780) > 40) out.push(`shape off-centre by ${Math.round(cx - 780)}px`);
+    if (Math.max(w, h) < 300) out.push(`shape small (${Math.round(Math.max(w, h))}px)`);
   }
   // 2. everything inside the card
-  card.querySelectorAll('.ws-overlay > *, .ws-option--pill, .ws-badge, .ws-pill, .ws-side-label, .ws-angle__label').forEach((el) => {
-    if (!shown(el) || el.matches('.ws-ghost, .ws-sort, .ws-grid, .ws-summary, .ws-sort-result')) return;
+  card.querySelectorAll('.ws-overlay > *, .ws-option, .ws-badge, .ws-tag, .ws-btn, .ws-tri .ws-side-label__text, .ws-tri .ws-angle__label').forEach((el) => {
+    if (!shown(el) || el.matches('.ws-ghost, .ws-sort, .ws-grid, .ws-label, .ws-bridge, .ws-bit')) return;
     const r = el.getBoundingClientRect();
-    if (r.left < cardRect.left + 8 || r.right > cardRect.right - 8 || r.top < cardRect.top + 8 || r.bottom > cardRect.bottom - 8) out.push(`outside the card: ${(el.textContent || el.className.baseVal || el.className).toString().trim().slice(0, 24)}`);
+    if (r.left < cardRect.left + 8 || r.right > cardRect.right - 8 || r.top < cardRect.top + 8 || r.bottom > cardRect.bottom - 8) out.push(`outside the card: ${(el.textContent || '').toString().trim().slice(0, 24)}`);
   });
-  // 3. readable text: size and contrast
+  // 3. readable text: size and contrast against what it sits on
   const lum = (c) => { const m = c.match(/[\\d.]+/g); if (!m) return 1; const [r, g, b] = m.slice(0, 3).map((v) => { v = +v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const PAPER = 'rgb(239, 230, 211)', LIGHT = 'rgb(247, 241, 228)', NAVY = 'rgb(35, 63, 84)', GOLD = 'rgb(240, 170, 40)', TAG = 'rgb(250, 242, 222)';
   const textChecks = [
-    ['.ws-narration__text', 'rgb(29, 58, 95)'], ['.ws-option--pill', 'rgb(255, 203, 51)'], ['.ws-badge', 'rgb(18, 52, 95)'],
-    ['.ws-bin__label', 'rgb(29, 47, 107)'], ['.ws-side-label__text', 'rgb(255, 255, 255)'], ['.ws-angle__label', 'rgb(255, 255, 255)'], ['.ws-figure__label', 'rgb(255, 255, 255)'],
+    ['.ws-narration__text .w', NAVY], ['.ws-option:not(.is-selected):not(.is-correct):not(.is-incorrect)', GOLD], ['.ws-badge', NAVY], ['.ws-tag:not(.ws-tag--loose)', NAVY],
+    ['.ws-tray__label', GOLD], ['.ws-tri .ws-side-label__text', PAPER], ['.ws-tri .ws-angle__label', PAPER], ['.ws-pick .ws-figure__label', LIGHT], ['.ws-example .ws-figure__label', PAPER],
   ];
   for (const [sel, bg] of textChecks) card.querySelectorAll(sel).forEach((el) => {
-    if (!shown(el) || el.closest('.is-placed, .is-waiting, .is-dimmed, .is-waiting') || el.matches(':disabled')) return;
-    const cs = getComputedStyle(el); const size = parseFloat(cs.fontSize) * (el.closest('svg') ? (el.closest('svg').getBoundingClientRect().width / (el.closest('svg').viewBox.baseVal.width || 1)) : 1) / k;
-    const color = el.closest('svg') ? cs.fill : cs.color;
-    if (size < 17) out.push(`text too small (${size.toFixed(0)}px): ${el.textContent.trim().slice(0, 18)}`);
+    if (!shown(el) || el.closest('.is-sorted, .is-dimmed') || el.matches(':disabled')) return;
+    const cs = getComputedStyle(el);
+    const svg = el.closest('svg');
+    const scale = svg ? (svg.getBoundingClientRect().width / (svg.viewBox.baseVal.width || svg.getBoundingClientRect().width)) : 1;
+    const cam = el.closest('.ws-camera');
+    const camK = cam ? (cam.getCTM()?.a ?? 1) : 1;
+    const size = parseFloat(cs.fontSize) * (svg ? scale * camK : k) / k;
+    const color = svg ? cs.fill : cs.color;
+    if (size < 16) out.push(`text too small (${size.toFixed(0)}px): ${el.textContent.trim().slice(0, 18)}`);
     const need = size >= 24 ? 3 : 4.5;
     const c = ratio(color, bg);
-    if (c < need && !el.closest('.is-correct, .is-incorrect')) out.push(`low contrast ${c.toFixed(1)}:1 ${sel} "${el.textContent.trim().slice(0, 18)}"`);
+    if (c < need) out.push(`low contrast ${c.toFixed(1)}:1 ${sel} "${el.textContent.trim().slice(0, 18)}"`);
   });
-  // 4. chips hug their words
-  card.querySelectorAll('.ws-badge').forEach((el) => {
+  // 4. tags hug their words
+  card.querySelectorAll('.ws-badge, .ws-dock .ws-tag').forEach((el) => {
     if (!shown(el)) return;
     const range = document.createRange(); range.selectNodeContents(el); const text = range.getBoundingClientRect().width;
     const spare = el.getBoundingClientRect().width - text;
-    if (spare > 90 * k) out.push(`chip has empty space (${Math.round(spare / k)}px): ${el.textContent.trim()}`);
+    if (spare > 80 * k) out.push(`tag has empty space (${Math.round(spare / k)}px): ${el.textContent.trim()}`);
   });
-  // 5. the narration is one line
+  // 5. definitions read whole, on one line (QA rows 06, 08, 10, 14, 16, 18)
   const nar = card.querySelector('.ws-narration');
-  if (nar && shown(nar) && nar.getBoundingClientRect().height > 110 * k) out.push('narration wraps to two lines');
-  // 6. corner marks share one size
+  if (nar && shown(nar) && state.kind === 'discover' && nar.getBoundingClientRect().height > 100 * k) out.push('a definition wraps');
+  // 6. corner marks share one size on the live triangle
   const radii = new Set([...card.querySelectorAll('.ws-tri .ws-angle__arc')].filter(shown).map((el) => (el.getAttribute('d').match(/A ([\\d.]+)/) || [])[1]).filter(Boolean).map((r) => Math.round(+r)));
   if (radii.size > 1) out.push(`corner marks differ in size: ${[...radii].join(', ')}`);
-  // 7. CHECK / CONTINUE at the card's foot
-  card.querySelectorAll('.ws-pill').forEach((el) => {
-    if (!shown(el) || el.closest('.ws-summary')) return;
+  // 7. CHECK / CONTINUE / the call to action at the card's foot
+  card.querySelectorAll('.ws-btn').forEach((el) => {
+    if (!shown(el)) return;
     const y = (el.getBoundingClientRect().top - surface.top) / k;
-    if (Math.abs(y - 544) > 6 && !/ready/i.test(el.textContent)) out.push(`button not at the foot (${Math.round(y)}px): ${el.textContent.trim()}`);
+    // The sort board (CFU01) is the one exception: its trays fill the foot, so Continue takes the emptied bench (300).
+    const spots = card.querySelector('.ws-sort') ? [556, 300] : [556];
+    if (!spots.some((spot) => Math.abs(y - spot) <= 8)) out.push(`button not at the foot (${Math.round(y)}px): ${el.textContent.trim()}`);
   });
+  // 7b. a row of answers sits in the answers' lane at the foot: the same place on every question screen (the
+  // container's top: its buttons may still be rising in)
+  card.querySelectorAll('.ws-options--row').forEach((el) => {
+    if (!shown(el)) return;
+    const y = (el.getBoundingClientRect().top - surface.top) / k;
+    if (Math.abs(y - 556) > 8) out.push(`answers not in the foot lane (${Math.round(y)}px)`);
+  });
+  // 8. corner marks are drawn under the sides (QA row 20)
+  const tri = card.querySelector('.ws-tri');
+  if (tri) { const kids = [...tri.children].map((c) => c.getAttribute('class')); if (kids.indexOf('ws-marks') > kids.indexOf('ws-sides')) out.push('corner marks drawn over the sides'); }
   return out;
 })()
 """
@@ -203,16 +231,13 @@ class Lesson:
 
     def click_button(self, match, label):
         for button in self.buttons():
-            if match(button):
+            if match(button) and not button["disabled"]:
                 self.page.click(button["x"], button["y"])
                 return button
-        raise RuntimeError(f"no button for {label}: {[b['text'] for b in self.buttons()]}")
+        raise RuntimeError(f"no button for {label}: {[(b['text'], b['disabled']) for b in self.buttons()]}")
 
     def click_option(self, text):
-        return self.click_button(lambda b: b.get("option") == text, text)
-
-    def click_class(self, cls, label=None):
-        return self.click_button(lambda b: cls in b["cls"], label or cls)
+        return self.click_button(lambda b: b.get("option") == text and "ws-option" in b["cls"], text)
 
     def drag(self, start, end, steps=14, fast=False):
         p = self.page
@@ -226,81 +251,151 @@ class Lesson:
         p.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": end["x"], "y": end["y"], "button": "left", "clickCount": 1})
 
     def next(self, state):
-        """Teaching screens move on by themselves once their line has been read: wait for the reading pause, then the change."""
+        """Teaching screens move on by themselves once their line has been read."""
         before = state["id"]
-        self.wait(lambda s: s["state"] in ("REINFORCING", "TRANSITIONING") or s["id"] != before, 90, f"{before} read out")
+        self.wait(lambda s: s["state"] in ("REINFORCING", "TRANSITIONING") or s["id"] != before, 120, f"{before} read out")
         if self.state()["id"] == before:
-            self.page.pump(0.5)
+            self.page.pump(0.4)
             self.shot(f"{before}-done")
         return self.wait(lambda s: s["id"] != before, 60, f"advance from {before}")
 
     def wait_continue(self, state):
-        self.wait(lambda s: s["state"] == "WAITING_FOR_INPUT" and any("CONTINUE" in b["text"] for b in self.buttons()), 60, f"{state['id']} CONTINUE")
-        self.page.pump(0.6)
-        self.shot(f"{state['id']}-success")
+        """A checkpoint celebrates, then moves on by itself (there is no CONTINUE button any more)."""
         before = state["id"]
-        for _ in range(4):                       # rapid taps on CONTINUE must advance exactly one screen
-            self.click_button(lambda b: "CONTINUE" in b["text"], "CONTINUE")
-        return self.wait(lambda s: s["id"] != before, 30, f"advance from {before}")
+        self.wait(lambda s: s["id"] != before or s["state"] in ("REINFORCING", "TRANSITIONING"), 90, f"{before} success")
+        self.page.pump(0.3)
+        self.shot(f"{before}-success")
+        check(not any(b["text"].lower() == "continue" for b in self.buttons()), f"{before}: no CONTINUE button")
+        after = self.wait(lambda s: s["id"] != before, 60, f"advance from {before}")
+        check(after["index"] == state["index"] + 1, f"{before}: moved on by itself to the next screen (now {after['id']})")
+        return after
+
+    def result(self, sid):
+        return (self.state() or {}).get("results", {}).get(sid, {})
 
 
 def play_drag(lesson, state):
     page = lesson.page
-    st = lesson.wait(lambda s: s["state"] == "INTERACTING", 60, f"{state['id']} draggable")
+    sid = state["id"]
+    lesson.wait(lambda s: s["state"] == "INTERACTING", 90, f"{sid} draggable")
     page.pump(0.6)
-    lesson.shot(f"{state['id']}-interact")
-    target = page.evaluate("window.__learning.dragTarget()", await_promise=False)
-    # Stress: a fast drag far outside the board, then release; the triangle must still be valid.
-    stage = page.rect("#stage")
-    lesson.drag(target["from"], {"x": stage["x"] - stage["w"] / 2 - 40, "y": stage["y"] - stage["h"] / 2 - 40}, steps=4, fast=True)
-    page.pump(0.3)
-    after = lesson.state()
-    m = after["measured"]
-    check(min(m["cm"]) > 1.0 and min(m["deg"]) > 9, f"{state['id']}: a wild drag off the board leaves a usable triangle (sides {[round(v, 1) for v in m['cm']]} cm, angles {[round(v) for v in m['deg']]}°)")
-    if after["state"] != "INTERACTING" or after["id"] != state["id"]:
-        # The clamped shape can already satisfy an open goal (an obtuse angle): that is a legitimate success.
-        check(max(m["deg"]) > 90.5 and state["id"] in ("L17",), f"{state['id']}: the wild drag ended the screen only because it met the goal (largest angle {round(max(m['deg']))}°)")
-        return lesson.wait(lambda s: s["id"] != state["id"] or s["state"] in ("REINFORCING", "NARRATING"), 60, f"{state['id']} after an early success")
-    check(after["state"] == "INTERACTING", f"{state['id']}: still interactive after a drag off the board")
-    # The real move: from wherever the corner is now to a point that makes the goal true.
+    lesson.shot(f"{sid}-interact")
+    # Every corner can be picked up (QA: "drag any vertex").
+    if sid == "CFU02":
+        for i in range(3):
+            v = page.evaluate(f"window.__learning.vertexClient({i})", await_promise=False)
+            page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": v["x"], "y": v["y"], "button": "none"})
+            page.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": v["x"], "y": v["y"], "button": "left", "clickCount": 1})
+            page.pump(0.1)
+            grabbed = page.evaluate("!!document.querySelector('.ws-vertex.is-dragging')", await_promise=False)
+            page.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": v["x"], "y": v["y"], "button": "left", "clickCount": 1})
+            page.pump(0.2)
+            check(grabbed, f"{sid}: corner {i} can be picked up")
+        check(lesson.result(sid).get("attempts", 0) == 0, f"{sid}: a tap without a move is not counted as a try")
+    if sid == "L15":
+        # Stress: a fast drag far outside the board; the triangle must stay valid and the screen interactive.
+        target = page.evaluate("window.__learning.dragTarget()", await_promise=False)
+        stage = page.rect("#stage")
+        lesson.drag(target["from"], {"x": stage["x"] - stage["w"] / 2 - 40, "y": stage["y"] - stage["h"] / 2 - 40}, steps=4, fast=True)
+        page.pump(0.3)
+        after = lesson.wait(lambda s: s["state"] in ("INTERACTING", "FEEDBACK", "NARRATING"), 20, f"{sid} after a wild drag")
+        m = after["measured"]
+        check(min(m["cm"]) > 1.0 and min(m["deg"]) > 9, f"{sid}: a wild drag off the board leaves a usable triangle (sides {[round(v, 1) for v in m['cm']]} cm, angles {[round(v) for v in m['deg']]}°)")
+        lesson.wait(lambda s: s["state"] == "INTERACTING", 30, f"{sid} interactive again after a counted miss")
+    prior = lesson.result(sid).get("attempts", 0)          # L15's wild drag is a real, counted try
+    misses = max(0, (DRAG_HELP_AFTER if sid in FAIL_THREE else 1 if sid in FAIL_ONCE else 0) - prior)
+    for n in range(misses):
+        lesson.wait(lambda s: s["state"] == "INTERACTING", 30, f"{sid} ready for try {n + 1}")
+        miss = page.evaluate("window.__learning.missTarget(0)", await_promise=False)
+        lesson.drag(miss["from"], miss["to"], steps=10)
+        fb = lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry", "assisted"), 20, f"{sid} feedback for miss {n + 1}")
+        page.pump(0.4)
+        if n == 0:
+            lesson.shot(f"{sid}-miss")
+            st = lesson.state()
+            check(st["tone"] in ("retry", None) and lesson.result(sid).get("attempts") == prior + 1, f"{sid}: a wrong drag is spoken to and counted (attempts {lesson.result(sid).get('attempts')})")
+    if sid in FAIL_THREE:
+        helped = lesson.wait(lambda s: s["feedback"] == "assisted", 30, f"{sid} help after two tries")
+        page.pump(1.2)
+        lesson.shot(f"{sid}-help")
+        done = lesson.wait(lambda s: s["state"] in ("NARRATING", "REINFORCING", "WAITING_FOR_INPUT", "TRANSITIONING") and s["feedback"] == "assisted" and s["results"].get(sid, {}).get("correct"), 40, f"{sid} helped result")
+        r = done["results"][sid]
+        check(r.get("assisted") is True and r.get("attempts") == DRAG_HELP_AFTER, f"{sid}: the second miss brings the worked answer; recorded as helped after 2 tries ({r})")
+        lesson.wait(lambda s: "vertex" in (s.get("narration") or "") or s["id"] != sid, 30, f"{sid} the explanation")
+        page.pump(1.6)
+        lesson.shot(f"{sid}-explained")
+        check(not done["praise"], f"{sid}: a helped answer is not praised")
+        return done
+    lesson.wait(lambda s: s["state"] == "INTERACTING", 30, f"{sid} interactive again for the real try")   # input is locked while feedback is spoken
     target = page.evaluate("window.__learning.dragTarget()", await_promise=False)
     lesson.drag(target["from"], target["to"], steps=18)
-    done = lesson.wait(lambda s: s["state"] in ("FEEDBACK", "NARRATING", "WAITING_FOR_INPUT", "REINFORCING") or s["id"] != state["id"], 20, f"{state['id']} goal reached")
-    page.pump(0.6)
-    lesson.shot(f"{state['id']}-achieved")
+    done = lesson.wait(lambda s: s["results"].get(sid, {}).get("correct"), 30, f"{sid} goal reached")
+    page.pump(0.8)
+    lesson.shot(f"{sid}-achieved")
+    r = lesson.result(sid)
+    check(r.get("assisted") is False and r.get("attempts") == prior + misses + 1, f"{sid}: solved by the learner in {prior + misses + 1} tries, not helped ({r})")
+    if sid in ("L07", "L09", "L15", "L17"):
+        st = lesson.wait(lambda s: s["praise"] or s["id"] != sid, 20, f"{sid} praise")
+        check(bool(st["praise"]), f"{sid}: praise shown {st['praise']}")
     return done
+
+
+def answer(lesson, sid, prompt_index=0):
+    """One question: a wrong option first (where the screen has one), then the right one."""
+    page = lesson.page
+    lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT" and any("ws-option" in b["cls"] and not b["disabled"] for b in lesson.buttons()), 90, f"{sid} options")
+    page.pump(0.3)
+    if prompt_index == 0 and sid in WRONG:
+        lesson.shot(f"{sid}-ready")
+        lesson.click_option(WRONG[sid])
+        lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry"), 20, f"{sid} wrong feedback")
+        page.pump(0.5)
+        lesson.shot(f"{sid}-wrong")
+        st = lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT", 30, f"{sid} ready again")
+        out = [b for b in lesson.buttons() if b.get("option") == WRONG[sid]]
+        check(st["id"] == sid and out and out[0]["disabled"] and "is-incorrect" in out[0]["cls"], f"{sid}: a wrong answer is shown wrong, spoken to, and stays out")
+    right = CORRECT[sid][prompt_index]
+    for _ in range(3):      # double/triple taps on the right option must not break anything
+        try:
+            lesson.click_option(right)
+        except RuntimeError:
+            break
+    lesson.wait(lambda s: s["feedback"] in ("correct", "assisted"), 30, f"{sid} correct feedback")
 
 
 def play(lesson):
     page = lesson.page
     seen = set()
     resized = False
+    last = {}            # the last points / camera seen on each screen
+    prev = None
     while True:
         state = lesson.wait(lambda s: s["id"] is not None, 30, "lesson state")
         sid, kind = state["id"], state["kind"]
         if sid not in seen:
             seen.add(sid)
             print(f"-- {sid} ({kind})")
+            if prev and (prev, sid) in KEEP_PAIRS:
+                st = lesson.wait(lambda s: s["state"] not in ("ENTERING",), 30, f"{sid} prepared")
+                a, b = last[prev]["points"], st["points"]
+                same = all(abs(a[i][j] - b[i][j]) < 0.01 for i in range(3) for j in range(2))
+                check(same, f"{prev} -> {sid}: the same triangle carries over, corners unchanged (one geometry)")
+                if (prev, sid) == ("L11", "L12"):
+                    page.pump(1.2)
+                    k1, k2 = last[prev]["camera"]["k"], lesson.state()["camera"]["k"]
+                    check(k2 < k1 - 0.01, f"L12: the camera zooms out ({k1:.2f} -> {k2:.2f}) and the shape is unchanged")
             page.pump(0.4)
             lesson.shot(f"{sid}-{kind}")
             words = page.evaluate("document.querySelector('.workshop')?.innerText || ''", await_promise=False)
             bad = [w for w in FORBIDDEN_WORDS if w in words]
-            check(not bad, f"{sid}: only the deck's wording on the card (found {bad})" if bad else f"{sid}: only the deck's wording on the card")
+            check(not bad, f"{sid}: only the lesson's wording on the card (found {bad})" if bad else f"{sid}: only the lesson's wording on the card")
         if STOP_AT and sid == STOP_AT:
             print("stopping at", sid)
             return
         if kind in TEACH_KINDS:
-            before = state["id"]
-            if sid in ("L04", "L11"):
-                walked = lesson.wait(lambda s: s["guide"] in ("walk", "walkStop", "protractor"), 60, f"{sid}: the beaver measuring at the shape")
-                page.pump(0.5)
-                lesson.shot(f"{sid}-beaver-measuring")
-                check(walked["guide"] is not None, f"{sid}: the beaver walks the shape with his tool (pose {walked['guide']})")
-            elif sid not in ("L04", "L11") and kind not in ("summary",):
-                check(page.evaluate("!document.querySelector('.guide:not([hidden])')", await_promise=False), f"{sid}: no idle beaver standing by (he only appears to measure or to explain the summary)")
             if sid == "L02" and not resized:
                 lesson.wait(lambda s: s["state"] in ("REINFORCING", "TRANSITIONING"), 60, "L02 read out")
-                for width, height in ((1280, 720), (1366, 768), (1440, 900), (1600, 900), (1920, 1080)):
+                for width, height in ((1280, 720), (1366, 768), (1024, 768), (1440, 900), (1920, 1080)):
                     page.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
                     page.pump(0.5)
                     overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth || document.documentElement.scrollHeight > window.innerHeight", await_promise=False)
@@ -310,101 +405,212 @@ def play(lesson):
                 page.send("Emulation.clearDeviceMetricsOverride")
                 page.pump(0.4)
                 resized = True
+            if kind == "measureSides":
+                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-tape.is-locked')", await_promise=False), 60, f"{sid}: the tape measure locked along a side")
+                lesson.shot(f"{sid}-tape")
+            if kind == "measureAngles":
+                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-protractor')", await_promise=False), 60, f"{sid}: the protractor on a corner")
+                page.pump(0.9)
+                lesson.shot(f"{sid}-protractor")
+            if kind == "types":
+                lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-example.is-drawn').length === 3", await_promise=False), 60, "L03: three triangles drawn")
+                lesson.shot("L03-three-drawn")
+            if kind == "bridgeAngles":
+                lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-tri .ws-angle__query:not(.ws-hidden)').length === 3", await_promise=False), 60, "T01: a ? in each corner")
+                lesson.shot("T01-question-marks")
+            if kind == "recap":
+                # Kind by kind: the reason is written on its triangle in the bridge plan, then its card flies into its slot.
+                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-bridge__note .ws-note-part.is-shown')", await_promise=False), 60, "RECAP: a reason written on the bridge")
+                page.pump(0.3)
+                lesson.shot("RECAP-explained-on-bridge")
+                lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-recap-card.is-collected').length === 6", await_promise=False), 180, "RECAP: all six cards collected")
+                page.pump(0.8)
+                lesson.shot("RECAP-collected")
+                check(page.evaluate("document.querySelectorAll('.ws-recap-card:not([hidden])').length === 6", await_promise=False), "RECAP: six cards in the row under the bridge plan")
+            check(page.evaluate("!document.querySelector('.guide, .ws-next, .workshop__header, .ws-reference')", await_promise=False), f"{sid}: no beaver, next button, header or reference card on the blueprint")
+            final = lesson.wait(lambda s: s["state"] in ("REINFORCING", "TRANSITIONING") or s["id"] != sid, 120, f"{sid} read out")
+            if final["id"] == sid:
+                last[sid] = final
             after = lesson.next(state)
-            check(page.evaluate("!document.querySelector('.ws-next, .workshop__header, .ws-chip--tool, .ws-reference')", await_promise=False), f"{sid}: no next button, header, tool tag or reference card on screen")
         elif kind == "question":
-            lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT", 60, f"{sid} options")
-            lesson.shot(f"{sid}-ready")
-            lesson.click_option(WRONG[sid])
-            reshown = lesson.wait(lambda s: s["state"] == "REINFORCING", 20, f"{sid} measurements re-shown after a wrong answer")
-            lesson.shot(f"{sid}-wrong")
-            back = lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT", 20, f"{sid} ready again")
-            check(reshown["id"] == sid and back["id"] == sid and not back.get("sub"), f"{sid}: a wrong answer re-shows the measurements and stays on the question, no extra words")
-            for _ in range(3):      # double/triple taps on the right option must not break anything
-                lesson.click_option(CORRECT[sid])
-            lesson.wait(lambda s: s["id"] != sid, 30, f"{sid} advances after the right answer")
+            answer(lesson, sid)
+            last[sid] = lesson.state()
+            lesson.wait(lambda s: s["id"] != sid, 60, f"{sid} advances after the right answer")
+        elif kind == "classify":
+            prompts = len(CORRECT[sid])
+            for q in range(prompts):
+                answer(lesson, sid, q)
+                if q + 1 < prompts:
+                    lesson.wait(lambda s, n=q + 1: len(s["tags"]) >= n, 30, f"{sid} tag {q + 1}")
+            st = lesson.wait(lambda s: len(s["tags"]) >= (2 if sid in ("L20", "CFU05") else 1), 40, f"{sid} answers kept as tags")
+            page.pump(0.6)
+            lesson.shot(f"{sid}-tagged")
+            check(st["tags"] == {"L19": ["Isosceles"], "L20": ["Isosceles", "Right-Angled"], "CFU05": ["Scalene", "Obtuse-Angled"]}[sid], f"{sid}: the chosen answers stay as tags {st['tags']}")
+            check(page.evaluate("document.querySelectorAll('.ws-options .ws-option').length === 0", await_promise=False), f"{sid}: the other options have left")
+            last[sid] = lesson.state()
+            if sid == "CFU05":
+                lesson.wait_continue(state)
+            else:
+                lesson.wait(lambda s: s["id"] != sid, 60, f"{sid} moves on")
         elif kind == "drag":
             play_drag(lesson, state)
-            if sid in ("CFU02", "CFU04", "CFU06"):
-                after = lesson.wait(lambda s: s["state"] in ("NARRATING", "REINFORCING") and s["badges"], 60, f"{sid} success badge")
-                check(len(after["badges"]) >= (2 if sid == "CFU06" else 1), f"{sid}: badge(s) shown {after['badges']}")
-                lesson.next(after)
+            if sid.startswith("CFU"):
+                after = lesson.wait(lambda s: s["badges"], 60, f"{sid} name tag")
+                check(len(after["badges"]) == 1, f"{sid}: name tag {after['badges']}")
+                lesson.wait_continue(state)
             else:
-                lesson.wait(lambda s: s["id"] != sid, 60, f"{sid} moves on to the discovery")
+                lesson.wait(lambda s: s["id"] != sid, 90, f"{sid} moves on to the discovery")
         elif kind == "sort":
             lesson.wait(lambda s: s["state"] == "INTERACTING", 60, "sort board")
             page.pump(1.0)
             lesson.shot("CFU01-ready")
             targets = page.evaluate("window.__learning.sortTargets()", await_promise=False)
-            current = targets["current"]
-            wrong = next(b for b in targets["bins"] if b != SORT_ANSWERS[current])
-            lesson.drag(targets["cards"][current], targets["bins"][wrong], steps=12)
-            page.pump(0.9)
-            check(page.evaluate("!document.querySelector('.ws-sort-card.is-placed')", await_promise=False), "CFU01: a wrong crate does not take the card")
+            first = targets["cards"][0]
+            wrong = next(b for b in targets["bins"] if b != SORT_ANSWERS[first["id"]])
+            lesson.drag(first, targets["bins"][wrong], steps=12)
+            lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry"), 20, "CFU01 wrong-tray feedback")
+            page.pump(0.4)
             lesson.shot("CFU01-wrong-drop")
-            for _ in SORT_ANSWERS:                     # the triangle on the bench goes to its crate, then the next one comes
+            check(page.evaluate("!document.querySelector('.ws-sort-card.is-sorted')", await_promise=False), "CFU01: a wrong tray does not take the card; it goes back to its place")
+            lesson.wait(lambda s: s["state"] == "INTERACTING", 30, "CFU01 open again")
+            # One card by tap-then-tap, the rest by dragging.
+            targets = page.evaluate("window.__learning.sortTargets()", await_promise=False)
+            card = targets["cards"][0]
+            page.click(card["x"], card["y"])
+            page.pump(0.3)
+            tray = targets["bins"][SORT_ANSWERS[card["id"]]]
+            page.click(tray["x"], tray["y"])
+            page.pump(0.8)
+            check(page.evaluate(f"!!document.querySelector('.ws-sort-card.is-sorted[data-card={card['id']}]')", await_promise=False), "CFU01: tap a card, then its tray, also sorts it")
+            while True:
                 targets = page.evaluate("window.__learning.sortTargets()", await_promise=False)
-                current = targets["current"]
-                lesson.drag(targets["cards"][current], targets["bins"][SORT_ANSWERS[current]], steps=12)
-                page.pump(1.9)
+                if not targets or not targets["cards"]:
+                    break
+                c = targets["cards"][0]
+                lesson.drag(c, targets["bins"][SORT_ANSWERS[c["id"]]], steps=12)
+                page.pump(0.9)
             lesson.shot("CFU01-sorted")
+            check(lesson.result("CFU01").get("attempts") == 1, f"CFU01: one wrong drop recorded ({lesson.result('CFU01')})")
             lesson.wait_continue(state)
         elif kind == "multi":
             lesson.wait(lambda s: s["state"] == "INTERACTING", 60, "multi grid")
             page.pump(1.0)
             lesson.shot("CFU03-ready")
-            check(all(b["disabled"] for b in lesson.buttons() if "CHECK" in b["text"]), "CFU03: CHECK is disabled until something is picked")
+            check(all(b["disabled"] for b in lesson.buttons() if b["text"].lower() == "check"), "CFU03: CHECK is disabled until something is picked")
             lesson.click_button(lambda b: b.get("option") == "B", "card B")
             page.pump(0.3)
-            lesson.click_button(lambda b: "CHECK" in b["text"], "CHECK")
-            lesson.wait(lambda s: s["state"] == "CHECKING", 10, "CFU03 checking")
-            st = lesson.wait(lambda s: s["state"] == "INTERACTING", 20, "CFU03 open again")
-            check(page.evaluate("!document.querySelector('.ws-pick.is-selected')", await_promise=False), "CFU03: a wrong set is cleared and the learner tries again")
+            lesson.click_button(lambda b: b["text"].lower() == "check", "CHECK")
+            lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry"), 20, "CFU03 wrong feedback")
+            page.pump(0.2)
             lesson.shot("CFU03-wrong")
-            for card in MULTI_CORRECT:
-                lesson.click_button(lambda b, c=card: b.get("option") == c, f"card {card}")
-                page.pump(0.2)
-            lesson.click_button(lambda b: "CHECK" in b["text"], "CHECK")
+            lesson.wait(lambda s: s["state"] == "INTERACTING", 30, "CFU03 open again")
+            check(page.evaluate("!document.querySelector('.ws-pick.is-selected')", await_promise=False), "CFU03: a wrong pick is cleared and the learner tries again")
+            # An incomplete set (one right card only) is also not enough.
+            lesson.click_button(lambda b: b.get("option") == "A", "card A")
+            page.pump(0.2)
+            lesson.click_button(lambda b: b["text"].lower() == "check", "CHECK")
+            lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry"), 20, "CFU03 incomplete feedback")
+            lesson.wait(lambda s: s["state"] == "INTERACTING", 30, "CFU03 open again")
+            check(page.evaluate("!!document.querySelector('.ws-pick.is-selected[data-card=A]')", await_promise=False), "CFU03: after an incomplete set the right pick stays picked")
+            lesson.click_button(lambda b: b.get("option") == "D", "card D")
+            page.pump(0.2)
+            lesson.click_button(lambda b: b["text"].lower() == "check", "CHECK")
+            st = lesson.wait(lambda s: s["results"].get("CFU03", {}).get("correct"), 30, "CFU03 correct")
+            check(st["results"]["CFU03"] == {"attempts": 3, "assisted": False, "correct": True}, f"CFU03: recorded {st['results']['CFU03']}")
             lesson.wait_continue(state)
-        elif kind == "dual":
-            lesson.wait(lambda s: s["state"] == "INTERACTING", 60, "dual card")
+        elif kind == "label":
+            lesson.wait(lambda s: s["state"] == "INTERACTING", 60, "label board")
             page.pump(1.0)
-            lesson.shot("CFU05-ready")
-            check(all(b["disabled"] for b in lesson.buttons() if "CHECK" in b["text"]), "CFU05: CHECK is disabled until both are chosen")
-            lesson.click_option("Isosceles")
-            lesson.click_option("Obtuse")
+            lesson.shot("CFU06-ready")
+            t = page.evaluate("window.__learning.labelTargets()", await_promise=False)
+            tag = t["tags"][0]
+            wrong_shape = next(sh for sh in t["shapes"] if sh["id"] != LABEL_ANSWERS[tag["id"]])
+            lesson.drag(tag, wrong_shape, steps=12)
+            lesson.wait(lambda s: s["feedback"] in ("incorrect", "retry"), 20, "CFU06 wrong feedback")
             page.pump(0.3)
-            lesson.click_button(lambda b: "CHECK" in b["text"], "CHECK")
-            lesson.wait(lambda s: s["state"] == "CHECKING", 10, "CFU05 checking")
-            lesson.wait(lambda s: s["state"] == "INTERACTING", 20, "CFU05 open again")
-            check(page.evaluate("document.querySelectorAll('.ws-dual .ws-option.is-selected').length === 1", await_promise=False), "CFU05: a half-wrong answer keeps the right half and clears the wrong one")
-            lesson.shot("CFU05-wrong")
-            lesson.click_option("Scalene")
-            page.pump(0.3)
-            lesson.click_button(lambda b: "CHECK" in b["text"], "CHECK")
-            after = lesson.wait(lambda s: len(s["badges"]) == 2, 60, "CFU05 success badges")
-            check(after["badges"] == ["SCALENE", "OBTUSE-ANGLED"], f"CFU05: badges in order {after['badges']}")
-            lesson.next(after)
-        elif kind == "summary":
-            lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-summary__big')", await_promise=False), 60, "the first summary card")
-            page.pump(1.6)
-            lesson.shot("SUMMARY-card")
-            check(page.evaluate("(() => { const g = document.querySelector('.guide'); const c = document.querySelector('.ws-summary__big'); if (!g || !c) return false; const gr = g.querySelector('.guide__frame.is-on').getBoundingClientRect(); const cr = c.getBoundingClientRect(); return gr.top < cr.top && gr.bottom > cr.top; })()", await_promise=False), "summary: the beaver peeks out from behind the card (head above its top edge)")
-            lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-summary__slot.is-filled').length >= 3", await_promise=False), 120, "three cards collected")
-            lesson.shot("SUMMARY-collecting")
-            lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT", 120, "summary CTA")
-            page.pump(0.6)
-            lesson.shot("SUMMARY-ready")
-            check(page.evaluate("document.querySelectorAll('.ws-summary__slot.is-filled').length === 6", await_promise=False), "summary: all six categories collected into the row")
-            lesson.click_button(lambda b: "ready" in b["text"], "summary CTA")
+            lesson.shot("CFU06-wrong")
+            lesson.wait(lambda s: s["state"] == "INTERACTING", 30, "CFU06 open again")
+            while True:
+                t = page.evaluate("window.__learning.labelTargets()", await_promise=False)
+                if not t or not t["tags"]:
+                    break
+                tag = t["tags"][0]
+                shape = next(sh for sh in t["shapes"] if sh["id"] == LABEL_ANSWERS[tag["id"]])
+                lesson.drag(tag, shape, steps=12)
+                page.pump(0.8)
+            placed = page.evaluate("[...document.querySelectorAll('.ws-label-card')].map((c) => [c.dataset.shape, [...c.querySelectorAll('.ws-slot .ws-tag')].map((t) => t.dataset.tag)])", await_promise=False)
+            check(dict((k, sorted(v)) for k, v in placed) == {"P": ["right", "scalene"], "Q": ["isosceles", "obtuse"]}, f"CFU06: two tags on each triangle {placed}")
+            lesson.wait_continue(state)
+        elif kind == "handoff":
+            lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-bridge.is-drawn')", await_promise=False), 60, "the bridge drawn on the blueprint")
+            page.pump(0.8)
+            lesson.shot("SUMMARY-bridge")
+            lesson.wait(lambda s: s["state"] == "WAITING_FOR_INPUT", 60, "the call to action")
+            page.pump(0.4)
+            lesson.shot("SUMMARY-cta")
+            # A collected card tapped: its explanation again, on the bridge and in the beaver's voice.
+            card = page.evaluate("(() => { const c = document.querySelector('.ws-recap-card--isosceles'); if (!c || c.disabled) return null; const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()", await_promise=False)
+            check(card is not None, "SUMMARY: the collected cards can be tapped")
+            if card:
+                page.click(card["x"], card["y"])
+                lesson.wait(lambda s: "isosceles. two sides are equal" in (s.get("narration") or "").lower() and page.evaluate("!!document.querySelector('.ws-bridge__note .ws-figure__label.is-shown') && !!document.querySelector('.ws-recap-card--isosceles.is-lit')", await_promise=False), 30, "SUMMARY: the tapped card explained again")
+                page.pump(0.6)
+                lesson.shot("SUMMARY-card-replay")
+                check(page.evaluate("[...document.querySelectorAll('.ws-bridge__note .ws-figure__label')].map((t) => t.textContent).sort().join(',') === '11 m,19 m,19 m'", await_promise=False), "SUMMARY: the isosceles panel's lengths on the bridge (19 m, 19 m, 11 m)")
+            lesson.click_button(lambda b: "build the bridge" in b["text"].lower(), "Build the bridge")
+            page.wait_for("!!document.querySelector('.workshop.is-lowering, .workshop.is-lowered')", timeout=20, label="the blueprint rolls away")
+            page.pump(0.5)
+            lesson.shot("SUMMARY-roll-away")
             page.wait_for("!!document.querySelector('.howto-card, .learning-replay')", timeout=60, label="the game (or the replay button) after the workshop")
             page.pump(1.2)
             lesson.shot("back-to-game")
-            check(page.evaluate("!document.querySelector('.workshop') && !document.querySelector('.learning-backdrop')", await_promise=False), "the card and the workshop backdrop are gone once the scene resumes")
+            check(page.evaluate("!document.querySelector('.workshop') && !document.querySelector('.learning-backdrop')", await_promise=False), "the blueprint and the worktable are gone once the scene resumes")
             check(page.evaluate("!!document.querySelector('#crane .builder:not([hidden])')", await_promise=False), "the beaver is back in the cab")
+            after_lesson(lesson)
             return
         else:
             raise RuntimeError(f"unhandled kind {kind}")
+        prev = sid
+        if sid not in last:
+            last[sid] = lesson.state()
+
+
+def after_lesson(lesson):
+    """The gates after the lesson: mute, replay, and the review panel's navigation (D key, list, Back, Next)."""
+    page = lesson.page
+    mute = "(() => { const b = document.getElementById('mute'); return b ? b.getAttribute('aria-pressed') : null; })()"
+    before = page.evaluate(mute, await_promise=False)
+    page.click_selector("#mute")
+    page.pump(0.3)
+    toggled = page.evaluate(mute, await_promise=False)
+    page.click_selector("#mute")
+    page.pump(0.3)
+    back = page.evaluate(mute, await_promise=False)
+    check(before == "false" and toggled == "true" and back == "false", f"mute: the sound button mutes and unmutes ({before} -> {toggled} -> {back})")
+    if not page.evaluate("!!document.querySelector('.learning-replay')", await_promise=False):
+        print("  note: no replay button (the game took over); replay not tested here")
+        return
+    lesson.shot("replay-button")
+    page.click_selector(".learning-replay")
+    page.wait_for("!!document.querySelector('.workshop.is-up')", timeout=40, label="the blueprint again after Learn again")
+    lesson.wait(lambda s: s["id"] == "L01", 20, "replay starts at L01")
+    check(lesson.state()["id"] == "L01", "replay: Learn again runs the lesson from L01")
+    # The review panel: the D key opens it; the list jumps, Back and Next step one screen.
+    page.key("d", "KeyD")
+    page.wait_for("!!document.querySelector('.ws-debug')", timeout=10, label="the review panel (D key)")
+    page.evaluate("(() => { const s = document.querySelector('.ws-debug select'); s.value = 'L22'; s.dispatchEvent(new Event('change')); })()", await_promise=False)
+    lesson.wait(lambda s: s["id"] == "L22", 20, "jump to L22")
+    page.pump(1.0)
+    lesson.shot("debug-L22")
+    page.click_selector('.ws-debug [data-act="next"]')
+    lesson.wait(lambda s: s["id"] == "CFU05", 20, "Next -> CFU05")
+    page.click_selector('.ws-debug [data-act="back"]')
+    lesson.wait(lambda s: s["id"] == "L22", 20, "Back -> L22")
+    tags = lesson.state()["tags"]
+    check(lesson.state()["id"] == "L22" and tags == ["Isosceles", "Right-Angled"], f"debug: list jump, Next and Back land on the right screens; L22 rebuilds its tags ({tags})")
+    page.key("d", "KeyD")
+    page.pump(0.4)
+    check(page.evaluate("!document.querySelector('.ws-debug')", await_promise=False), "debug: the D key closes the panel")
 
 
 def open_game(profile):
@@ -432,8 +638,13 @@ def run():
     lesson = Lesson(page)
     started = time.time()
     try:
-        page.wait_for("!!document.querySelector('.start-button')", timeout=20, label="Start")
+        page.wait_for("!!document.querySelector('.title-scene .start-button')", timeout=20, label="Play")
+        page.pump(1.6)
+        lesson.shot("00-title")
+        check(page.evaluate("(() => { const s = document.querySelector('.title-mark').getBoundingClientRect(); const p = document.querySelector('.start-button').getBoundingClientRect(); return Math.abs((s.left + s.right) / 2 - (p.left + p.right) / 2) < 2; })()", await_promise=False), "title: the sign and Play share one centre line")
         page.click_selector(".start-button")
+        page.pump(0.6)
+        lesson.shot("00-title-push-in")
         # The hook: a frame is tried on the bridge, does not fit and drops into the canal; he needs to learn first.
         page.wait_for("!!document.querySelector('.claw-cargo .triangle')", timeout=40, label="the operator lifts a frame")
         page.pump(0.8)
@@ -448,7 +659,7 @@ def run():
         page.pump(0.6)
         lesson.shot("00-hook-explore")
         page.wait_for("!!document.querySelector('.workshop.is-up')", timeout=40, label="the board is up")
-        check(page.evaluate("!!document.querySelector('#crane .builder[hidden]') && !!document.querySelector('.learning-backdrop.is-on')", await_promise=False), "the operator climbed down into the workshop: cab empty, workshop backdrop on")
+        check(page.evaluate("!!document.querySelector('#crane .builder[hidden]') && !!document.querySelector('.learning-backdrop.is-on')", await_promise=False), "the scene settles on the worktable: cab empty, worktable on")
         play(lesson)
     except Exception as error:
         failures.append(f"exception: {error}")
