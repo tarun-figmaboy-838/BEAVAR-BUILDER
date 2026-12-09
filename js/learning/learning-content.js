@@ -21,6 +21,15 @@ export const LEARNING_COPY = Object.freeze({
     /** At the crew's huddle after the lesson, the blueprint rolled up: on to the bridge. */
     wrapUp: "The plan is ready. Now let's build the bridge!",
   },
+  /** The crew's huddle before the lesson (js/learning/workshop-intro.js): who speaks (builder, left = blue hat,
+   *  right = red hat) and what, one bubble at a time. Not in SPOKEN_LINES: the crew are not the beaver's studio voice,
+   *  so these are shown at a reading pace (no clip) until each speaker has a recorded voice. */
+  huddle: Object.freeze([
+    Object.freeze({ speaker: 'builder', text: "Here's the plan for our bridge, team." }),
+    Object.freeze({ speaker: 'left', text: "Wow, it's full of triangles!" }),
+    Object.freeze({ speaker: 'right', text: 'Are all the triangles the same?' }),
+    Object.freeze({ speaker: 'builder', text: "No! Let's study them on the blueprint." }),
+  ]),
   check: 'Check',
   continue: 'Continue',
   praise: Object.freeze(['Great job!', 'Amazing work!']),

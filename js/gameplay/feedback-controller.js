@@ -114,25 +114,29 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
      * The builder speaks from the cab: the bubble's tail points at him wherever the camera is,
      * words appear at the voice's pace, and the beaver talks.
      */
-    showBubble(text, { anchor } = {}) {
+    showBubble(text, { anchor, speaker = 'builder', tail = { at: 0.12, lean: -1 }, className = '' } = {}) {
       this.hideBubble({ instant: true });
       bubbleEl = document.createElement('div');
-      bubbleEl.className = 'speech-bubble speech-bubble--cab';
+      bubbleEl.className = `speech-bubble ${className || 'speech-bubble--cab'}`;
       bubbleEl.innerHTML = '<svg class="speech-bubble__shape" aria-hidden="true"><path class="speech-bubble__face"/></svg><p class="speech-bubble__text"></p>';
       overlaysEl.appendChild(bubbleEl);
-      const finished = speakAndType(bubbleEl.querySelector('.speech-bubble__text'), text, { speaker: 'builder' });
+      const finished = speakAndType(bubbleEl.querySelector('.speech-bubble__text'), text, { speaker });
       // Hug the words: shrink the box to its widest wrapped line, so no empty margin is left at the sides.
       hugWords(bubbleEl, bubbleEl.querySelector('.speech-bubble__text'));
       // The words decide the box; the outline is drawn for it, and the tail's tip is put on the anchor
       // (the operator's mouth, just outside the cab glass), so the bubble sits up and to the right.
-      const tip = fitBubble(bubbleEl.querySelector('.speech-bubble__shape'), bubbleEl, { at: 0.12, lean: -1 });
+      // tail.bottom: the body stays above this line (stage px) and the tail reaches down from it to the anchor.
+      const shape = anchor && tail.bottom != null
+        ? { ...tail, len: anchor.y - Math.max(tail.bottom, 24 + bubbleEl.offsetHeight) }
+        : tail;
+      const tip = fitBubble(bubbleEl.querySelector('.speech-bubble__shape'), bubbleEl, shape);
       if (anchor) {
         bubbleEl.style.left = `${Math.round(anchor.x - tip[0])}px`;
         bubbleEl.style.top = `${Math.round(Math.max(24, anchor.y - tip[1]))}px`;
         bubbleEl.style.transformOrigin = `${Math.round(tip[0])}px ${Math.round(tip[1])}px`;
       }
       playClassAnimation(bubbleEl, 'is-entering', 620);
-      builder?.talkUntil(finished);
+      if (speaker === 'builder') builder?.talkUntil(finished);
       return { element: bubbleEl, finished };
     },
     async hideBubble({ instant = false } = {}) {

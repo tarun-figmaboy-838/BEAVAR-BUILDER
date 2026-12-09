@@ -84,6 +84,13 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
         els.platform.classList.add('is-away');
         await playWorkshopIntro({
           hostEl: els.workshop, audio, signal: scope.signal,
+          lines: LEARNING_COPY.huddle,
+          say: async (text, options) => {
+            const line = feedback.showBubble(text, options);
+            await line.finished;
+            await feedback.hideBubble();
+          },
+          hush: () => { voice.stop(); feedback.hideBubble({ instant: true }); },
           onOverhead: async ({ settle }) => {
             await enterWorkshop({ settle, under: true });
             board.ready();
@@ -112,8 +119,8 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
       await playWorkshopOutro({
         hostEl: els.stage, beforeEl: els.hud, tableEl: backdrop, audio, signal: scope.signal,
         line: LEARNING_COPY.beaver.wrapUp,
-        say: async (text, anchor) => {
-          const line = feedback.showBubble(text, { anchor });
+        say: async (text, options) => {
+          const line = feedback.showBubble(text, options);
           await line.finished;
           await feedback.hideBubble();
         },

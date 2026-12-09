@@ -5,7 +5,9 @@ import { wait, prefersReducedMotion } from '../core/motion.js';
  *
  * The way in (playWorkshopIntro):
  *   1. the huddle: one painted scene (Figma AI, assets/images/huddle/scene.webp): the title's crew trio at the site
- *      worktable on the quay, the builder pointing at the blueprint, the navy truss bridge across the canal;
+ *      worktable on the quay, the builder pointing at the blueprint, the navy truss bridge across the canal; they
+ *      talk the plan through (LEARNING_COPY.huddle), one speech bubble at a time over each speaker's head, while
+ *      the camera eases in;
  *   2. the push: the camera moves in on the blueprint (a flat 2D move, no tilt of the picture), and the top-down
  *      worktable backdrop takes over under it;
  *   3. hand-off: the caller lays the rolled blueprint on the table and unrolls it (workshop-board.js).
@@ -31,9 +33,26 @@ const OVERHEAD = pose(-257, 0, 0, 1.9, 4);
 const BRIDGE = { x: 933, y: 168, zoom: 2.2 };
 const ORIGIN = { x: 960, y: 0.72 * 1080 };
 const AT_BRIDGE = pose(540 - ORIGIN.y - BRIDGE.zoom * (BRIDGE.y - ORIGIN.y), 0, 0, BRIDGE.zoom, 960 - ORIGIN.x - BRIDGE.zoom * (BRIDGE.x - ORIGIN.x));
-/** The builder's line comes from his mouth (stage px, at the huddle's push-in). */
-const BUILDER_MOUTH = { x: 958, y: 371 };
+/** The outro's push-in while the builder speaks. */
 const TALK_ZOOM = 1.1;
+/** The huddle's talkers and their bubbles (stage px in the scene at zoom 1). Each bubble sits in the sky above the
+ *  heads (its body no lower than `bottom`) and its tail reaches down past the helmet to the speaker's mouth (`tip`,
+ *  just outside the face), so it is clear who speaks and no bubble covers a face. */
+const SPEAKERS = Object.freeze({
+  builder: { tip: { x: 1058, y: 352 }, bottom: 160, tail: { at: 0.12, lean: -1 } },
+  left: { tip: { x: 528, y: 445 }, bottom: 200, tail: { at: 0.88, lean: -1 } },
+  right: { tip: { x: 1278, y: 438 }, bottom: 182, tail: { at: 0.12, lean: -1 } },
+});
+/** One speaker's bubble options at `zoom`. */
+const bubbleAt = (who, zoom) => ({
+  anchor: atZoom(who.tip, zoom),
+  tail: { ...who.tail, bottom: atZoom({ x: 0, y: who.bottom }, zoom).y },
+  className: 'speech-bubble--huddle',
+});
+/** The camera eases in this far, at a steady rate, while they talk. */
+const TALK_PUSH = { zoom: 1.06, ms: 14000 };
+/** Where a point of the scene is at `zoom` (the rig scales about ORIGIN). */
+const atZoom = (p, zoom) => ({ x: Math.round(ORIGIN.x + zoom * (p.x - ORIGIN.x)), y: Math.round(ORIGIN.y + zoom * (p.y - ORIGIN.y)) });
 
 /** The huddle layer: the site, the crew round the table, a Skip button. `beforeEl`: mount it before this child of
  *  `hostEl` (the outro sits on the stage, out of the camera's reach, under the HUD and the speech bubble). */
@@ -75,7 +94,13 @@ function mountHuddle({ hostEl, beforeEl = null, audio, signal, className = '' })
   return huddle;
 }
 
-export async function playWorkshopIntro({ hostEl, audio, signal, onOverhead }) {
+/**
+ *   lines        the huddle's talk ([{ speaker: 'builder' | 'left' | 'right', text }]);
+ *   say(text, { anchor, speaker, tail })  shows one line in a speech bubble (resolves when spoken and gone);
+ *   hush()       stops the talk at once (Skip);
+ *   onOverhead() the drone is over the table: put the worktable under the cutscene.
+ */
+export async function playWorkshopIntro({ hostEl, audio, signal, lines = [], say, hush, onOverhead }) {
   const huddle = mountHuddle({ hostEl, audio, signal });
   const { layer, rig, run } = huddle;
   const both = huddle.signal;
@@ -85,18 +110,32 @@ export async function playWorkshopIntro({ hostEl, audio, signal, onOverhead }) {
     await wait(30, both);
     layer.classList.add('is-on');
     audio?.play?.('whoosh');
-    if (reduced) {
-      await wait(1600, both);
+    // 1. The huddle: they talk the plan through, a bubble at a time, while the camera eases in at a steady rate
+    //    (so each bubble's tail points at the speaker where he is right then).
+    const talking = lines.length && say;
+    const push = reduced ? null : rig.animate([{ transform: pose(0, 0, 0, 1) }, { transform: pose(0, 0, 0, TALK_PUSH.zoom) }],
+      { duration: talking ? TALK_PUSH.ms : HUDDLE_MS, easing: talking ? 'linear' : 'ease-in-out', fill: 'forwards' });
+    if (push) huddle.animations.push(push);
+    const zoomNow = () => (push ? 1 + (TALK_PUSH.zoom - 1) * Math.min(1, (push.currentTime ?? 0) / push.effect.getTiming().duration) : 1);
+    if (talking) {
+      await Promise.race([wait(reduced ? 300 : 700, both), huddle.aborted]);
+      for (const { speaker, text } of lines) {
+        const who = SPEAKERS[speaker] ?? SPEAKERS.builder;
+        await Promise.race([say(text, { ...bubbleAt(who, zoomNow()), speaker: speaker === 'builder' ? 'builder' : 'crew' }), huddle.aborted]);
+        await Promise.race([wait(220, both), huddle.aborted]);
+      }
     } else {
-      // 1. The huddle: a slow push-in while they talk the plan through.
-      run(rig, [{ transform: pose(0, 0, 0, 1) }, { transform: EYE_LEVEL }], { duration: HUDDLE_MS, easing: 'ease-in-out' });
-      await wait(HUDDLE_MS, both);
-      // 2. The push: in on the blueprint. Halfway in, the top-down table is already under the cutscene (settling
-      //    in), and the cutscene fades off it: one continuous move, never an empty frame.
+      await wait(reduced ? 1600 : HUDDLE_MS, both);
+    }
+    if (!reduced) {
+      // 2. The push: in on the blueprint, from wherever the talk left the camera. Halfway in, the top-down table is
+      //    already under the cutscene (settling in), and the cutscene fades off it: one continuous move.
+      const from = pose(0, 0, 0, zoomNow());
+      push.pause();
       audio?.play?.('whoosh');
       layer.classList.add('is-flying');
       const arc = run(rig, [
-        { transform: EYE_LEVEL, filter: 'blur(0px)' },
+        { transform: from, filter: 'blur(0px)' },
         { transform: RISING, filter: 'blur(0px)', offset: 0.45 },
         { transform: OVERHEAD, filter: 'blur(3px)' },
       ], { duration: ARC_MS, easing: 'cubic-bezier(0.45, 0.05, 0.3, 1)' });
@@ -106,6 +145,7 @@ export async function playWorkshopIntro({ hostEl, audio, signal, onOverhead }) {
       await Promise.race([arc, huddle.aborted]);
     }
   } catch (error) {
+    hush?.();                                          // Skip (or leaving): the talk stops at once
     if (!huddle.skipped && signal?.aborted) {
       huddle.cleanup();
       throw error;
@@ -126,7 +166,7 @@ export async function playWorkshopIntro({ hostEl, audio, signal, onOverhead }) {
  * caller's camera can move the site under it.
  *   tableEl     the worktable backdrop: it tilts away as the drone comes back down;
  *   onCovered() the huddle covers the stage: take the table away and set the site up under it (camera zoomed in);
- *   say(text, anchor) the builder's line in a speech bubble (resolves when spoken); hush() stops it (Skip);
+ *   say(text, options) the builder's line in a speech bubble (resolves when spoken); hush() stops it (Skip);
  *   onSite()    the huddle starts to fade off the site: pull the camera back out.
  */
 export async function playWorkshopOutro({ hostEl, beforeEl, tableEl, audio, signal, line, say, hush, onCovered, onSite }) {
@@ -165,20 +205,23 @@ export async function playWorkshopOutro({ hostEl, beforeEl, tableEl, audio, sign
     }
     await covered;
     // 2. The plan is done: a slow push-in while the builder says so.
-    if (!reduced) run(rig, [{ transform: EYE_LEVEL }, { transform: pose(0, 0, 0, TALK_ZOOM) }], { duration: 5200, easing: 'ease-in-out' });
-    const mouth = reduced ? BUILDER_MOUTH : {
-      x: ORIGIN.x + TALK_ZOOM * (BUILDER_MOUTH.x - ORIGIN.x), y: ORIGIN.y + TALK_ZOOM * (BUILDER_MOUTH.y - ORIGIN.y),
-    };
+    //    A steady push, so the tail is put on his mouth where it is when the bubble comes.
+    const talk = reduced ? null : rig.animate([{ transform: EYE_LEVEL }, { transform: pose(0, 0, 0, TALK_ZOOM) }],
+      { duration: 5200, easing: 'linear', fill: 'forwards' });
+    if (talk) huddle.animations.push(talk);
+    const zoomNow = () => (talk ? 1.05 + (TALK_ZOOM - 1.05) * Math.min(1, (talk.currentTime ?? 0) / 5200) : 1);
     await Promise.race([wait(500, both), huddle.aborted]);
-    await Promise.race([say?.(line, mouth), huddle.aborted]);
+    await Promise.race([say?.(line, { ...bubbleAt(SPEAKERS.builder, zoomNow()), speaker: 'builder' }), huddle.aborted]);
     await Promise.race([wait(400, both), huddle.aborted]);
     // 3. On to the bridge: the drone pushes in toward the bridge behind them; halfway, the huddle fades off the
     //    site and the caller's camera pulls back out from its bridge (zoom in, zoom out: one move).
     if (!reduced) {
       audio?.play?.('whoosh');
       layer.classList.add('is-flying');
+      const from = pose(0, 0, 0, zoomNow());
+      talk.pause();
       const push = run(rig, [
-        { transform: pose(0, 0, 0, TALK_ZOOM), filter: 'blur(0px)' },
+        { transform: from, filter: 'blur(0px)' },
         { transform: AT_BRIDGE, filter: 'blur(2px)' },
       ], { duration: ON_TO_SITE_MS, easing: 'cubic-bezier(0.55, 0, 0.7, 0.45)' });
       await Promise.race([wait(ON_TO_SITE_MS * 0.4, both), huddle.aborted]);
