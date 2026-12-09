@@ -588,7 +588,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 500);
     // Pulled out at an even pace (a soft start and a soft stop, no long crawl at the end that reads as stuck).
     audio?.play('tapeOut', { seconds: 1.5 });
-    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: setOut });
+    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * t) });   // t runs 0..1: the blade's px out
     setOut(length);
     audio?.play('tapeLock');
     group.classList.add('is-locked');
