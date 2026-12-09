@@ -415,10 +415,11 @@ export function createTriangleCanvas({ host, width, height, audio }) {
   function queueLight(key, duration, run) {
     if (reduced()) return;
     const now = performance.now();
-    if ((lightKeys.get(key) ?? 0) > now) return;
+    const keys = Array.isArray(key) ? key : [key];
+    if (keys.every((k) => (lightKeys.get(k) ?? 0) > now)) return;
     const start = Math.max(now, lightsFreeAt);
     lightsFreeAt = start + duration;
-    lightKeys.set(key, lightsFreeAt);
+    keys.forEach((k) => lightKeys.set(k, lightsFreeAt));
     const timer = setTimeout(() => {
       lightTimers.delete(timer);
       runningUntil = performance.now() + duration;
@@ -443,6 +444,18 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
       runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), duration);
       playClassAnimation(sideLabels[index].group, 'is-pulse', 700);
+    });
+  }
+  /** One light along several sides AT ONCE (a pair of equal sides, or all three): they read as one group, and the
+   *  group is never cut short by the next word's light (one side of a pair lit, the other not, read as random). */
+  function traceSidesTogether(indices, { duration = TRACE_SIDE_MS } = {}) {
+    if (!indices.length) return;
+    queueLight(indices.map((i) => `side${i}`), duration, () => {
+      for (const index of indices) {
+        const [a, b] = isClockwise() ? [points[index], points[(index + 1) % 3]] : [points[(index + 1) % 3], points[index]];
+        runTrace(svgEl('line', { class: 'ws-trace', x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]), pathLength: 1 }), duration);
+        playClassAnimation(sideLabels[index].group, 'is-pulse', 700);
+      }
     });
   }
   /** The same light round the mark of corner i (along the square's two edges on a right angle); its value pops. */
@@ -844,11 +857,13 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     /** Names some sides: they stand out, the others step back, and a light runs along each named one. */
     /** The lights' timing, so the flow waits for one to finish before the next starts. */
     traceMs: Object.freeze({ side: TRACE_SIDE_MS, corner: TRACE_CORNER_MS }),
-    emphasiseSides(indices) {
+    /** `together`: one light along all of them at once (a group named in one word: "isosceles", "scalene"). */
+    emphasiseSides(indices, { together = false } = {}) {
       sides.forEach((s, i) => s.group.classList.toggle('is-emphasis', indices.includes(i)));
       sideLabels.forEach((l, i) => l.group.classList.toggle('is-emphasis', indices.includes(i)));
       tri.classList.toggle('is-focusing', indices.length > 0);
-      clockwise(indices).forEach((i) => traceSide(i));     // queued: one after another, clockwise
+      if (together) traceSidesTogether(indices);
+      else clockwise(indices).forEach((i) => traceSide(i));     // queued: one after another, clockwise
     },
     emphasiseAngles(indices) {
       angles.forEach((a, i) => angleClass(a, 'is-emphasis', indices.includes(i)));

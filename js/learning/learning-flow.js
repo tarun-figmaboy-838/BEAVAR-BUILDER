@@ -357,6 +357,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   }
   const optionEl = (options, text) => [...options.element.querySelectorAll('.ws-option')].find((b) => b.textContent.trim() === text);
   async function pulseLabelsInOrder(indices, gapMs = canvas.traceMs.side + 80) {     // one light at a time
+    gapMs = Math.max(gapMs, canvas.traceMs.side + 80);   // each bloop with its own side's light, never ahead of it
     for (const i of indices) {
       canvas.pulseSide(i);
       canvas.pulseSideLabel(i);
@@ -365,6 +366,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     }
   }
   async function pulseAnglesInOrder(indices, gapMs = canvas.traceMs.corner + 80) {
+    gapMs = Math.max(gapMs, canvas.traceMs.corner + 80);
     for (const i of indices) {
       canvas.pulseAngle(i);
       audio.play('bloop');
@@ -377,7 +379,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     const m = canvas.measured;
     if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER);
     else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER);
-    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices()); }
+    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices(), { together: true }); audio.play('bloop'); await pause(canvas.traceMs.side + 80); }
     else if (kind === 'rightAngle' && m.rightAt >= 0) { canvas.emphasiseAngles([m.rightAt]); await pulseAnglesInOrder([m.rightAt]); }
     else if (kind === 'obtuseAngle' && m.obtuseAt >= 0) { canvas.emphasiseAngles([m.obtuseAt]); await pulseAnglesInOrder([m.obtuseAt]); }
     await pause(200);
@@ -516,8 +518,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   async function showGoal(goal, gapMs = 320) {
     const m = canvas.measured;
     if (goal === 'isosceles' || goal === 'equilateral') {
-      canvas.emphasiseSides(equalSideIndices());
-      await pulseLabelsInOrder(equalSideIndices(), gapMs);
+      canvas.emphasiseSides(equalSideIndices(), { together: true });   // the equal sides lit as one pair
+      audio.play('bloop');
+      await pause(Math.max(gapMs, canvas.traceMs.side + 80));
     } else if (goal === 'right' && m.rightAt >= 0) {
       canvas.emphasiseAngles([m.rightAt]);
       await pulseAnglesInOrder([m.rightAt], gapMs);
@@ -667,8 +670,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       };
       let comparing = Promise.resolve();
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
+        // Only the corner being compared is lit (a light round all three on "acute" ran over the comparisons: lights
+        // at corners nobody was looking at).
         { phrase: 'All three angles', run: () => { comparing = eachAngle(); } },
-        { phrase: 'acute', run: () => canvas.emphasiseAngles([0, 1, 2]) },      // the light goes round the corners one by one
       ] });
       setState('NARRATING');
       await withSignal(spoken.finished, signal());
@@ -718,9 +722,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
           }
         }
         if (screen.highlightEqual) {
-          const equal = equalSideIndices();
-          canvas.emphasiseSides(equal);
-          await pulseLabelsInOrder(equal);
+          canvas.emphasiseSides(equalSideIndices(), { together: true });   // the equal sides lit as one group
+          audio.play('bloop');
+          await pause(canvas.traceMs.side + 80);
         }
         if (screen.highlightAngles) {
           const which = screen.highlightAngles === 'right' ? [m.rightAt] : screen.highlightAngles === 'obtuse' ? [m.obtuseAt] : screen.highlightAngles;
@@ -1026,7 +1030,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (screen.success) {
         const m = canvas.measured;
         const cues = [];
-        if (screen.success.cues?.sides) cues.push({ phrase: screen.success.cues.sides, run: () => { canvas.emphasiseSides([0, 1, 2]); dock.pulse(0); } });
+        if (screen.success.cues?.sides) cues.push({ phrase: screen.success.cues.sides, run: () => { canvas.emphasiseSides(m.equalSides.some(Boolean) ? equalSideIndices() : [0, 1, 2], { together: true }); dock.pulse(0); } });
         if (screen.success.cues?.angles) cues.push({ phrase: screen.success.cues.angles, run: () => { canvas.clearEmphasis(); if (m.obtuseAt >= 0) canvas.emphasiseAngles([m.obtuseAt]); else if (m.rightAt >= 0) canvas.emphasiseAngles([m.rightAt]); dock.pulse(1); } });
         if (screen.id.startsWith('CFU') && !assisted) checkpointCheer();
         await narrate(screen.success.narration, { tone: 'correct', cues });
@@ -1045,7 +1049,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await dock.moveTo({ left: Math.round(box.cx), top: Math.round(Math.min(VIEW.height - 58, box.bottom + belowLabels())) }, { row: true });
       const m = canvas.measured;
       await narrate(screen.narration, { focus: screen.focus, cues: [
-        { phrase: screen.cues.sides, run: () => { canvas.clearEmphasis(); canvas.emphasiseSides(equalSideIndices()); equalSideIndices().forEach((i) => canvas.pulseSideLabel(i)); dock.pulse(0); audio.play('bloop'); } },
+        { phrase: screen.cues.sides, run: () => { canvas.clearEmphasis(); canvas.emphasiseSides(equalSideIndices(), { together: true }); dock.pulse(0); audio.play('bloop'); } },
         { phrase: screen.cues.angles, run: () => { canvas.clearEmphasis(); if (m.rightAt >= 0) { canvas.emphasiseAngles([m.rightAt]); canvas.pulseAngle(m.rightAt); } dock.pulse(1); audio.play('bloop'); } },
       ] });
       await pause(400);
