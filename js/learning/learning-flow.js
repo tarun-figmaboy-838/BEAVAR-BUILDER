@@ -170,7 +170,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     const to = cameraFor(ROOM.center);
     const at = canvas.camera;
     if (Math.abs(at.k - to.k) < 0.004 && Math.abs(at.tx - to.tx) < 1 && Math.abs(at.ty - to.ty) < 1) return;
-    await canvas.moveCamera(to, { duration: 700, signal: signal() });
+    await canvas.moveCamera(to, { duration: 900, signal: signal() });
   }
   /**
    * What the camera must keep in view: the triangle, and on a drag screen also the spot the guided corner has to
@@ -305,7 +305,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     setTimeout(() => audio.play('sparkle'), reduced() ? 0 : 600);
   }
   const optionEl = (options, text) => [...options.element.querySelectorAll('.ws-option')].find((b) => b.textContent.trim() === text);
-  async function pulseLabelsInOrder(indices, gapMs = 600) {
+  async function pulseLabelsInOrder(indices, gapMs = 750) {
     for (const i of indices) {
       canvas.pulseSide(i);
       canvas.pulseSideLabel(i);
@@ -313,7 +313,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await pause(gapMs);
     }
   }
-  async function pulseAnglesInOrder(indices, gapMs = 600) {
+  async function pulseAnglesInOrder(indices, gapMs = 750) {
     for (const i of indices) {
       canvas.pulseAngle(i);
       audio.play('bloop');
@@ -326,7 +326,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     const m = canvas.measured;
     if (kind === 'sides') await pulseLabelsInOrder(SIDE_ORDER, 480);
     else if (kind === 'angles') await pulseAnglesInOrder(CORNER_ORDER, 480);
-    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices(), 480); }
+    else if (kind === 'equalSides') { canvas.emphasiseSides(equalSideIndices()); await pulseLabelsInOrder(equalSideIndices(), 750); }
     else if (kind === 'rightAngle' && m.rightAt >= 0) { canvas.emphasiseAngles([m.rightAt]); await pulseAnglesInOrder([m.rightAt]); }
     else if (kind === 'obtuseAngle' && m.obtuseAt >= 0) { canvas.emphasiseAngles([m.obtuseAt]); await pulseAnglesInOrder([m.obtuseAt]); }
     await pause(200);
@@ -543,7 +543,6 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await withSignal(counting, signal());
       await pause(300);
       canvas.clearEmphasis();
-      canvas.pulseAll();
       await settle(screen.narration);
       canvas.clearChips();
     },
@@ -571,7 +570,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await narrate(screen.narration, { focus: screen.focus });
       for (const i of SIDE_ORDER) {
         await canvas.measureSide(i, { signal: signal() });
-        await pause(240);
+        await pause(450);
       }
       await settle(screen.narration);
     },
@@ -595,7 +594,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await narrate(screen.narration, { focus: screen.focus });
       for (const i of CORNER_ORDER) {
         await canvas.measureAngle(i, { signal: signal() });
-        await pause(240);
+        await pause(450);
       }
       canvas.setVisible({ questionMarks: false });
       await settle(screen.narration);
@@ -609,7 +608,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
           canvas.emphasiseAngles([i]);
           canvas.pulseAngle(i);
           audio.play('bloop');
-          await canvas.compare90(i, { signal: signal(), holdMs: 650 });
+          await canvas.compare90(i, { signal: signal(), holdMs: 1000 });
         }
         canvas.clearEmphasis();
       };
@@ -661,18 +660,18 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
             canvas.pulseSide(i);
             canvas.pulseSideLabel(i);
             audio.play('bloop');
-            await pause(480);
+            await pause(720);
           }
         }
         if (screen.highlightEqual) {
           const equal = equalSideIndices();
           canvas.emphasiseSides(equal);
-          await pulseLabelsInOrder(equal, 460);
+          await pulseLabelsInOrder(equal, 720);
         }
         if (screen.highlightAngles) {
           const which = screen.highlightAngles === 'right' ? [m.rightAt] : screen.highlightAngles === 'obtuse' ? [m.obtuseAt] : screen.highlightAngles;
           canvas.emphasiseAngles(which.filter((i) => i >= 0));
-          await pulseAnglesInOrder(which.filter((i) => i >= 0), 460);
+          await pulseAnglesInOrder(which.filter((i) => i >= 0), 720);
         }
       };
       const cues = [
@@ -1120,7 +1119,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (view?.bridge.element.isConnected) {
         view.bridge.focus(null);
         view.recap.unlight();
-        drawing = view.bridge.drawRest({ audio, ms: 60 });      // a recap left early: its frame is completed first
+        drawing = view.bridge.drawRest({ audio, ms: 110 });      // a recap left early: its frame is completed first
         // Room for the call to action: the plan eases a little smaller and the cards move up under it.
         view.bridge.setScale(BRIDGE_PLAN.roomy.scale);
         view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop);
@@ -1129,7 +1128,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         view.recap.collectAll();
         view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { ms: 0 });
         view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop, { ms: 0 });
-        drawing = view.bridge.draw({ audio, perMemberMs: 60 });
+        drawing = view.bridge.draw({ audio, perMemberMs: 110 });
       }
       await narrate(first, { focus: 'triangle frames' });
       await withSignal(drawing, signal());
@@ -1214,7 +1213,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       canvas.setVisible({ angleArcs: [...asList(v.angleArcs), i], angleLabels: [...asList(v.angleLabels), i], square: true });
       canvas.pulseAngle(i);
       audio.play('bloop');
-      await pause(360);
+      await pause(650);
     }
   }
   const asList = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);

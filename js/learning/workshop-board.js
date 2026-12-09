@@ -40,7 +40,8 @@ function phraseIndex(text, phrase) {
 }
 
 /** Keep in step with ws-unroll / ws-rollup in styles/learning.css. */
-const OPEN_MS = 1000;                  // the open sheet settling onto the table (ws-open)
+const OPEN_MS = 1000;                  // the sheet unrolling across the table (ws-unroll, ws-roll; paperUnfold lands at 1 s)
+const TAPE_MS = 560;                   // the four tapes pressed on, one after another (ws-tape-on)
 
 export function createWorkshopBoard({ hostEl, voice, audio }) {
   const root = document.createElement('div');
@@ -58,6 +59,7 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
         <div class="ws-overlay"></div>
       </div>
     </div>
+    <span class="workshop__roll" aria-hidden="true"></span>
 `;
   hostEl.appendChild(root);
 
@@ -92,20 +94,25 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
   return {
     root, stageEl, overlayEl, narrationEl,
     cancelCues,
-    /** The intro's last shot: the open blueprint lies on the table, still a little close (the camera's push). */
+    /** The intro's last shot: the blueprint lies rolled up at the table's left edge. */
     ready() {
       root.classList.remove('is-lowered');
       root.classList.add('is-ready');
     },
-    /** The open blueprint settles under the camera (it was already open on the table in the huddle: no unrolling). */
+    /** The blueprint unrolls across the table behind its roll (the paper flutters and lands), then is taped down. */
     async rise({ signal } = {}) {
       root.classList.remove('is-lowered');
       root.classList.add('is-ready');
       await new Promise((resolve) => requestAnimationFrame(resolve));
       root.classList.remove('is-ready');
       root.classList.add('is-opening');
+      audio?.play('paperUnfold');
       await wait(reduced() ? 0 : OPEN_MS, signal).catch(() => {});
       root.classList.remove('is-opening');
+      root.classList.add('is-taping');
+      audio?.play('stamp');
+      await wait(reduced() ? 0 : TAPE_MS, signal).catch(() => {});
+      root.classList.remove('is-taping');
       root.classList.add('is-up');
     },
     /** The lesson is done: the sheet stays open on the table while the huddle comes back over it (the outro). */

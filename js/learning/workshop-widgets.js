@@ -794,9 +794,9 @@ export function createBridgeDrawing({ overlayEl }) {
       for (const id of memberIds) await pencil(piecesOf(...id.split('-')), { audio, ms: perMemberMs });
     },
     /** One kind's own triangles pencilled in (sides another kind already drew are not drawn again). */
-    drawKind: (kind, { audio, ms = 100 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
+    drawKind: (kind, { audio, ms = 190 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
     /** The members no triangle owns (the verticals, the struts to the end posts): the frame is complete. */
-    drawRest: ({ audio, ms = 90 } = {}) => pencil([...pieces.values()], { audio, ms }),
+    drawRest: ({ audio, ms = 130 } = {}) => pencil([...pieces.values()], { audio, ms }),
     focus,
     /** Eases the plan to scale k about the top of the sheet. */
     async setScale(k, { ms = 700 } = {}) {
