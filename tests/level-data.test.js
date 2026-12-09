@@ -8,9 +8,9 @@ import { LEVELS, OPTION_GROUPS, LEVEL_COUNT } from '../js/data/levels.js';
 import { TRIANGLES } from '../js/data/triangles.js';
 import { RULES, classifyBySides, classifyByAngles, angles } from '../js/data/triangle-geometry.js';
 import { BRIDGE_GEOMETRY, stageById } from '../js/data/bridge-geometry.js';
-import { PLATFORM_LAYOUT, CRANE_LAYOUT } from '../js/data/layout.js';
+import { PLATFORM_LAYOUT, CRANE_LAYOUT, PIER_LAYOUT, DECK_LAYOUT } from '../js/data/layout.js';
 import { FRAME_PAD } from '../js/gameplay/frame-shapes.js';
-import { depthScale, groundY } from '../js/gameplay/depth-projection.js';
+import { depthScale, groundY, screenToFront } from '../js/gameplay/depth-projection.js';
 import { bridgeSeatTarget } from '../js/gameplay/placement-controller.js';
 
 const PDF_INSTRUCTIONS = [
@@ -62,7 +62,9 @@ test('DROP can seat every correct frame on its spot: the crane reaches it at bri
       centroid: [xs.reduce((sum, x) => sum + x, 0) / 3 - minX + FRAME_PAD, 0],
     };
     const target = bridgeSeatTarget(frame, stageById(level.bridgeStage).socket.x, scale);
-    assert.ok(target.x >= CRANE_LAYOUT.minX && target.x <= CRANE_LAYOUT.maxX, `task ${level.id}: trolley x ${target.x.toFixed(0)} outside the jib`);
+    // The claw is seen at bridge depth, so the trolley's own (front-plane) x is the seat pulled out of the perspective.
+    const trolleyX = screenToFront({ x: target.x, y: target.y, z: 1 }).x;
+    assert.ok(trolleyX >= CRANE_LAYOUT.minX && trolleyX <= CRANE_LAYOUT.maxX, `task ${level.id}: trolley x ${trolleyX.toFixed(0)} outside the jib (${CRANE_LAYOUT.minX}-${CRANE_LAYOUT.maxX})`);
     assert.ok(target.y >= CRANE_LAYOUT.restY && target.y <= CRANE_LAYOUT.maxY, `task ${level.id}: claw y ${target.y.toFixed(0)} outside the hoist range`);
   }
 });
@@ -112,9 +114,9 @@ test('the right-angle square sits on the 90° corner, and the shapes are clearly
   assert.ok(Math.abs(a - 60) < 0.01 && Math.abs(b - 60) < 0.01 && Math.abs(c - 60) < 0.01, 'equilateral is exact');
 });
 
-test('bridge stages exist for every task and together make the full deck design', () => {
+test('bridge stages exist for every task and together make the full camelback truss', () => {
   const stageIds = LEVELS.map((level) => level.bridgeStage);
-  assert.deepEqual(stageIds, ['outer-frame', 'apex-diagonals', 'side-struts', 'crown-bar', 'center-posts', 'upper-diagonals']);
+  assert.deepEqual(stageIds, ['centre-triangle', 'equal-triangles', 'top-chord', 'end-posts', 'verticals', 'shoulders']);
   const allMembers = new Set();
   for (const id of stageIds) {
     const stage = stageById(id);
@@ -128,33 +130,51 @@ test('bridge stages exist for every task and together make the full deck design'
     assert.ok(stage.socket.x > BRIDGE_GEOMETRY.spanLeft && stage.socket.x < BRIDGE_GEOMETRY.spanRight, `${id}: drop spot must be on the bridge`);
     assert.ok(stage.panels.length > 0, `${id}: the chosen triangle must appear somewhere on the bridge`);
   }
-  assert.equal(allMembers.size, 20);
+  assert.equal(allMembers.size, 28);
 });
 
-test('every level builds something new: level 2 adds both apex diagonals (p13), level 4 the crown and middle bars (p16)', () => {
-  assert.deepEqual(stageById('apex-diagonals').members, [['A', 'D1'], ['A', 'D2']]);
-  assert.deepEqual(stageById('crown-bar').members, [['K1', 'K2'], ['H1', 'H2']]);
+test('every level builds something new, and every node is bolted once', () => {
   for (const level of LEVELS) assert.ok(stageById(level.bridgeStage).members.length > 0, `task ${level.id} adds no beam`);
+  const bolts = BRIDGE_GEOMETRY.stages.flatMap((stage) => stage.bolts);
+  assert.deepEqual([...bolts].sort(), Object.keys(BRIDGE_GEOMETRY.nodes).sort());
 });
 
-test('the truss reaches from quay to quay', () => {
-  assert.ok(BRIDGE_GEOMETRY.spanLeft <= 240 && BRIDGE_GEOMETRY.spanRight >= 1680);
+test('the truss runs quay to quay on the deck ends, and the piers stand under bottom-chord nodes', () => {
+  assert.equal(BRIDGE_GEOMETRY.spanLeft, DECK_LAYOUT.x1);
+  assert.equal(BRIDGE_GEOMETRY.spanRight, DECK_LAYOUT.x2);
+  const feet = Object.values(BRIDGE_GEOMETRY.nodes).filter(([, y]) => y === BRIDGE_GEOMETRY.deckY).map(([x]) => x);
+  for (const x of PIER_LAYOUT.xs) assert.ok(feet.some((f) => Math.abs(f - x) < 0.5), `pier at ${x} is not under a node`);
 });
 
-test('PDF progression: end braces arrive with the centre posts (p17); level 6 adds the upper diagonals (p18)', () => {
-  const posts = stageById('center-posts').members.map((pair) => pair.join('-'));
-  for (const brace of ['E1-F1', 'E1-D1', 'E2-F2', 'E2-D2']) assert.ok(posts.includes(brace), `missing ${brace}`);
-  assert.deepEqual(stageById('upper-diagonals').members, [['M1', 'K1'], ['M2', 'K2']]);
+test('every panel edge is a built member (no triangle is highlighted before its beams exist)', () => {
+  const { nodes } = BRIDGE_GEOMETRY;
+  const onSegment = (a, b, p) => {
+    const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const dot = (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
+    return Math.abs(cross) / Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5 && dot >= -1 && dot <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + 1;
+  };
+  const built = [];
+  for (const stage of BRIDGE_GEOMETRY.stages) {
+    built.push(...stage.members.map(([f, t]) => [nodes[f], nodes[t]]));
+    for (const panel of stage.panels) {
+      const points = panel.map((name) => nodes[name]);
+      for (let i = 0; i < 3; i += 1) {
+        const a = points[i];
+        const b = points[(i + 1) % 3];
+        assert.ok(built.some(([p, q]) => onSegment(p, q, a) && onSegment(p, q, b)), `${stage.id}: edge ${panel[i]}-${panel[(i + 1) % 3]} has no beam`);
+      }
+    }
+  }
 });
 
 /** Each highlighted panel must really be the triangle type its task asks for. */
 const PANEL_RULE_BY_STAGE = {
-  'outer-frame': 'exactlyTwoEqualSides',
-  'apex-diagonals': 'equilateral',
-  'side-struts': 'allSidesDifferent',
-  'crown-bar': 'acute',
-  'center-posts': 'rightAngle',
-  'upper-diagonals': 'obtuseAngle',
+  'centre-triangle': 'exactlyTwoEqualSides',
+  'equal-triangles': 'equilateral',
+  'top-chord': 'allSidesDifferent',
+  'end-posts': 'acute',
+  'verticals': 'rightAngle',
+  'shoulders': 'obtuseAngle',
 };
 for (const [stageId, ruleName] of Object.entries(PANEL_RULE_BY_STAGE)) {
   test(`bridge panels for ${stageId} satisfy "${ruleName}"`, () => {

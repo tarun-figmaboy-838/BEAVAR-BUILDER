@@ -11,17 +11,13 @@ export function createCompletionScreen({ els, audio, voice, camera, crane, claw,
   let overlay = null;
   const town = createTownLife({ bridgeEl: els.bridge, fx, audio });
 
-  /** BRIDGE BUILT! sign (painted art) hung from the jib on two ropes; the replay button in the centre. */
+  /** BRIDGE BUILT! in the title's wordmark (the subline as its amber tag); the replay key in the centre. */
   function buildOverlay() {
     overlay = document.createElement('section');
     overlay.className = 'completion';
     overlay.setAttribute('aria-label', `${copy.headline} ${copy.subline}`);
     overlay.innerHTML = `
-      <div class="completion__sign">
-        <span class="completion__rope completion__rope--l"></span>
-        <span class="completion__rope completion__rope--r"></span>
-        <img class="completion__art" src="assets/images/kit/sign-bridge-built.png" alt="" draggable="false">
-      </div>`;
+      <h2 class="completion__sign title-mark"><span class="title-mark__name">${copy.headline}</span><span class="title-mark__sub">${copy.subline}</span></h2>`;
     els.overlays.appendChild(overlay);
   }
 
@@ -84,7 +80,7 @@ export function createCompletionScreen({ els, audio, voice, camera, crane, claw,
       createCtaButton({
         overlaysEl: overlay,
         audio,
-        icon: 'replay-art',
+        icon: 'replay',
         label: copy.replay,
         onPress: async () => {
           await levelEngine.resetAll();

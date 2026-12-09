@@ -21,7 +21,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'sides',
     correctTriangleId: 'isosceles',
     rule: 'exactlyTwoEqualSides',
-    bridgeStage: 'outer-frame',
+    bridgeStage: 'centre-triangle',
   }),
   Object.freeze({
     id: 2,
@@ -30,7 +30,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'sides',
     correctTriangleId: 'equilateral',
     rule: 'equilateral',
-    bridgeStage: 'apex-diagonals',
+    bridgeStage: 'equal-triangles',
   }),
   Object.freeze({
     id: 3,
@@ -39,7 +39,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'sides',
     correctTriangleId: 'scalene',
     rule: 'allSidesDifferent',
-    bridgeStage: 'side-struts',
+    bridgeStage: 'top-chord',
   }),
   Object.freeze({
     id: 4,
@@ -48,7 +48,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'angles',
     correctTriangleId: 'acute',
     rule: 'acute',
-    bridgeStage: 'crown-bar',
+    bridgeStage: 'end-posts',
   }),
   Object.freeze({
     id: 5,
@@ -57,7 +57,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'angles',
     correctTriangleId: 'right',
     rule: 'rightAngle',
-    bridgeStage: 'center-posts',
+    bridgeStage: 'verticals',
   }),
   Object.freeze({
     id: 6,
@@ -66,7 +66,7 @@ export const LEVELS = Object.freeze([
     optionGroup: 'angles',
     correctTriangleId: 'obtuse',
     rule: 'obtuseAngle',
-    bridgeStage: 'upper-diagonals',
+    bridgeStage: 'shoulders',
   }),
 ]);
 

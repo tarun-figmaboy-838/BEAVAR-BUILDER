@@ -33,14 +33,14 @@ const TRANSITIONS = Object.freeze({
   [S.LOWERING_TO_PICK]: [S.GRABBING, S.LOCKED],
   [S.GRABBING]: [S.LIFTING_TRIANGLE, S.LOCKED],
   [S.LIFTING_TRIANGLE]: [S.CARRYING, S.LOCKED],
-  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.LOCKED],
-  [S.TRANSPORTING_DEPTH]: [S.ALIGNING_WITH_BRIDGE, S.LOCKED],
+  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.LOCKED],
+  [S.TRANSPORTING_DEPTH]: [S.CARRYING, S.LOCKED],
   [S.ALIGNING_WITH_BRIDGE]: [S.LOWERING_TO_PLACE, S.LOCKED],
   [S.LOWERING_TO_PLACE]: [S.RELEASING, S.LOCKED],
   [S.RELEASING]: [S.RETURNING, S.LOCKED],
   [S.RETURNING]: [S.IDLE, S.LOCKED],
   // Scripted sequences (and the how-to demonstration) start from a locked crane.
-  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.RETURNING],
+  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RETURNING],
 });
 
 const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING]);
@@ -48,8 +48,9 @@ const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CA
 const MAX_SWAY_DEG = 7;
 const LIFT_CLEARANCE = 70;      // after a pick the frame hangs this far above the yard plate: clearly off it
 const DEPTH_TRAVEL_MS = 1900;   // the move from the yard (z 0) to the bridge (z 1)
+const RESTING_PX = 10;          // the claw counts as lowered onto what is below it within this distance
 /** The jib slews about the top of the tower (the mast's centre line, the jib's centre line). */
-const SLEW_PIVOT = Object.freeze({ x: 29.4, y: 56.5 });
+const SLEW_PIVOT = Object.freeze({ x: 91.4, y: 56.5 });
 const RETURN_MS = 1250;
 
 function clamp(value, min, max) {
@@ -77,8 +78,8 @@ function buildStructure() {
   const mast = document.createElement('div');
   mast.className = 'crane-tower__mast';
   Object.assign(mast.style, {
-    position: 'absolute', left: '-127px', top: '70px', width: '312.8px', height: '530px',
-    backgroundImage: `url("${tower.mastSrc}")`, backgroundSize: '312.8px 42.84px',
+    position: 'absolute', left: '17.15px', top: '28.6px', width: '148.5px', height: '523.4px',     // six whole panels, centred on the slew pivot
+    backgroundImage: `url("${tower.mastSrc}")`, backgroundSize: '148.5px 92.3px',
   });
   /** One lattice side of the jib (the kit's tiled girder and its tip). */
   const jibSide = (className) => {
@@ -87,10 +88,10 @@ function buildStructure() {
     const girder = document.createElement('div');
     girder.className = 'crane-jib';
     Object.assign(girder.style, {
-      left: '0px', top: '15.5px', width: '1806px', height: '82px',
-      backgroundImage: `url("${jibTile.src}")`, backgroundSize: '129px 82px',
+      left: '0px', top: '15.5px', width: '1826px', height: '82px',                                   // 22 lattice panels
+      backgroundImage: `url("${jibTile.src}")`, backgroundSize: '83px 82px',
     });
-    face.append(girder, sprite('crane-jib-tip', jibTip.src, { left: '1806px', top: '15.5px', width: '119px', height: '82px' }));
+    face.append(girder, sprite('crane-jib-tip', jibTip.src, { left: '1826px', top: '15.5px', width: '102.5px', height: '82px' }));
     return face;
   };
   // The jib is a box truss (a lattice side in front, one behind, the underside between them), so it has
@@ -105,9 +106,9 @@ function buildStructure() {
   const trolleyImage = sprite('trolley', trolley.src, { position: 'absolute', left: `${-trolley.width / 2}px`, top: `${trolley.top}px`, width: `${trolley.width}px`, height: `${trolley.height}px` });
   arm.append(jibSide('crane-arm__face--back'), underside, jibSide('crane-arm__face--front'), trolleyImage);
   structure.append(mast,
-    // The base holds the foot of the mast, so it shares the mast's scale and left edge exactly; the tower stands
-    // just off-screen left and the base's plinth ends before the bridge's left end cap (x 168).
-    sprite('crane-base', tower.baseSrc, { position: 'absolute', left: '-127px', top: '562.7px', width: '312.8px', height: '118.3px' }),
+    // The base holds the foot of the mast (same scale, legs under the mast's legs). The whole tower stands on the
+    // left abutment inside the frame: a compact two-slab foundation (x 6-176) clear of the bridge's end (x 220).
+    sprite('crane-base', tower.baseSrc, { position: 'absolute', left: '5.65px', top: '552px', width: '170px', height: '136px' }),   // ballast on the abutment
     arm,
     mount,
     sprite('crane-cabin', cabin.src, { position: 'absolute', left: `${cabin.left}px`, top: `${cabin.top}px`, width: `${cabin.width}px`, height: `${cabin.height}px` }),
@@ -152,11 +153,11 @@ export function buildCraneDom(craneEl, platformEl) {
 }
 
 /**
- * The crane in three axes, in world coordinates (x and the claw's y as seen on the front plane, depth
- * 0 = over the yard, 1 = over the bridge deck): LEFT / RIGHT move the trolley across, UP / DOWN slew the
- * jib so the trolley and hook travel into / out of the scene, and the claw's height is automatic (PICK
- * lowers and lifts; DROP lifts, carries, lowers). Every scripted motion is an awaited sequence that cannot
- * overlap another.
+ * The crane in world coordinates (x and the claw's y as seen on the front plane, depth 0 = over the yard,
+ * 1 = over the bridge deck). The player drives two axes: LEFT / RIGHT move the trolley along the jib, UP / DOWN
+ * raise and lower the claw. The claw stops on whatever is below it (a frame's top edge, the yard plate, the
+ * deck: the floor resolver says where). Depth is never driven: after a pick the crane swings the load out over
+ * the bridge by itself. Every scripted motion is an awaited sequence that cannot overlap another.
  */
 export function createCraneController({ craneEl, dom, claw, gameState, audio }) {
   const { rig, arm, trolley, beacon, shadow, platformEl } = dom;
@@ -165,7 +166,7 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
   const cargoEl = rig.querySelector('.claw-cargo');
   const trolleyHalf = CRANE_RIG.trolley.width / 2;
 
-  const motion = { x: CRANE_LAYOUT.homeX, vx: 0, y: CRANE_LAYOUT.restY, vy: 0, depth: 0, vz: 0, sway: 0, swayVelocity: 0 };
+  const motion = { x: CRANE_LAYOUT.homeX, vx: 0, y: CRANE_LAYOUT.restY, vy: 0, depth: 0, sway: 0, swayVelocity: 0 };
   const axis = { x: 0, y: 0 };
   const rendered = { x: NaN, y: NaN, sway: NaN, depth: NaN };
   let lastX = motion.x;
@@ -176,6 +177,8 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
   let carryMaxY = CRANE_LAYOUT.maxY;   // while carrying, the frame can't be lowered back into the yard
   let scriptedMotions = 0;
   let hoverResolver = () => ({});
+  let floorResolver = () => CRANE_LAYOUT.maxY;
+  let floor = CRANE_LAYOUT.maxY;       // the lowest claw-top y here (what is below the claw)
   let motorRunning = false;
   let winchRunning = false;
   let sequenceRunning = false;
@@ -288,18 +291,21 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     const drivable = scriptedMotions === 0 && !sequenceRunning && DRIVABLE_STATES.has(state);
     const maxSpeed = carried ? CRANE_LAYOUT.carrySpeed : CRANE_LAYOUT.maxSpeed;   // a load makes the crane heavier
     const targetVx = drivable ? axis.x * maxSpeed : 0;
-    const targetVz = drivable ? -axis.y * CRANE_LAYOUT.depthSpeed * (carried ? 0.85 : 1) : 0;   // UP = away from the camera
+    const targetVy = drivable ? axis.y * CRANE_LAYOUT.hoistSpeed * (carried ? 0.8 : 1) : 0;   // DOWN lowers the claw
     // Accelerate gently (weight), brake a little faster (a tap is a small nudge, a release a smooth stop).
     motion.vx += (targetVx - motion.vx) * Math.min(1, dt * (targetVx ? (carried ? 3.6 : 4.6) : 7));
-    motion.vz += (targetVz - motion.vz) * Math.min(1, dt * (targetVz ? 4 : 7));
+    motion.vy += (targetVy - motion.vy) * Math.min(1, dt * (targetVy ? 6 : 9));
     if (!targetVx && Math.abs(motion.vx) < 2) motion.vx = 0;
-    if (!targetVz && Math.abs(motion.vz) < 0.004) motion.vz = 0;
+    if (!targetVy && Math.abs(motion.vy) < 2) motion.vy = 0;
     if (scriptedMotions === 0) {
       motion.x = clamp(motion.x + motion.vx * dt, CRANE_LAYOUT.minX, CRANE_LAYOUT.maxX);
       if (motion.x === CRANE_LAYOUT.minX || motion.x === CRANE_LAYOUT.maxX) motion.vx = 0;
-      if (motion.vz) {
-        motion.depth = clamp(motion.depth + motion.vz * dt, 0, 1);    // the jib slews; the hook keeps its height
-        if (motion.depth === 0 || motion.depth === 1) motion.vz = 0;
+      if (!sequenceRunning) {
+        // The claw stops on what is below it; sliding sideways onto something taller, it rides up over it.
+        floor = clamp(floorResolver(motion.x, carried, motion.depth) ?? CRANE_LAYOUT.maxY, CRANE_LAYOUT.restY, CRANE_LAYOUT.maxY);
+        if (carried && motion.depth < 0.95) floor = Math.min(floor, carryMaxY);   // a lifted frame never goes back into the yard
+        motion.y = clamp(motion.y + motion.vy * dt, CRANE_LAYOUT.restY, Math.max(CRANE_LAYOUT.restY, floor));
+        if ((motion.y >= floor && motion.vy > 0) || (motion.y <= CRANE_LAYOUT.restY && motion.vy < 0)) motion.vy = 0;
       }
     }
 
@@ -309,9 +315,9 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     lastY = motion.y;
     updateSway(dt, measuredVx);
 
-    // Sound follows the player's motion: the trolley motor for travel (along the jib or in depth), the winch
-    // for the cable. Scripted sequences play their own cues, so these loops never double up with them.
-    const travelling = Math.abs(measuredVx) > 6 || Math.abs(motion.vz) > 0.03;
+    // Sound follows the player's motion: the trolley motor for travel along the jib, the winch for the cable.
+    // Scripted sequences play their own cues, so these loops never double up with them.
+    const travelling = Math.abs(measuredVx) > 6;
     const winching = Math.abs(measuredVy) > 6;
     trolley.classList.toggle('is-running', travelling);
     if (!sequenceRunning) {
@@ -444,12 +450,20 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     get isBusy() {
       return sequenceRunning || scriptedMotions > 0;
     },
+    /** The claw has been lowered onto what is below it (a frame's top in the yard, the deck at the bridge). */
+    get resting() {
+      return motion.y >= floor - RESTING_PX;
+    },
     setAxis(next) {
       axis.x = clamp(next.x, -1, 1);
       axis.y = clamp(next.y, -1, 1);
     },
     setHoverResolver(resolver) {
       hoverResolver = resolver;
+    },
+    /** resolver(x, carried, depth) → the lowest claw-top y at x (world px). */
+    setFloorResolver(resolver) {
+      floorResolver = resolver;
     },
     lock() {
       axis.x = 0;
@@ -477,13 +491,13 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
       lastX = motion.x;
       lastY = motion.y;
       lastMeasuredVx = 0;
-      motion.vz = 0;
+      motion.vy = 0;
       motion.sway = 0;
       motion.swayVelocity = 0;
       render();
     },
 
-    /** PICK: open → line up → lower → close → squeeze → lift the frame clear of the yard. */
+    /** PICK (the claw is down on the frame): open → centre on its top corner → close → squeeze → lift it clear. */
     pickUp(option, { signal } = {}) {
       return withSequence(async () => {
         if (carried || !setState(S.LOWERING_TO_PICK)) return false;
@@ -519,75 +533,65 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     },
 
     /**
-     * DROP: the whole crane move, as one sequence:
-     *   lift (straight up off the yard) → into depth (yard plane to bridge plane, the load shrinking
-     *   in perspective, its shadow crossing the water) → approach (a long slow-down) → align over the
-     *   spot → lower until the frame's base stands on the road → place (a small seat) → release.
-     * `target(scale)` returns { x, y }: the trolley x and claw-top y that seat the frame at that scale.
-     * `onPhase(name)` lets the level engine frame each beat with the camera.
-     * Resolves with { option, left, top, scale } (where the frame now stands) or null.
+     * After a pick: the load swings out over the bridge by itself. Lift (straight up off the yard), then the jib
+     * slews into the scene (the load shrinks and recedes, its shadow crossing the water) and stops over the
+     * deck at the same x, ready for the player to line it up and lower it.
      */
-    transportToBridge(target, { signal, onPhase } = {}) {
+    carryToBridge({ signal, onPhase } = {}) {
       return withSequence(async () => {
-        if (!carried || !setState(S.TRANSPORTING_DEPTH)) return null;
-        const farScale = depthScale(1);
-        const seat = target(farScale);                                     // stage coordinates on the bridge
-        const spot = screenToFront({ x: seat.x, y: seat.y, z: 1 });        // the same point for the crane (world)
-
-        const alreadyOver = motion.depth >= 0.8;              // the player brought it out over the bridge
-        if (!alreadyOver) {
-        // A. Lift: straight up, away from the yard. The cable tightens and the load gives a small sway.
+        if (!carried || !setState(S.TRANSPORTING_DEPTH)) return false;
         onPhase?.('lift');
         audio.play('winchUp');
         this.swingImpulse(-6);
-        await hoistTo(CRANE_LAYOUT.restY, { signal, duration: 560, ease: easings.outCubic });
-        await wait(80, signal);
-        }
-
-        // B + C. Into depth, then a long gentle approach: the jib slews into the scene, the trolley runs out
-        // along it, and the load (same height above the ground) shrinks and recedes with it.
+        await hoistTo(CRANE_LAYOUT.restY, { signal, duration: 520, ease: easings.outCubic });
         onPhase?.('depth');
         audio.startLoop('craneMotor', { heavy: true });
         audio.play('whoosh');
-        this.swingImpulse(12);                                  // the load lags as the jib starts to turn (cartoon swing)
-        const start = { x: motion.x, depth: motion.depth };
+        this.swingImpulse(10);                                  // the load lags as the jib starts to turn
+        const start = motion.depth;
+        const deckX = clamp(motion.x, CRANE_LAYOUT.minX + 60, CRANE_LAYOUT.maxX - 60);
+        const fromX = motion.x;
         try {
           await runScripted({
-            duration: Math.max(420, DEPTH_TRAVEL_MS * (1 - start.depth)),
+            duration: Math.max(420, DEPTH_TRAVEL_MS * (1 - start)),
             ease: easings.linear,
             signal,
             apply: (t) => {
-              const zT = easings.travel(t);
-              const xT = easings.inOutCubic(Math.min(1, t * 1.08));
-              motion.depth = start.depth + (1 - start.depth) * zT;
-              motion.x = start.x + (spot.x - start.x) * xT;
+              motion.depth = start + (1 - start) * easings.travel(t);
+              motion.x = fromX + (deckX - fromX) * easings.inOutCubic(t);
             },
           });
         } finally {
           audio.stopLoop('craneMotor');
         }
-        this.swingImpulse(-9);                                  // ...and swings on when it stops: a wobble, then it settles
+        motion.depth = 1;
+        this.swingImpulse(-8);                                  // ...and swings on when it stops, then settles
+        setState(S.CARRYING);
+        onPhase?.('over-bridge');
+        return true;
+      });
+    },
 
-        // D. Align over the spot (the spot was computed from the frame's real geometry at this scale).
-        setState(S.ALIGNING_WITH_BRIDGE);
+    /**
+     * DROP (the frame is over the spot and lowered onto the deck): centre it exactly, seat it, open the claw.
+     * `target(scale)` returns { x, y }: the trolley x and claw-top y that seat the frame at that scale.
+     * Resolves with { option, left, top, scale } (where the frame now stands) or null.
+     */
+    placeOnSpot(target, { signal, onPhase } = {}) {
+      return withSequence(async () => {
+        if (!carried || !setState(S.ALIGNING_WITH_BRIDGE)) return null;
+        const seat = target(depthScale(motion.depth));
+        const spot = screenToFront({ x: seat.x, y: seat.y, z: motion.depth });
         onPhase?.('align');
+        await settleSway(signal, 220);
         await glideTo(spot.x, { signal, duration: 200, ease: easings.outCubic });
-        await settleSway(signal, 300);
-        await wait(90, signal);
-
-        // E. Lower onto the deck: slow, steady, no snap.
         setState(S.LOWERING_TO_PLACE);
         onPhase?.('lower');
-        audio.play('winchDown');
-        await hoistTo(spot.y, { signal, duration: 760, ease: easings.outCubic });
-
-        // F. Place: the frame touches down on the spot: a green lock-in and a metallic click.
+        await hoistTo(spot.y, { signal, duration: 200, ease: easings.outCubic });
         onPhase?.('place');
         audio.play('placement');
         audio.play('ding');
         await wait(110, signal);
-
-        // G. Release: the claw opens; the frame stays on the bridge.
         setState(S.RELEASING);
         audio.play('clawOpen');
         await claw.open();
@@ -595,6 +599,22 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
         onPhase?.('release');
         return released;
       });
+    },
+
+    /** Cinematics (hook, how-to demo): the whole delivery played by itself: carry out, line up, lower, place.
+     *  `beforeLower` runs once the load is over its spot (the demo shows the DOWN key then). */
+    async transportToBridge(target, { signal, onPhase, beforeLower } = {}) {
+      if (!(await this.carryToBridge({ signal, onPhase }))) return null;
+      const seat = target(depthScale(motion.depth));
+      const spot = screenToFront({ x: seat.x, y: seat.y, z: motion.depth });
+      await withSequence(async () => {
+        await glideTo(spot.x, { signal, ease: easings.inOutCubic });
+        await settleSway(signal, 300);
+        await beforeLower?.();
+        audio.play('winchDown');
+        await hoistTo(spot.y - 2, { signal, duration: 760, ease: easings.outCubic });
+      });
+      return this.placeOnSpot(target, { signal, onPhase });
     },
 
     /** Removes whatever is in the claw (resets and restarts). */

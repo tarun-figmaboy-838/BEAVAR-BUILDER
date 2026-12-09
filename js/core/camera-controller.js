@@ -137,6 +137,22 @@ export function createCameraController({ worldEl, shakeEl, screenFixedEl }) {
     });
   }
 
+  /**
+   * Keep framing a moving point: re-aims the follower without a promise or timer, so it can be called on every
+   * move (the load on the hook). `smooth` is the follower's time constant in seconds.
+   */
+  function track({ x = STAGE.centerX, y = STAGE.centerY, scale = 1, pull = 1, smooth = 0.35 } = {}) {
+    if (prefersReducedMotion()) return;
+    target = {
+      x: STAGE.centerX + (x - STAGE.centerX) * pull,
+      y: STAGE.centerY + (y - STAGE.centerY) * pull,
+      logScale: Math.log(Math.max(0.5, scale)),
+    };
+    smoothTime = Math.max(0.06, smooth);
+    movingUntil = performance.now() + smoothTime * 1000 * SETTLE_FACTOR;
+    setMoving(true);
+  }
+
   function reset(duration = 640, signal) {
     return focus({ ...STANDARD_SHOT, duration, signal });
   }
@@ -163,6 +179,7 @@ export function createCameraController({ worldEl, shakeEl, screenFixedEl }) {
     update,
     focus,
     fly,
+    track,
     reset,
     shake,
     project,

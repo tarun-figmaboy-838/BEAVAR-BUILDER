@@ -345,9 +345,6 @@
 .ws-ghost__card svg { display: block; width: 100%; height: 100%; }
 .ws-ghost.is-carrying .ws-ghost__card { opacity: 0.85; }
 .ws-ghost.is-carrying .ws-ghost__dot { display: none; }
-.ws-ghost__ring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.9); opacity: 0; }
-.ws-ghost.is-dragging .ws-ghost__ring { animation: ws-ghost-press 900ms ease-out infinite; }
-@keyframes ws-ghost-press { 0% { opacity: 0.9; transform: scale(0.6); } 100% { opacity: 0; transform: scale(1.6); } }
 
 .ws-sort-card.is-placed .ws-figure__label--side { font-size: 0; }
 

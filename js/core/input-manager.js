@@ -1,20 +1,20 @@
 import { CONTROLS_LAYOUT } from '../data/layout.js';
-import { padPlateSvg } from './pad-plate.js';
+import { padPlateArt, ARROW_ICON, CLAW_ICONS } from './pad-plate.js';
 
 /**
  * Crane controls.
- *   Pad (bottom-left): four direction keys. LEFT / RIGHT move the trolley along the jib; UP sends the hook
- *   back into the scene (toward the bridge), DOWN brings it forward to the yard. Each key is its own button
+ *   Pad (bottom-left): four direction keys. LEFT / RIGHT move the trolley along the jib; UP raises the claw,
+ *   DOWN lowers it (it stops on whatever is below it). Each key is its own button
  *   with its own pressed state: pressing one never animates another key, the panel, or the action button.
  *   Tap = a small nudge (the direction is held at least `tapMs`), hold = continuous travel, release = the
  *   crane brakes smoothly (its own inertia).
- *   Action button (bottom-right): reads PICK while the hook is empty (usable only with the hook at the front,
- *   over a frame) and flips over to DROP once a frame is on the hook (DROP starts the whole transport).
+ *   Action button (bottom-right): reads PICK while the hook is empty (usable only with the claw lowered onto a
+ *   frame) and flips over to DROP once a frame is on the hook (usable only with it lowered onto the spot).
  *   It is a real `disabled` button whenever its action is not possible.
  * Keyboard: arrows / WASD press the matching key; Space (or Enter) presses the action button.
  * Emits intent only ('axis', 'pick', 'drop'); the level engine decides what is legal.
  */
-const ACTION_LABELS = { pick: 'Pick the triangle', drop: 'Drop: carry the triangle to the bridge' };
+const ACTION_LABELS = { pick: 'Pick the triangle', drop: 'Drop the triangle on the bridge' };
 const KEY_TO_DIRECTION = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
@@ -25,9 +25,11 @@ const DIRECTIONS = ['up', 'right', 'down', 'left'];
 
 export function createInputManager({ controlsEl, audio }) {
   const padEl = controlsEl.querySelector('#dpad');
-  padEl.querySelector('.dpad__plate').innerHTML = padPlateSvg('pad');      // the panel, fitted to its keys
+  padEl.querySelector('.dpad__plate').innerHTML = padPlateArt();          // the panel, fitted to its keys
+  padEl.querySelectorAll('.dpad__cap').forEach((cap) => { cap.innerHTML = ARROW_ICON; });
   const keyEls = Object.fromEntries(DIRECTIONS.map((direction) => [direction, padEl.querySelector(`.dpad__key[data-direction="${direction}"]`)]));
   const actionButton = controlsEl.querySelector('#action-button');
+  actionButton.querySelectorAll('.action-disc').forEach((disc) => disc.insertAdjacentHTML('afterbegin', CLAW_ICONS[disc.dataset.icon]));
   const sounds = { pick: 'pickPress', drop: 'dropPress' };
   let actionMode = 'pick';
   let actionEnabled = false;

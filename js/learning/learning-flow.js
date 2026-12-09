@@ -54,8 +54,11 @@ export function createLearningFlow({ board, canvas, guide, audio, fx, gameState,
   let state = 'ENTERING';
   let live = {};                             // widgets of the running screen, for the QA hooks
   const reduced = () => prefersReducedMotion();
-  const signal = () => scope.signal;
-  const pause = (ms) => wait(reduced() ? 0 : ms, scope.signal);
+  // While a debug jump is pending the signal stays aborted: scope.cancel() hands out a fresh signal at once, so a
+  // step that does not stop on abort (a line of narration) would otherwise carry the old screen on with it.
+  const ABORTED = (() => { const c = new AbortController(); c.abort(); return c.signal; })();
+  const signal = () => (pending !== null ? ABORTED : scope.signal);
+  const pause = (ms) => wait(reduced() ? 0 : ms, signal());
 
   function setState(name) {
     state = name;

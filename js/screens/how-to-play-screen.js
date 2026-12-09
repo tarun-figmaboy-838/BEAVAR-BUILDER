@@ -1,20 +1,24 @@
 import { COPY } from '../data/copy.js';
 import { createSequenceScope, wait, playClassAnimation, isAbortError, prefersReducedMotion } from '../core/motion.js';
 import { bridgeSeatTarget } from '../gameplay/placement-controller.js';
-import { padPlateSvg } from '../core/pad-plate.js';
+import { depthScale, screenToFront } from '../gameplay/depth-projection.js';
+import { CRANE_LAYOUT } from '../data/layout.js';
+import { padPlateArt, ARROW_ICON, CLAW_ICONS } from '../core/pad-plate.js';
 
 const DEMO_PILE_INDEX = 3;              // the tall frame in the yard
 const DEMO_TARGET = { x: 960 }; // the middle hotspot (PDF p6 marks spots on the deck)
 
-/** Each step shows the real control it teaches: the arrow pad, the green PICK button, the orange DROP button. */
+/** Each step shows the real control it teaches, small: the arrow pad, the amber PICK key, the navy DROP key. */
 const STEP_CHIPS = [
   `<span class="howto-chip howto-chip--move">
-     <span class="howto-pad__plate">${padPlateSvg('chip')}</span>
-     <img class="howto-pad__key howto-pad__key--left" src="assets/images/kit/key-left.png" alt="" draggable="false">
-     <img class="howto-pad__key howto-pad__key--right" src="assets/images/kit/key-right.png" alt="" draggable="false">
+     <span class="howto-pad__plate">${padPlateArt()}</span>
+     <span class="howto-pad__key howto-pad__key--up">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--left">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--right">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--down">${ARROW_ICON}</span>
    </span>`,
-  `<span class="howto-chip howto-chip--pick"><img class="howto-chip__art" src="assets/images/kit/btn-pick.png" alt="" draggable="false"></span>`,
-  `<span class="howto-chip howto-chip--drop"><img class="howto-chip__art" src="assets/images/kit/btn-drop.png" alt="" draggable="false"></span>`,
+  `<span class="howto-chip howto-chip--pick"><span class="action-disc action-disc--pick">${CLAW_ICONS.pick}</span></span>`,
+  `<span class="howto-chip howto-chip--drop"><span class="action-disc action-disc--drop">${CLAW_ICONS.drop}</span></span>`,
 ];
 
 /** G0.3 How to Play: each instruction is demonstrated with the real crane and the real controls, input gated. */
@@ -59,9 +63,9 @@ export function createHowToPlayScreen({ els, voice, camera, crane, triangles, br
     const chip = card?.querySelector(`.howto-chip--${kind}`);
     if (chip) playClassAnimation(chip, 'is-pressed', 400);
   }
-  function demoAxis(x) {
-    input.showDemoAxis(x ? { x, y: 0 } : null);
-    cardJoystick(x < 0 ? 'left' : x > 0 ? 'right' : '');
+  function demoAxis(x, y = 0) {
+    input.showDemoAxis(x || y ? { x, y } : null);
+    cardJoystick(x < 0 ? 'left' : x > 0 ? 'right' : y < 0 ? 'up' : y > 0 ? 'down' : '');
   }
 
   async function sayStep(index) {
@@ -78,42 +82,64 @@ export function createHowToPlayScreen({ els, voice, camera, crane, triangles, br
     playClassAnimation(els.controls, 'is-entering', 700);
   }
 
-  /** Left, then right, in the open middle of the canal (the card sits on the right). */
+  /** Left, then right, in the open middle of the canal (the card sits on the right); then the claw down and up. */
   async function demoMove() {
     demoAxis(-1);
     await crane.glideTo(760, { signal: scope.signal });
     demoAxis(1);
     await crane.glideTo(1060, { signal: scope.signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(CRANE_LAYOUT.restY + 160, { signal: scope.signal, duration: 560 });
+    demoAxis(0, -1);
+    await crane.hoistTo(CRANE_LAYOUT.restY, { signal: scope.signal, duration: 520 });
     demoAxis(0);
   }
 
+  /** The same moves the player makes: over the frame, DOWN onto its top corner, PICK; the load swings out over
+   *  the bridge; over the spot, DOWN onto the deck, DROP. */
   async function demoPickAndPlace() {
     const item = triangles.pileItems()[DEMO_PILE_INDEX];
     if (!item) return;
+    const signal = scope.signal;
     const grab = { x: item.homeCenterX - item.width / 2 + item.grabX * item.width, y: item.baseY - item.baseOffset + item.grabY };
     await sayStep(1);
     demoAxis(grab.x < crane.position.x ? -1 : 1);
-    await crane.glideTo(grab.x, { signal: scope.signal });
+    await crane.glideTo(grab.x, { signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(grab.y - CRANE_LAYOUT.gripOffsetY + 6, { signal, duration: 720 });
     demoAxis(0);
+    input.setActionState({ mode: 'pick', enabled: true });            // lowered onto the frame: PICK lights up
+    await wait(380, signal);
     cardPress('pick');
     await input.demoPress('pick');
-    await crane.pickUp({ ...item, id: 'demo', grabStageX: grab.x, grabStageY: grab.y }, { signal: scope.signal });
+    await crane.pickUp({ ...item, id: 'demo', grabStageX: grab.x, grabStageY: grab.y }, { signal });
     input.setActionState({ mode: 'drop', enabled: false });            // the button flips to DROP
-    await wait(200, scope.signal);
+    triangles.hidePlatform();
     await sayStep(2);
-    // DROP: the same transport the player gets: lift, into depth, align over the middle spot, lower, release.
+    await crane.carryToBridge({ signal });
+    const target = (scale) => bridgeSeatTarget(item, DEMO_TARGET.x, scale);
+    const seat = target(depthScale(crane.position.depth));
+    const spot = screenToFront({ x: seat.x, y: seat.y, z: crane.position.depth });
+    demoAxis(spot.x < crane.position.x ? -1 : 1);
+    await crane.glideTo(spot.x, { signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(spot.y - 2, { signal, duration: 760 });
+    demoAxis(0);
+    input.setActionState({ mode: 'drop', enabled: true });            // lowered onto the spot: DROP lights up
+    await wait(380, signal);
     cardPress('drop');
     await input.demoPress('drop');
-    const released = await crane.transportToBridge((scale) => bridgeSeatTarget(item, DEMO_TARGET.x, scale), { signal: scope.signal });
+    const released = await crane.placeOnSpot(target, { signal });
     if (!released) return;
     input.setActionState({ mode: 'pick', enabled: false });            // and back to PICK
     triangles.placeInWorld(item, released.left, released.top, released.scale);
     await triangles.seat(item);
-    await crane.liftAway({ signal: scope.signal });
-    const homeTrip = crane.returnHome({ signal: scope.signal, x: 1100 });   // parks clear of the how-to card
-    await wait(prefersReducedMotion() ? 0 : 500, scope.signal);
+    await crane.liftAway({ signal });
+    const homeTrip = crane.returnHome({ signal, x: 1100 });           // parks clear of the how-to card
+    await wait(prefersReducedMotion() ? 0 : 500, signal);
     await playClassAnimation(item.element, 'is-demo-ghost', 600);
     await triangles.returnToSlot(item);
+    await triangles.showPlatform();
     await homeTrip;
   }
 

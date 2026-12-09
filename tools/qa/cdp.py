@@ -248,7 +248,7 @@ def launch_chrome(port, profile_dir, chrome_path=None, extra_args=()):
     chrome = chrome_path or os.environ.get("CHROME") or DEFAULT_CHROME
     os.makedirs(profile_dir, exist_ok=True)
     args = [
-        chrome, "--headless=new", f"--remote-debugging-port={port}", "--window-size=1920,1080",
+        chrome, "--headless=new", "--mute-audio", f"--remote-debugging-port={port}", "--window-size=1920,1080",
         "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
         "--use-mock-keychain", "--password-store=basic", "--disable-features=TranslateUI",
         f"--user-data-dir={profile_dir}", "--autoplay-policy=no-user-gesture-required", *extra_args, "about:blank",

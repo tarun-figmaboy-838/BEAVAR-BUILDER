@@ -12,7 +12,7 @@ import { WATER_TEXTURE } from '../data/water-texture.js';
  * reflections' edges and the bridge stay perfectly still. Without WebGL (or with reduced motion)
  * the painted water simply stays as it is.
  */
-const HORIZON_Y = 566;                    // where the water meets the far shore in the backdrop
+const HORIZON_Y = 486;                    // where the water meets the far shore in the backdrop
 const BAND_TOP = WATER_TEXTURE.top;       // canvas top, stage px
 const BAND_HEIGHT = STAGE.height - BAND_TOP;
 const RIPPLE_PX = 12;                      // ripple displacement close to the viewer
@@ -20,10 +20,10 @@ const FLOW_PX = 64;                        // flow distance per cycle close to t
 const FLOW_CYCLE_S = 4.2;
 
 /** The water's edges in the backdrop, as [y, x] from the far end to the front (measured on the painting). */
-const LEFT_BANK = [[568, 930], [582, 900], [590, 800], [601, 700], [615, 600], [630, 500], [647, 400], [664, 300], [672, 212], [745, 212], [746, 0]];
-const RIGHT_BANK = [[568, 1000], [576, 1070], [582, 1170], [595, 1270], [615, 1370], [635, 1470], [652, 1570], [667, 1670], [672, 1702], [745, 1702], [746, 1920]];
-const QUAY_BLOCK_BOTTOM = 745;            // the stone blocks either side meet the water here
-const QUAY_BLOCK_INNER = [212, 1702];
+const LEFT_BANK = [[486,957], [490,949], [520,869], [560,762], [610,628], [660,494], [710,360], [761,224], [944,224], [960,70], [961,0]];
+const RIGHT_BANK = [[486,963], [490,971], [520,1051], [560,1158], [610,1292], [660,1426], [710,1560], [761,1696], [944,1696], [960,1850], [961,1920]];
+const QUAY_BLOCK_BOTTOM = 944;            // the stone abutments' inner corners meet the water here (their bottoms slope down toward the screen edge)
+const QUAY_BLOCK_INNER = [224, 1696];
 
 const VERTEX_SHADER = `
 attribute vec2 aPos;
@@ -207,9 +207,7 @@ export function buildEnvironment({ waterLayer }) {
     canvas.height = Math.round(BAND_HEIGHT * resolution);
   }
 
-  const image = new Image();
-  image.decoding = 'async';
-  image.addEventListener('load', () => {
+  loadWaterTexture((image) => {
     fitResolution();
     const renderer = createWaterRenderer(canvas, image);
     if (!renderer) {
@@ -227,5 +225,41 @@ export function buildEnvironment({ waterLayer }) {
     };
     requestAnimationFrame(frame);
   });
-  image.src = WATER_TEXTURE.src;
+}
+
+/** Decodes `src`; calls back with the image, or `onFail` when the browser cannot decode it. */
+function decode(src, onReady, onFail) {
+  const image = new Image();
+  image.decoding = 'async';
+  image.addEventListener('load', () => onReady(image), { once: true });
+  image.addEventListener('error', () => onFail(), { once: true });
+  image.src = src;
+}
+
+/** Adds one texture script (it stores its data URL in window.WATER_TEXTURE_DATA). */
+function loadScript(kind, onReady, onFail) {
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = WATER_TEXTURE.scripts[kind];
+  script.addEventListener('load', () => {
+    const src = window.WATER_TEXTURE_DATA?.[kind];
+    if (src) decode(src, onReady, onFail);
+    else onFail();
+  }, { once: true });
+  script.addEventListener('error', () => onFail(), { once: true });
+  document.head.append(script);
+}
+
+/**
+ * The water band arrives after the page has loaded, so it never competes with the first screen: AVIF where the
+ * browser decodes it, else the lossless WebP. Without either the painted water simply stays still.
+ */
+function loadWaterTexture(onReady) {
+  const start = () => decode(
+    WATER_TEXTURE.avifProbe,
+    () => loadScript('avif', onReady, () => loadScript('webp', onReady, () => {})),
+    () => loadScript('webp', onReady, () => {}),
+  );
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start, { once: true });
 }

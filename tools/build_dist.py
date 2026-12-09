@@ -37,7 +37,8 @@ AVIF_QUALITY = 80
 OPUS_BITRATE = 40000  # speech, mono: transparent at this rate
 PNG_RE = re.compile(r"assets/images/[A-Za-z0-9_/.-]+?\.png")
 # Art already compressed at the source (the lesson's WebP / AVIF): shipped as it is.
-READY_RE = re.compile(r"assets/images/[A-Za-z0-9_/.-]+?\.(?:webp|avif)")
+# A ready image, or a script holding one as a data URL (the water texture: water-texture.avif.js / .webp.js).
+READY_RE = re.compile(r"assets/images/[A-Za-z0-9_/.-]+?\.(?:webp|avif)(?:\.js)?(?![A-Za-z0-9])")
 
 
 def read(path):

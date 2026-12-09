@@ -33,7 +33,9 @@ STATE_JS = """(() => {
   return {
     instruction: document.getElementById('instruction')?.hidden ? null : text('#instruction .visually-hidden') ?? text('#instruction'),
     crane: crane?.dataset.state ?? null,
-    craneX: Math.round(parseFloat(crane?.querySelector('.trolley-rig')?.style.transform.match(/translateX\\(([-\\d.]+)px\\)/)?.[1] ?? '0')),
+    craneX: Math.round(parseFloat(crane?.querySelector('.trolley-rig')?.style.transform.match(/translate(?:X|3d)\\(([-\\d.]+)px/)?.[1] ?? '0')),
+    hoistY: Math.round(parseFloat(crane?.querySelector('.hoist')?.style.transform.match(/translateY\\(([-\\d.]+)px\\)/)?.[1] ?? '0')),
+    overBridge: /translate3d/.test(crane?.querySelector('.trolley-rig')?.style.transform ?? ''),
     options: [...document.querySelectorAll('.platform .triangle--option')].map((e) => e.dataset.triangleId),
     carried: document.querySelector('.claw-cargo .triangle')?.dataset.triangleId ?? null,
     hovered: document.querySelector('.triangle--option.is-hovered')?.dataset.triangleId ?? null,
@@ -61,6 +63,7 @@ STATE_JS = """(() => {
 })()"""
 
 failures = []
+SOCKET_OFFSET_JS = '(() => { const f = document.querySelector(\'.claw-cargo .triangle\').getBoundingClientRect(); const s = document.querySelector(\'.socket.is-visible\').getBoundingClientRect(); return (s.left + s.width / 2) - (f.left + f.width / 2); })()'
 OPTION_OFFSET_JS = '(() => { const c = document.querySelector(\'.claw\').getBoundingClientRect(); const o = document.querySelector(\'.triangle--option[data-triangle-id="%s"]\'); const top = [...o.querySelectorAll(\'.frame__plate\')].map((p) => p.getBoundingClientRect()).sort((a, b) => a.top - b.top)[0]; return (top.left + top.width / 2) - (c.left + c.width / 2); })()'
 
 
@@ -108,19 +111,35 @@ class Game:
             self.page.pump(0.12)
         raise TimeoutError(f"{label}; last state: {json.dumps(self.state())}")
 
+    def lower_until(self, done, timeout, label):
+        """Hold DOWN in short presses (the claw stops on whatever is below it) until done(state)."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = self.state()
+            if done(state):
+                return state
+            self.page.key("ArrowDown", "ArrowDown", hold=0.18)
+            self.page.pump(0.1)
+        raise TimeoutError(f"{label}; last state: {json.dumps(self.state())}")
+
+    def over(self, triangle_id):
+        return self.steer(lambda s: s["crane"] == "alignedWithTriangle" and s["hovered"] == triangle_id,
+                          OPTION_OFFSET_JS % triangle_id, 15, f"over {triangle_id}")
+
     def hover(self, triangle_id):
-        return self.steer(lambda s: s["crane"] == "alignedWithTriangle" and s["pickEnabled"] and s["hovered"] == triangle_id,
-                          OPTION_OFFSET_JS % triangle_id, 15, f"hover over {triangle_id}")
+        """Over the frame, then DOWN until the claw sits on its top corner (PICK goes live)."""
+        self.over(triangle_id)
+        return self.lower_until(lambda s: s["pickEnabled"] and s["hovered"] == triangle_id, 10, f"claw lowered onto {triangle_id}")
 
     def pick(self, triangle_id):
         self.hover(triangle_id)
         self.click("#action-button")
-        return self.wait(lambda s: s["carried"] == triangle_id and s["crane"] == "carrying", 12, f"carrying {triangle_id}")
-
+        return self.wait(lambda s: s["carried"] == triangle_id and s["crane"] == "carrying" and s["overBridge"], 15, f"carrying {triangle_id} out over the bridge")
 
     def carry_to_socket(self):
-        """DROP does the carrying now (lift, into depth, align, lower): wait until it is live."""
-        return self.wait(lambda s: s["crane"] == "carrying" and s["dropEnabled"], 12, "DROP live")
+        """Over the glowing spot, then DOWN until the frame stands on the deck (DROP goes live)."""
+        self.steer(lambda s: s["socketAligned"], SOCKET_OFFSET_JS, 15, "over the spot")
+        return self.lower_until(lambda s: s["dropEnabled"], 10, "frame lowered onto the spot")
 
     def drop(self):
         self.click("#action-button")
@@ -204,15 +223,28 @@ def run():
 
         # Wrong answer at task 1 (nothing built yet): collapse path with an empty bridge.
         check(page.evaluate("getComputedStyle(document.querySelector('.triangle--option')).pointerEvents === 'none' && document.querySelector('.socket').tagName !== 'BUTTON'", await_promise=False), "frames and the drop spot are not tappable (arrow pad, PICK and DROP only)")
+        game.over("equilateral")
+        page.pump(0.6)                                    # the trolley coasts to a stop after the last nudge
+        state = game.state()
+        check(not state["pickEnabled"], "over a frame with the claw up, PICK is not live yet")
+        x_before, y_before = state["craneX"], state["hoistY"]
+        state = game.hover("equilateral")
+        check(state["hoistY"] > y_before and abs(state["craneX"] - x_before) <= 3 and not state["overBridge"], f"DOWN lowers the claw (it does not move the crane in or out): y {y_before} -> {state['hoistY']}, x {x_before} -> {state['craneX']}")
+        check(state["pickEnabled"], "PICK goes live once the claw is lowered onto the frame")
+        game.page.key("ArrowDown", "ArrowDown", hold=0.4)
+        page.pump(0.2)
+        check(abs(game.state()["hoistY"] - state["hoistY"]) <= 3, "the claw stops on the frame (it cannot go through it)")
+        game.page.key("ArrowUp", "ArrowUp", hold=0.25)
+        page.pump(0.2)
+        check(game.state()["hoistY"] < state["hoistY"] and not game.state()["pickEnabled"], "UP raises the claw; PICK goes out again")
         game.hover("equilateral")
         for _ in range(4):
             game.click("#action-button")
-        state = game.wait(lambda s: s["carried"] == "equilateral" and s["crane"] == "carrying", 12, "carrying equilateral")
+        state = game.wait(lambda s: s["carried"] == "equilateral" and s["crane"] == "carrying" and s["overBridge"], 15, "carrying equilateral over the bridge")
         page.pump(0.3)
         check(game.state()["carried"] == "equilateral", "PICK spam during the pick sequence is ignored")
-        check(game.state()["actionMode"] == "drop" and game.state()["dropEnabled"], "the button flips to DROP (live) once a frame is on the hook")
-        page.pump(0.7)
-        check(not game.state()["platformAway"], "the yard stays in view while the frame hangs over it (it recedes on DROP)")
+        check(game.state()["platformAway"], "after a pick the other frames and the platform leave")
+        check(game.state()["actionMode"] == "drop" and not game.state()["dropEnabled"], "the button flips to DROP, not live until the frame is on the spot")
         game.shot("task1-carrying-wrong")
         game.carry_to_socket()
         game.drop()
@@ -229,7 +261,7 @@ def run():
         page.drag_hold(".dpad__key--left", 0, 0, 0.55)
         page.pump(0.5)
         state = game.state()
-        check(state["craneX"] < before and state["dropEnabled"] and state["carried"] == "isosceles", "carrying: the pad moves the crane and DROP stays live")
+        check(state["craneX"] < before and state["carried"] == "isosceles", "carrying: the pad moves the crane along the bridge")
 
 
         # Correct answer at task 1.

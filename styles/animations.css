@@ -67,22 +67,14 @@
   70% { scale: 0.98; }
   100% { scale: 1; }
 }
-@keyframes key-invite-left { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(-5px); } 90% { transform: translateX(1px); } }
-@keyframes key-invite-right { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(5px); } 90% { transform: translateX(-1px); } }
+@keyframes key-invite-left { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(-3px); } 90% { transform: translateX(1px); } }
+@keyframes key-invite-right { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(3px); } 90% { transform: translateX(-1px); } }
 @keyframes star-pop {
   0% { opacity: 0; transform: scale(0.3) rotate(-20deg); }
   70% { opacity: 1; transform: scale(1.15) rotate(6deg); }
   100% { opacity: 1; transform: scale(1) rotate(0); }
 }
 
-/* ----- Title sign ----- */
-@keyframes letter-hop {
-  0% { transform: translateY(0) scale(1, 1); }
-  30% { transform: translateY(-34px) scale(0.92, 1.12); }
-  60% { transform: translateY(4px) scale(1.12, 0.88); }
-  80% { transform: translateY(-4px) scale(0.98, 1.02); }
-  100% { transform: translateY(0) scale(1, 1); }
-}
 /* ----- Crane & claw ----- */
 @keyframes motor-hum {
   0% { translate: 0 0; }
@@ -363,12 +355,6 @@
 
 
 
-/* ----- Start button arrives after the drone intro ----- */
-@keyframes start-enter {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-}
-
 /* The drone holds its line but never sits perfectly still. */
 @keyframes drone-hover {
   0%, 100% { transform: translate(0, 0); }
@@ -413,6 +399,11 @@
   45% { transform: scale(1.08, 0.94); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+/* The lesson's strip and title motion (learning section): calm, no squash. */
+@keyframes strip-in { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
+@keyframes strip-swap { 0% { opacity: 0.2; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
+@keyframes title-sign-in { 0% { opacity: 0; transform: translateY(-36px); } 100% { opacity: 1; transform: none; } }
+@keyframes title-play-in { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes instruction-nudge { 50% { transform: scale(1.08); } }
 
 /* ----- Hot metal: weld point, cooling glow, sparks on a gravity arc, smoke ----- */
@@ -427,6 +418,22 @@
   75% { background: #ffb02e; opacity: 0.9; }
   100% { transform: translateY(var(--fall, 70px)) scale(0.5); background: #e2540c; opacity: 0; }
 }
+/* An electric arc never holds still: it jumps between bright and dim several times a second. */
+@keyframes arc-flicker {
+  0% { opacity: 1; transform: scale(1); }
+  25% { opacity: 0.72; transform: scale(0.86); }
+  50% { opacity: 1; transform: scale(1.14); }
+  75% { opacity: 0.84; transform: scale(0.95); }
+}
+/* A weld that will not take: the arc catches, spits and drops out. */
+@keyframes arc-sputter {
+  0% { opacity: 1; transform: scale(1.1); }
+  18% { opacity: 0; }
+  30% { opacity: 0.9; transform: scale(0.8); }
+  45% { opacity: 0; }
+  70% { opacity: 1; transform: scale(1.2); }
+  80% { opacity: 0.1; }
+}
 @keyframes smoke-rise { 0% { opacity: 0; transform: translateY(0) scale(0.8); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px) scale(2.2); } }
 
 /* ----- Townsfolk and the opening ----- */
@@ -440,13 +447,6 @@
 
 @keyframes logo-pop { 0% { opacity: 0; transform: scale(0.6) translateY(-30px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes shot-confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0deg); } 100% { opacity: 1; transform: translate(var(--drift, 0px), 1140px) rotate(720deg); } }
-/* The BRIDGE BUILT! sign is let down on its ropes: it falls, the ropes go taut, it bounces and settles. */
-@keyframes sign-drop {
-  0% { opacity: 0; transform: translateY(-520px) rotate(-2deg); animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
-  55% { opacity: 1; transform: translateY(18px) rotate(1.2deg); animation-timing-function: cubic-bezier(.2, .6, .35, 1); }
-  78% { transform: translateY(-6px) rotate(-0.6deg); }
-  100% { opacity: 1; transform: translateY(0) rotate(0); }
-}
 @keyframes glint-pop { 0% { opacity: 0; transform: scale(0.2); } 30% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(0.6); } }
 @keyframes walk-frames { from { background-position: 0% 0; } to { background-position: 133.333% 0; } }
 @keyframes frame-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -3deg; } 60% { rotate: 2.5deg; } }
@@ -458,12 +458,6 @@
   0%, 100% { transform: translateY(0) rotate(0); }
   30% { transform: translateY(3px) rotate(2deg); }
   60% { transform: translateY(-1px) rotate(-1deg); }
-}
-
-/* PICK's sheen: a soft light sweeps across the ready button, then rests. */
-@keyframes button-sheen {
-  0% { left: -60%; }
-  45%, 100% { left: 125%; }
 }
 
 /* The spot's light breathes gently; at touchdown a green burst flashes out under the frame. */

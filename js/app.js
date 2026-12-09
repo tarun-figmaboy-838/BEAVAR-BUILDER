@@ -1,4 +1,4 @@
-import { DEBUG_MODE, DRONE_INTRO, SKIP_TO_END_BUTTON, LEARNING_SECTION } from './config.js';
+import { DEBUG_MODE, DRONE_INTRO, SKIP_TO_END_BUTTON, LEARNING_SECTION, DEV_MODE } from './config.js';
 import { STAGE } from './data/layout.js';
 import { LEVELS } from './data/levels.js';
 import { createGameState } from './core/game-state.js';
@@ -19,12 +19,14 @@ import { createFeedbackController } from './gameplay/feedback-controller.js';
 import { createConstructionFx } from './gameplay/construction-fx.js';
 import { createLevelEngine } from './gameplay/level-engine.js';
 import { buildEnvironment } from './gameplay/environment.js';
+import { buildWildlife } from './gameplay/wildlife.js';
 import { createBuilderCharacter, BUILDER_FRAME_SOURCES } from './gameplay/builder-character.js';
 import { CRANE_RIG } from './data/layout.js';
 import { createTitleScreen } from './screens/title-screen.js';
 import { DRONE_SHOTS } from './screens/drone-intro.js';
 import { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } from './gameplay/town-life.js';
 import { STEEL_IMAGES } from './gameplay/svg-tubes.js';
+import { createSiteCrew, CREW_IMAGES } from './gameplay/site-crew.js';
 import { createMeetBuilderScreen, createHelpNeededScreen } from './screens/story-screens.js';
 import { createHowToPlayScreen } from './screens/how-to-play-screen.js';
 import { createGameplayScreen } from './screens/gameplay-screen.js';
@@ -39,11 +41,15 @@ import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
   'assets/images/bridge/yard-platform.png',
+  'assets/images/ui/dpad-plate.png',
+  'assets/images/ui/key-cap.png',
+  'assets/images/ui/round-amber.png',
+  'assets/images/ui/round-teal.png',
+  'assets/images/ui/round-grey.png',
+  'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier.png',
-  'assets/images/bridge/deck-left.png',
   'assets/images/bridge/deck-tile.png',
-  'assets/images/bridge/deck-right.png',
-  'assets/images/bridge/deck-bracket.png',
+  'assets/images/bridge/pier-front.png',
   CRANE_RIG.cabin.src,
   CRANE_RIG.cabin.frontSrc,
   CRANE_RIG.tower.mastSrc,
@@ -62,16 +68,7 @@ const CRITICAL_IMAGES = [
   'assets/images/fx/ripple-2.png',
   ...(DRONE_INTRO ? DRONE_SHOTS.map((shot) => shot.src) : []),
   ...STEEL_IMAGES,
-  'assets/images/kit/play-button.png',
-  'assets/images/kit/btn-pick.png',
-  'assets/images/kit/btn-drop.png',
-  'assets/images/kit/key-up.png',
-  'assets/images/kit/key-right.png',
-  'assets/images/kit/key-down.png',
-  'assets/images/kit/key-left.png',
-  'assets/images/kit/title-logo.png',
-  'assets/images/kit/sign-bridge-built.png',
-  'assets/images/kit/replay-button.png',
+  ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
   ...BRIDGE_SHOT_IMAGES,
   ...(LEARNING_SECTION ? [BOARD.backdrop, ...GUIDE_IMAGES, ...WIDGET_IMAGES] : []),
@@ -81,7 +78,7 @@ function queryElements() {
   const byId = (id) => document.getElementById(id);
   return {
     viewport: byId('viewport'), stage: byId('stage'), world: byId('world'), shake: byId('shake'),
-    water: byId('water'), bridge: byId('bridge'), placed: byId('placed'), platform: byId('platform'),
+    water: byId('water'), bridge: byId('bridge'), placed: byId('placed'), crew: byId('crew'), platform: byId('platform'),
     crane: byId('crane'), fx: byId('fx'), workshop: byId('workshop'), hud: byId('hud'), overlays: byId('overlays'),
     controls: byId('controls'), mute: byId('mute'), debug: byId('debug'), loader: byId('loader'),
   };
@@ -103,28 +100,115 @@ function fitStage(stageEl) {
   stageEl.style.setProperty('--stage-scale', scale.toFixed(4));
 }
 
-/** TEMPORARY review aid (config SKIP_TO_END_BUTTON): build the whole bridge at once and play the ending. */
-function wireSkipToEnd({ els, audio, voice, bridge, gameState, levelEngine, screenManager }) {
+/** Waits until no screen change is running (a jump made during one would be dropped). */
+async function settled(screenManager) {
+  while (screenManager.isTransitioning) await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+/** ?dev=1 (config SKIP_TO_END_BUTTON): build the whole bridge at once and play the ending. */
+async function skipToEnd({ audio, voice, bridge, gameState, levelEngine, screenManager }) {
+  if (screenManager.currentName === 'complete') return;
+  audio.unlock();
+  audio.startMusic();
+  voice.unlock?.();
+  voice.stop();
+  await levelEngine.resetAll();
+  for (const level of LEVELS) await bridge.constructStage(level.bridgeStage, { instant: true });
+  gameState.update({ completed: true, bridgeProgress: LEVELS.length });
+  await settled(screenManager);
+  await screenManager.go('complete');
+}
+
+function wireSkipToEnd(context) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'dev-skip';
   button.textContent = 'Skip to end ⏭';
   let busy = false;
   button.addEventListener('click', async () => {
-    if (busy || screenManager.currentName === 'complete') return;
+    if (busy) return;
     busy = true;
-    audio.unlock();
-    audio.startMusic();
-    voice.unlock?.();
-    voice.stop();
-    await levelEngine.resetAll();
-    for (const level of LEVELS) await bridge.constructStage(level.bridgeStage, { instant: true });
-    gameState.update({ completed: true, bridgeProgress: LEVELS.length });
-    while (screenManager.isTransitioning) await new Promise((resolve) => setTimeout(resolve, 50));
-    await screenManager.go('complete');
-    busy = false;
+    try { await skipToEnd(context); } finally { busy = false; }
   });
-  els.hud.appendChild(button);
+  context.els.hud.appendChild(button);
+}
+
+/**
+ * ?dev=1: the developer panel at the foot of the stage. The list jumps to a screen or a task; Back / Next step one
+ * task. Tasks and the ending jump in place (the tasks before are built at once); the story screens reload the page
+ * and open after Play (sound needs that first tap).
+ */
+const DEV_SCREENS = [
+  ['title', 'Title'],
+  ['meet-builder', 'Meet the builder'],
+  ['help-needed', 'Help needed'],
+  ['hook', 'Hook'],
+  ...(LEARNING_SECTION ? [['learning', 'Triangle Workshop']] : []),
+  ['how-to-play', 'How to play'],
+];
+function wireDevPanel(context) {
+  const { els, audio, voice, levelEngine, screenManager, gameState } = context;
+  const params = new URLSearchParams(location.search);
+  const task = Number(params.get('task'));
+  if (task >= 1 && task <= LEVELS.length) levelEngine.startFrom(task - 1);
+
+  const panel = document.createElement('div');
+  panel.className = 'dev-panel';
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', 'Developer tools');
+  const options = [
+    ...DEV_SCREENS.map(([value, label]) => `<option value="screen:${value}">${label}</option>`),
+    ...LEVELS.map((level, i) => `<option value="task:${i}">Task ${i + 1}: ${level.correctTriangleId}</option>`),
+    '<option value="complete">Ending</option>',
+  ];
+  panel.innerHTML = `<span class="dev-panel__tag">DEV</span>
+    <button type="button" class="dev-panel__btn" data-act="back" aria-label="Previous task">◀</button>
+    <select class="dev-panel__select" aria-label="Jump to">${options.join('')}</select>
+    <button type="button" class="dev-panel__btn" data-act="next" aria-label="Next task">▶</button>`;
+  const select = panel.querySelector('select');
+  const show = () => {
+    const name = screenManager.currentName;
+    select.value = name === 'gameplay' ? `task:${gameState.get().currentLevelIndex}` : name === 'complete' ? 'complete' : `screen:${name}`;
+    panel.classList.toggle('is-raised', name === 'learning');          // above the workshop's own screen list
+  };
+  gameState.subscribe(show);
+
+  let busy = false;
+  const jump = async (value) => {
+    if (busy || !value) return;
+    busy = true;
+    try {
+      if (value.startsWith('screen:')) {
+        const name = value.slice(7);
+        const url = new URLSearchParams({ dev: '1' });
+        if (name !== 'title') url.set('start', name);
+        location.search = url.toString();
+        return;
+      }
+      if (value === 'complete') { await skipToEnd(context); return; }
+      const index = Number(value.slice(5));
+      audio.unlock();
+      voice.unlock?.();
+      voice.stop();
+      await settled(screenManager);
+      await levelEngine.resetAll();
+      levelEngine.startFrom(index);
+      await screenManager.go('gameplay');
+    } finally {
+      busy = false;
+      show();
+    }
+  };
+  select.addEventListener('change', () => jump(select.value));
+  const step = (delta) => {
+    const now = screenManager.currentName === 'gameplay' ? gameState.get().currentLevelIndex : delta > 0 ? -1 : LEVELS.length;
+    const index = now + delta;
+    if (index >= 0 && index < LEVELS.length) jump(`task:${index}`);
+  };
+  panel.querySelector('[data-act="back"]').addEventListener('click', () => step(-1));
+  panel.querySelector('[data-act="next"]').addEventListener('click', () => step(1));
+  els.hud.appendChild(panel);
+  show();
 }
 
 function wireMuteButton(button, audio, voice) {
@@ -163,6 +247,7 @@ async function boot() {
 
   const craneDom = buildCraneDom(els.crane, els.platform);
   buildEnvironment({ waterLayer: els.water });
+  buildWildlife({ bridgeEl: els.bridge });
 
   const gameState = createGameState();
   const audio = createAudioManager();
@@ -176,6 +261,10 @@ async function boot() {
   const triangles = createTriangleController({ platformEl: els.platform, placedLayerEl: els.placed });
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
   const placement = createPlacementController({ triangles });
+  // The crew stand on the road deck, so the near truss's girders pass in front of them (the bottom chord hides
+  // their boots) while the far truss and the deck stay behind: their layer sits inside the bridge, under the front truss.
+  els.bridge.insertBefore(els.crew, els.bridge.querySelector('.truss:not(.truss--back)'));
+  const crew = createSiteCrew({ layerEl: els.crew, fx, audio });
   const builder = createBuilderCharacter({ hostEl: els.crane });
   input.on('axis', (axis) => builder.setAxis(axis));
   input.on('demo-axis', (axis) => builder.setAxis(axis));
@@ -183,7 +272,7 @@ async function boot() {
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
   const levelEngine = createLevelEngine({
-    gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder,
+    gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew,
     onComplete: () => screenManager.go('complete'),
   });
 
@@ -211,7 +300,8 @@ async function boot() {
     }
   });
   wireMuteButton(els.mute, audio, voice);
-  if (SKIP_TO_END_BUTTON) wireSkipToEnd({ els, audio, voice, bridge, gameState, levelEngine, screenManager });
+  if (DEV_MODE && SKIP_TO_END_BUTTON) wireSkipToEnd({ els, audio, voice, bridge, gameState, levelEngine, screenManager });
+  if (DEV_MODE) wireDevPanel({ els, audio, voice, bridge, gameState, levelEngine, screenManager });
   els.stage.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
   createDebugOverlay({

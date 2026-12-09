@@ -1,34 +1,36 @@
-/* ---------- Task panel (after Fishing Frenzy): a translucent deep-navy plate with a faint gold rim ----------
-   A plate to read, not a button: frosted navy over the scene, cream text, the key words in gold. It sits
-   centred at the top, and gives a little squash-and-stretch "boing" each time a new task is read out. */
+/* ---------- Task strip: the lesson's narration strip (flat navy, a pressed edge, key words in amber) ----------
+   A strip to read, not a button: centred at the top, just under the crane's jib, above the claw at rest. A new
+   task settles in; a finished one gets the lesson's green edge. */
 .instruction-banner {
   position: absolute;
   left: 50%;
   translate: -50% 0;
-  top: 104px;             /* just under the crane's jib, above the claw at rest */
+  top: 104px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 18px 50px 20px;
-  border-radius: 30px;
-  background: rgba(8, 36, 84, 0.62);
-  border: 3px solid rgba(255, 214, 140, 0.35);
-  box-shadow: 0 13px 38px rgba(0, 20, 60, 0.3), inset 0 3px 0 rgba(255, 255, 255, 0.1);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: #fff8ec;
-  font-family: var(--font-display);
-  font-size: 40px;
+  padding: 15px 44px 17px;
+  border-radius: 16px;
+  --bezel: #c9d1db;                                   /* the steel ring, like the buttons' bezels */
+  background: linear-gradient(180deg, #2d69ad 0%, #1e4f8c 48%, #173f72 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.22),
+    0 0 0 3px #0f2f57, 0 0 0 7px var(--bezel), 0 0 0 9px #5d6875, 0 14px 24px rgba(10, 30, 60, 0.35);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+  color: var(--bp-paper-light);
+  font-family: var(--font-ui);
+  font-size: 36px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.1px;
   line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   pointer-events: none;
+  transition: box-shadow 240ms;
 }
 .instruction__text { margin: 0; }
-.instruction-banner.is-entering, .instruction-banner.is-swapping { animation: instruction-boing 550ms cubic-bezier(0.2, 1.8, 0.4, 1) both; }
-.instruction-banner.is-complete { background: rgba(14, 92, 52, 0.66); }
+.instruction-banner .reveal-line .w.key { color: var(--bp-amber); font-weight: 700; text-shadow: none; }
+.instruction-banner.is-entering { animation: strip-in 420ms var(--ease-out) both; }
+.instruction-banner.is-swapping .instruction__text { animation: strip-swap 360ms var(--ease-out) both; }
+.instruction-banner.is-complete { --bezel: #4cc27e; }
 .instruction-banner.is-pushed { animation: instruction-nudge 700ms ease-in-out 2; }
 
 /* ---------- Words appearing as they are read (task sign and speech bubble) ---------- */
@@ -51,10 +53,11 @@
   top: 24px;
   width: 88px; height: 88px;
   border-radius: 50%;
-  background: var(--color-navy);
-  border: 4px solid #fff;
+  background: url("../assets/images/ui/round-navy.png") center / 100% 100% no-repeat;
+  border: 0;
   color: #fff;
-  box-shadow: var(--shadow-soft);
+  filter: drop-shadow(0 6px 8px rgba(6, 24, 48, 0.35));
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
   display: grid; place-items: center;
   transition: transform var(--t-micro) var(--ease-out);
 }
@@ -96,134 +99,109 @@
 .speech-bubble.is-entering { animation: bubble-in 380ms cubic-bezier(.2, 1.8, .35, 1) both, bubble-wobble 3.4s ease-in-out 420ms infinite; }
 .speech-bubble.is-leaving { animation: bubble-leave 280ms var(--ease-in) forwards; }
 
-/* ---------- How to play card (PDF: G0.3): clean card, a title tab, one row per control ---------- */
+/* ---------- How to play card (PDF: G0.3): the lesson's paper card, a navy title bar, one row per control ---------- */
 .howto-card {
   position: absolute;
   right: 44px;
   top: 128px;
   width: 580px;
-  padding: 44px 24px 20px;
-  border-radius: 28px;
-  background: var(--color-card);
-  border: 5px solid #fff;
-  box-shadow: 0 8px 0 rgba(15, 45, 77, 0.2), var(--shadow-card);
-  color: var(--color-navy);
+  padding: 0 0 20px;
+  border-radius: 10px;
+  background: var(--bp-paper-light);
+  box-shadow: 0 5px 0 rgba(20, 58, 107, 0.35), 0 16px 30px rgba(6, 24, 48, 0.25);
+  color: var(--bp-navy-deep);
+  font-family: var(--font-ui);
 }
 .howto-card.is-entering { animation: bubble-enter 520ms var(--ease-back) both; }
 .howto-card.is-leaving { animation: card-leave-right 420ms var(--ease-in) forwards; }
 .howto-card__header {
-  position: absolute; left: 50%; top: -28px; transform: translateX(-50%);
-  padding: 8px 30px 10px; border-radius: 999px;
-  background: var(--color-navy); border: 4px solid #fff; color: #fff;
-  font-family: var(--font-display); font-size: 28px; letter-spacing: 2px; text-transform: uppercase; white-space: nowrap;
-  box-shadow: 0 5px 0 rgba(15, 45, 77, 0.3);
+  padding: 15px 24px 13px; border-radius: 10px 10px 0 0; border-bottom: 4px solid var(--bp-amber);
+  background: var(--bp-navy); color: var(--bp-paper-light); text-align: center;
+  font: 700 24px/1 var(--font-ui); letter-spacing: 3px; text-transform: uppercase; white-space: nowrap;
 }
-.howto-card__intro {
-  margin: 0 10px 16px; text-align: center;
-  font-family: var(--font-display); font-size: 26px; line-height: 1.25;
-}
-.howto-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.howto-card__body { padding: 18px 22px 0; }
+.howto-card__intro { margin: 0 6px 16px; text-align: center; font-size: 25px; font-weight: 600; line-height: 1.3; }
+.howto-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .howto-step {
   display: flex; align-items: center; gap: 18px;
-  padding: 7px 14px 7px 8px; border-radius: 20px;
-  background: #fff; border: 3px solid #ece3d2;
-  font-family: var(--font-display); font-size: 27px;
+  padding: 7px 14px 7px 8px; border-radius: 8px;
+  background: #fff; border: 2px solid rgba(30, 79, 140, 0.2);
+  font-size: 26px; font-weight: 600;
   opacity: 0.6;
   transition: opacity var(--t-fast), background var(--t-fast), border-color var(--t-fast), transform var(--t-fast) var(--ease-out);
 }
 .howto-step__text { flex: 1; }
-.howto-step.is-active { opacity: 1; transform: scale(1.02); background: #fff3c4; border-color: #f2b400; }
-.howto-step.is-done { opacity: 1; background: #e5f6e9; border-color: #3bc26a; }
+.howto-step.is-active { opacity: 1; transform: scale(1.02); background: #fff6dc; border-color: var(--bp-amber); }
+.howto-step.is-done { opacity: 1; background: #e8f5ee; border-color: var(--bp-green); }
 .howto-step__check {
-  width: 40px; height: 40px; border-radius: 50%; flex: none; position: relative;
-  background: #2fa957; border: 3px solid #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+  width: 36px; height: 36px; border-radius: 50%; flex: none; position: relative;
+  background: var(--bp-green);
   transform: scale(0); opacity: 0;
 }
 .howto-step__check::after {
-  content: ""; position: absolute; left: 11px; top: 5px; width: 10px; height: 18px;
-  border: solid #fff; border-width: 0 5px 5px 0; border-radius: 2px; transform: rotate(40deg);
+  content: ""; position: absolute; left: 12px; top: 6px; width: 8px; height: 16px;
+  border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(40deg);
 }
 .howto-step.is-done .howto-step__check { animation: check-pop 420ms var(--ease-back) forwards; }
-/* The step's control chip: the same look as the real controls */
+/* The step's control chip: the real control, small. */
 .howto-chip { position: relative; flex: none; width: 66px; height: 66px; display: grid; place-items: center; transition: transform 160ms var(--ease-out); }
 .howto-chip.is-pressed { animation: chip-press 380ms var(--ease-out) 1; }
-/* PICK / DROP chips: the real button art, small. */
-.howto-chip__art { position: relative; display: block; width: 112%; max-width: none; margin: -6% -6% -12% -6%; height: auto; filter: drop-shadow(0 4px 3px rgba(6, 24, 48, 0.3)); }
-/* Move chip: the real arrow pad, small; the key the demo is using lights up. */
-.howto-pad__plate { position: absolute; inset: 0; }
-.howto-pad__key { position: absolute; top: 23.4px; width: 19px; height: 19.5px; transition: scale 90ms, filter 90ms; }
-.howto-pad__key--left { left: 1.8px; }
-.howto-pad__key--right { right: 1.8px; }
-.howto-chip--move[data-dir="left"] .howto-pad__key--left, .howto-chip--move[data-dir="right"] .howto-pad__key--right { scale: 0.9; filter: brightness(1.15); }
+.howto-chip .action-disc { width: 58px; height: 58px; margin: 0; gap: 0; filter: drop-shadow(0 2px 3px rgba(6, 24, 48, 0.35)); }
+.howto-chip .action-disc svg { width: 36px; height: 36px; }
+/* Move chip: the real arrow pad, small; the key the demo is using goes down. */
+.howto-pad__plate { position: absolute; inset: 0; filter: drop-shadow(0 2px 3px rgba(6, 24, 48, 0.35)); }
+.howto-pad__plate img { display: block; width: 100%; height: 100%; }
+.howto-pad__key {
+  position: absolute; top: 23px; width: 19px; height: 19px; border-radius: 3px; display: grid; place-items: center;
+  background: url("../assets/images/ui/key-cap.png") center / 100% 100% no-repeat; color: var(--bp-navy-deep);
+  transition: translate 90ms, filter 90ms;
+}
+.howto-pad__key svg { width: 13px; height: 13px; }
+.howto-pad__key--left { left: 2.2px; }
+.howto-pad__key--left svg { rotate: -90deg; }
+.howto-pad__key--right { right: 2.2px; }
+.howto-pad__key--right svg { rotate: 90deg; }
+.howto-pad__key--up { top: 2.2px; left: 23.5px; }
+.howto-pad__key--down { top: 44.8px; left: 23.5px; }
+.howto-pad__key--down svg { rotate: 180deg; }
+.howto-chip--move[data-dir="left"] .howto-pad__key--left, .howto-chip--move[data-dir="right"] .howto-pad__key--right,
+.howto-chip--move[data-dir="up"] .howto-pad__key--up, .howto-chip--move[data-dir="down"] .howto-pad__key--down { translate: 0 1.5px; filter: brightness(0.94); }
+/* The builder's line under the steps: a note (the lesson's assist tone), not a button. */
 .howto-card__footer {
-  margin: 16px 0 0; padding: 9px 16px 11px; border-radius: 16px;
-  background: linear-gradient(#ffe066, #f2b400); color: #2a1a05; text-align: center;
-  font-family: var(--font-display); font-size: 26px;
-  border: 4px solid #fff; box-shadow: 0 6px 0 #a86f00;
+  margin: 16px 0 0; padding: 12px 18px 13px; border-radius: 6px; border-left: 6px solid var(--bp-amber);
+  background: #fff6dc; color: var(--bp-navy-deep); text-align: center;
+  font-size: 25px; font-weight: 700; line-height: 1.25;
 }
-.howto-card__footer.is-entering { animation: cta-enter 480ms var(--ease-back) both; }
+.howto-card__footer.is-entering { animation: strip-in 420ms var(--ease-out) both; }
 
-/* ---------- Shared CTA button ---------- */
-.cta-button {
-  padding: 18px 42px;
-  border-radius: 999px;
-  background: linear-gradient(#ffe066, #f2b400);
-  border: 5px solid #fff;
-  box-shadow: 0 8px 0 #a86f00, 0 14px 22px rgba(0,0,0,0.3);
-  font-family: var(--font-display);
-  font-size: 30px;
-  color: #2a1a05;
-  white-space: nowrap;
-  transition: transform var(--t-micro) var(--ease-out), box-shadow var(--t-micro) var(--ease-out);
+/* ---------- Round keys: Play (title) and Replay (completion) ----------
+   The lesson's Play key: an amber disc with a navy icon, a white rim and a navy pressed edge; nothing
+   pulses around it. The icon says what it does; aria-label names it. */
+.round-key {
+  position: absolute; width: 168px; height: 168px; padding: 0; transform: translate(-50%, -50%);
+  border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+  background: url("../assets/images/ui/round-amber.png") center / 100% 100% no-repeat; color: var(--bp-navy-deep);
+  filter: drop-shadow(0 16px 18px rgba(12, 32, 60, 0.4));
+  transition: transform var(--t-micro) var(--ease-out);
 }
-.cta-button:active, .cta-button.is-pressed { transform: translateY(6px); box-shadow: 0 2px 0 #a86f00, 0 6px 10px rgba(0,0,0,0.25); }
-.cta-button.is-entering { animation: cta-enter 480ms var(--ease-back) both; }
-.overlay-cta { position: absolute; right: 60px; bottom: 60px; }
-/* Icon-only round buttons (no text buttons): the icon says what it does, aria-label names it. */
-.icon-cta { width: 132px; height: 132px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #2a1a05; }
-.icon-cta svg { width: 66px; height: 66px; }
+.round-key__icon { width: 70px; height: 70px; }
+@media (hover: hover) { .round-key:hover { transform: translate(-50%, -50%) scale(1.05); } }
+.round-key:active, .round-key.is-pressed { transform: translate(-50%, -50%) scale(0.95); }
+.round-key:focus-visible { outline: none; transform: translate(-50%, -50%) scale(1.05); }
+.round-key.is-entering { animation: title-play-in 520ms var(--ease-back) both; }
+.round-key.is-leaving { animation: start-leave 380ms var(--ease-in) forwards; }
 .skip-hint {
   position: absolute; right: 60px; bottom: 50px;
-  padding: 10px 20px; border-radius: 999px;
-  background: rgba(9, 29, 51, 0.55); color: #fff;
-  font-family: var(--font-display); font-size: 20px;
+  padding: 10px 20px; border-radius: 6px;
+  background: rgba(20, 58, 107, 0.88); color: var(--bp-paper-light);
+  font: 600 20px/1.2 var(--font-ui);
 }
 
-/* ---------- Cartoon lettering (title + celebration) ---------- */
-.cartoon-letter {
-  display: inline-block;
-  color: #ffd23f;
-  -webkit-text-stroke: 8px #2a1605;
-  paint-order: stroke fill;
-  text-shadow: 0 6px 0 #d26a00, 0 11px 0 #2a1605, 0 18px 20px rgba(0, 0, 0, 0.35);
-  transform-origin: 50% 100%;
-}
-.cartoon-letter--space { width: 0.32em; }
-
-/* ---------- Completion: the painted BRIDGE BUILT! sign on two ropes, the replay button in the centre ---------- */
+/* ---------- Completion: BRIDGE BUILT! in the title's wordmark, the replay key in the centre ---------- */
 .completion { position: absolute; inset: 0; }
-.completion__sign {
-  /* 760 px wide: the plank's top edge is 17 % down the art (y 165 on the stage); the ropes run from the
-     jib's underside (y 97) down behind the plank, so the sign hangs from them with no gap. */
-  position: absolute; left: 50%; top: 120px; width: 760px; margin-left: -380px;
-  transform-origin: 50% -23px;
-}
-.completion__sign.is-entering { animation: sign-drop 1100ms var(--ease-out) both; }
-.completion__art { position: relative; display: block; width: 112%; max-width: none; margin: -6% -6% -12% -6%; height: auto; filter: drop-shadow(0 16px 18px rgba(6, 24, 48, 0.35)); }
-.completion__rope {
-  position: absolute; top: -24px; width: 12px; height: 84px;
-  background: url("../assets/images/crane-kit/cable-tile.png") 0 0 / 12px 20px repeat-y;
-  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.3));
-}
-.completion__rope--l { left: 146px; }
-.completion__rope--r { right: 146px; }
-/* The button stays put (centred); only its picture breathes and presses, so a tap always lands on it. */
-.completion__replay.icon-cta { left: 50%; top: 860px; right: auto; bottom: auto; width: 160px; height: 174px; transform: translate(-50%, -50%); background: none; border: 0; box-shadow: none; padding: 0; animation: none; }
-.completion__replay.icon-cta:active, .completion__replay.icon-cta.is-pressed { transform: translate(-50%, -50%); box-shadow: none; }
-.completion__replay.icon-cta img { width: 112%; max-width: none; margin: -6% -6% -12% -6%; height: auto; display: block; filter: drop-shadow(0 14px 14px rgba(6, 24, 48, 0.35)); animation: start-breathe 1.7s ease-in-out infinite; }
-.completion__replay.icon-cta:active img { animation: none; transform: translateY(8px) scale(0.96); }
-.completion__replay.icon-cta.is-entering { animation: none; }
-.completion__replay.icon-cta.is-entering img { animation: logo-pop 520ms var(--ease-back) both; }   /* then it breathes (base rule) */
+.completion__sign { position: absolute; left: 50%; top: 112px; translate: -50% 0; }
+.completion__sign.is-entering { animation: title-sign-in 700ms var(--ease-out) both; }
+.completion__replay { left: 50%; top: 860px; }
 
 /* ---------- Debug overlay ---------- */
 .debug-overlay {
@@ -237,53 +215,56 @@
 }
 
 
-/* ---------- Controls: the direction pad (left), the action button (right) ----------
-   A glossy navy cross with a cyan rim, drawn as vector art (js/core/pad-plate.js) so it fits its keys
-   exactly: 360 px (ends at x 370, clear of the yard platform at x 380), 124 px arms. Each amber key with its
-   navy arrow is 104 px, centred in its arm 116 px from the middle with an even 10 px margin; its tap area is
-   the whole 124 px arm, so the keys are big, easy to see and easy to hit. The centre is a plain hub. Every state change is on the key's own
-   picture (scale / translate / filter), so pressing one key never moves another key or the panel. */
+/* ---------- Controls: the direction pad (left), the action key (right), in the lesson's drafting style ----------
+   A flat navy cross (js/core/pad-plate.js) with four amber keys, each with a navy arrow, flat with a pressed edge
+   like the lesson's keys: a 360 px pad (ends at x 370, clear of the yard platform at x 380), 124 px arms; each
+   104 px key sits in its arm with an even margin, and its tap area is the whole arm, so the keys are big, easy to
+   see and easy to hit. Every state change is on the key's own cap, so pressing one key never moves another. */
 .dpad-dock { position: absolute; left: 10px; bottom: 12px; }
 .controls.is-entering .dpad-dock { animation: dock-enter-left 620ms var(--ease-out) both; }
 .controls.is-entering .action-dock { animation: dock-enter-right 620ms var(--ease-out) both; }
 .dpad { position: relative; width: 360px; height: 360px; touch-action: none; }
-.dpad__plate { position: absolute; inset: 0; display: block; pointer-events: none; filter: drop-shadow(0 0 7px rgba(90, 220, 255, 0.55)) drop-shadow(0 10px 10px rgba(6, 24, 48, 0.35)); }
-.dpad__plate svg, .howto-pad__plate svg { display: block; width: 100%; height: 100%; }
+.dpad__plate { position: absolute; inset: 0; display: block; pointer-events: none; filter: drop-shadow(0 12px 14px rgba(6, 24, 48, 0.38)); }
+.dpad__plate img { display: block; width: 100%; height: 100%; }
 .dpad__key {
-  position: absolute; padding: 0; margin: 0;
-  border: 0; background: none; border-radius: 28px; cursor: pointer; touch-action: none;
+  position: absolute; width: 112px; height: 112px; padding: 0; margin: 0;
+  border: 0; background: none; border-radius: 16px; cursor: pointer; touch-action: none;
   -webkit-user-select: none; user-select: none;
 }
-.dpad__key--up { left: 118.0px; top: 2.0px; width: 124px; height: 124px; }
-.dpad__key--up img { left: 4.4px; top: 2.9px; width: 115.1px; height: 117.9px; }
-.dpad__key--down { left: 118.0px; top: 234.0px; width: 124px; height: 124px; }
-.dpad__key--down img { left: 4.8px; top: 2.9px; width: 114.8px; height: 117.9px; }
-.dpad__key--left { left: 2.0px; top: 118.0px; width: 124px; height: 124px; }
-.dpad__key--left img { left: 4.8px; top: 3.1px; width: 114.8px; height: 117.5px; }
-.dpad__key--right { left: 234.0px; top: 118.0px; width: 124px; height: 124px; }
-.dpad__key--right img { left: 4.8px; top: 3.1px; width: 114.5px; height: 117.5px; }
-.dpad__key img {
-  position: absolute; display: block; pointer-events: none;
-  filter: drop-shadow(0 5px 3px rgba(6, 24, 48, 0.38));
-  transition: scale 240ms cubic-bezier(0.34, 1.9, 0.5, 1), translate 240ms cubic-bezier(0.34, 1.9, 0.5, 1), filter 90ms;   /* springs back with a little overshoot */
+/* Each cap sits centred in its arm's well (the plate's inner well is 94 px wide, 30 px in from the arm's end), with
+   an even margin to the navy rim; the key's touch area is a little larger than its cap. */
+.dpad__key--up { left: 124px; top: 20px; }
+.dpad__key--down { left: 124px; top: 228px; }
+.dpad__key--left { left: 20px; top: 124px; }
+.dpad__key--right { left: 228px; top: 124px; }
+.dpad__cap {
+  position: absolute; left: 14px; top: 14px; width: 84px; height: 84px; border-radius: 10px;
+  display: grid; place-items: center; pointer-events: none;
+  padding-bottom: 7px; box-sizing: border-box;          /* the arrow sits on the cap's top face, above its lip */
+  background: url("../assets/images/ui/key-cap.png") center / 100% 100% no-repeat; color: #12305a;
+  filter: drop-shadow(0 6px 6px rgba(6, 24, 48, 0.35));
+  transition: translate 240ms cubic-bezier(0.34, 1.9, 0.5, 1), filter 90ms;   /* springs back with a little overshoot */
 }
-/* Pressed: that key alone compresses, its shadow tightens, its face brightens; it springs back on release. */
-.dpad__key.is-pressed img { scale: 0.94; translate: 0 3px; filter: brightness(1.1) saturate(1.08) drop-shadow(0 1px 1px rgba(6, 24, 48, 0.42)); transition-duration: 50ms; }
+.dpad__cap svg { width: 52px; height: 52px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.55)); }   /* engraved */
+.dpad__key--right .dpad__cap svg { rotate: 90deg; }
+.dpad__key--down .dpad__cap svg { rotate: 180deg; }
+.dpad__key--left .dpad__cap svg { rotate: -90deg; }
+/* Pressed: that key alone goes down onto its edge and brightens; it springs back on release. */
+.dpad__key.is-pressed .dpad__cap { translate: 0 4px; filter: drop-shadow(0 1px 2px rgba(6, 24, 48, 0.4)) brightness(1.06); transition-duration: 50ms; }
 @media (hover: hover) {
-  .dpad__key:hover:not(.is-pressed) img { filter: brightness(1.05) drop-shadow(0 5px 3px rgba(6, 24, 48, 0.38)); }
+  .dpad__key:hover:not(.is-pressed) .dpad__cap { filter: brightness(1.05); }
 }
-.dpad__key:focus-visible { outline: 3px solid #fff3b0; outline-offset: 2px; }
+.dpad__key:focus-visible { outline: 3px solid var(--bp-paper-light); outline-offset: 2px; }
 .dpad.is-locked .dpad__key { cursor: default; }
-.dpad.is-locked .dpad__key:not(.is-pressed) img { filter: saturate(0.85) brightness(0.93) drop-shadow(0 5px 3px rgba(6, 24, 48, 0.3)); }   /* resting while the crane is busy: still golden, just quieter */
+.dpad.is-locked .dpad__key:not(.is-pressed) .dpad__cap { filter: saturate(0.8) brightness(0.93); }   /* resting while the crane is busy: still amber, just quieter */
 /* An idle invitation: the side keys bob once in a while until one is pressed (never the whole pad). */
 .dpad.is-inviting .dpad__key--left { animation: key-invite-left 2.2s ease-in-out infinite; }
 .dpad.is-inviting .dpad__key--right { animation: key-invite-right 2.2s ease-in-out infinite; }
 
-/* The action button (bottom-right, clear of the yard platform at x 1610): reads PICK while the hook is empty
-   and flips over to DROP once a frame is on the hook (and back after the drop). A real disabled button when its
-   action is not possible: muted, no glow. Ready: full colour, one small pop; PICK also gets a slow sheen.
-   Pressed: compresses with a tighter shadow, plus a click. Filters live on the art, not the flipping face, so
-   the shadow is never clipped square. */
+/* The action key (bottom-right, clear of the yard platform at x 1610): PICK while the hook is empty, flipping
+   over to DROP once a frame is on the hook (and back after the drop). Built like the Play key: PICK amber, DROP
+   navy, a white ring and a navy pressed edge. A real disabled button when its action is not possible: muted. Ready:
+   one small pop. Pressed: down onto its edge. */
 .action-dock { position: absolute; right: 40px; bottom: 30px; }
 .action-button {
   position: relative; display: block; width: 214px; height: 224px; padding: 0;
@@ -291,7 +272,7 @@
   perspective: 900px;
 }
 .action-button__face {
-  position: absolute; inset: 0; display: block;
+  position: absolute; inset: 0; display: grid; place-items: center;
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
   transition: transform 520ms var(--ease-back), visibility 0s linear 120ms;
 }
@@ -300,78 +281,74 @@
 .action-button[data-mode="drop"] .action-button__face--drop { transform: rotateY(0deg); }
 .action-button[data-mode="pick"] .action-button__face--drop,
 .action-button[data-mode="drop"] .action-button__face--pick { visibility: hidden; }
-.action-button__art {
-  /* The painted art carries a clear margin (6 % sides and top, 12 % below): enlarged by it and pulled back. */
-  position: relative; display: block; width: 112%; max-width: none; margin: -6% -6% -12% -6%; height: auto;
-  pointer-events: none;
-  filter: drop-shadow(0 12px 10px rgba(6, 24, 48, 0.35));
-  transition: scale 90ms var(--ease-out), translate 90ms var(--ease-out), filter 160ms;
+.action-disc {
+  position: relative; width: 206px; height: 206px; margin-top: -12px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: url("../assets/images/ui/round-amber.png") center / 100% 100% no-repeat; color: #12305a;
+  filter: drop-shadow(0 14px 16px rgba(6, 24, 48, 0.4));
+  font: 800 32px/1 var(--font-ui); letter-spacing: 3px; text-transform: uppercase;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.45);
+  transition: translate 90ms var(--ease-out), filter 160ms;
 }
-.action-button__sheen { position: absolute; left: 8%; top: 6%; width: 84%; height: 80%; border-radius: 50%; overflow: hidden; pointer-events: none; opacity: 0; }
-.action-button__sheen::after {
-  content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 38%;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: skewX(-18deg);
-}
-.action-button[data-mode="pick"]:not(:disabled) .action-button__sheen { opacity: 1; }
-.action-button[data-mode="pick"]:not(:disabled) .action-button__sheen::after { animation: button-sheen 2.6s ease-in-out 0.4s infinite; }
+.action-disc svg { width: 86px; height: 86px; margin-top: -6px; }
+.action-disc--drop { background-image: url("../assets/images/ui/round-teal.png"); color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+.action-disc--drop svg { color: var(--bp-amber); }
 .action-button:disabled { cursor: default; }
-.action-button:disabled .action-button__art { filter: saturate(0.25) brightness(0.85) drop-shadow(0 12px 10px rgba(6, 24, 48, 0.3)); }
-.action-button.is-pressed:not(:disabled) .action-button__art,
-.action-button.is-pressed:not(:disabled) .action-button__sheen { scale: 0.93; translate: 0 7px; }
-.action-button.is-pressed:not(:disabled) .action-button__art { filter: brightness(1.06) drop-shadow(0 4px 4px rgba(6, 24, 48, 0.4)); transition-duration: 50ms; }
-.action-button.is-ready .action-button__art { animation: button-ready 420ms var(--ease-out) 1; }
-.action-button:focus-visible { outline: 3px solid #fff3b0; outline-offset: 4px; }
+/* Resting (nothing to grab): a grey key, but its label and claw stay readable (navy ink, ~5:1 on the grey face). */
+.action-button:disabled .action-disc { background-image: url("../assets/images/ui/round-grey.png"); color: #223247; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55); }
+.action-button:disabled .action-disc svg { color: #223247; }
+.action-button.is-pressed:not(:disabled) .action-disc { translate: 0 6px; filter: drop-shadow(0 5px 6px rgba(6, 24, 48, 0.45)) brightness(0.97); transition-duration: 50ms; }
+.action-button.is-ready .action-disc { animation: button-ready 420ms var(--ease-out) 1; }
+.action-button:focus-visible { outline: none; }
+.action-button:focus-visible .action-disc { filter: drop-shadow(0 14px 16px rgba(6, 24, 48, 0.4)) brightness(1.08); }
 
-/* ---------- Title: the painted play button, breathing gently, a soft pulse rippling out behind it ---------- */
-.start-button {
-  position: absolute;
-  left: 50%; top: 596px;     /* lower, standing just above the bridge's road */
-  width: 300px; height: 300px; padding: 0;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  display: grid; place-items: center;
-}
-.start-button > * { position: absolute; pointer-events: none; }
-.start-button__glow {
-  width: 300px; height: 300px; border-radius: 50%; margin-top: -14px;
-  background: radial-gradient(circle, rgba(255, 226, 120, 0.7) 0%, rgba(255, 214, 90, 0.42) 40%, rgba(255, 200, 70, 0.14) 58%, rgba(255, 200, 70, 0) 70%);
-  animation: glow-pulse 1.7s ease-in-out infinite;
-}
-.start-button__face {
-  width: 246.4px; max-width: none; margin: -13.2px -13.2px -26.4px; height: auto; display: block;   /* 220 px of picture + its clear margin */
-  filter: drop-shadow(0 14px 14px rgba(6, 24, 48, 0.3));
-  animation: start-breathe 1.7s ease-in-out infinite;
-  transition: transform var(--t-micro) var(--ease-out);
-}
-.start-button:active .start-button__face, .start-button.is-pressed .start-button__face { animation: none; transform: translateY(8px) scale(0.96); }
-.start-button:focus-visible { outline: none; box-shadow: none; }
-.start-button:focus-visible .start-button__face { border-color: #fff9d6; }
-.start-button.is-leaving { animation: start-leave 380ms var(--ease-in) forwards; }
-.start-button.is-entering { animation: start-enter 520ms var(--ease-back) both; }
+/* ---------- Title: Play (a round key, above) stands just above the bridge's road ---------- */
+.start-button { left: 50%; top: 596px; }
+.start-button .round-key__icon { margin-left: 10px; }
 
 /* ---------- Drone intro: aerial shots played as one flight (js/screens/drone-intro.js) ---------- */
 .drone-intro { position: absolute; inset: 0; z-index: 15; overflow: hidden; background: #6fc3ff; }
 .drone-intro__hover { position: absolute; inset: 0; animation: drone-hover 3.2s ease-in-out infinite; }
 .drone-intro__shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform, opacity; }
 
-/* ---------- Title: the painted BRIDGE BUILDER logo ---------- */
-.title-card { position: absolute; left: 0; right: 0; top: 104px; text-align: center; pointer-events: none; }
-.title-card__headline { margin: 0; }
-.title-card__logo { display: inline-block; width: 954.0px; max-width: none; margin: -27.0px -27.0px -45.2px; height: auto; filter: drop-shadow(0 12px 14px rgba(6, 24, 48, 0.3)); }
-.title-card.is-entering .title-card__logo { animation: logo-pop 700ms var(--ease-back) both; }
+/* ---------- The wordmark (title and completion): the lesson's type and colours, on the open sky ---------- */
+.title-mark { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; font-family: var(--font-ui); pointer-events: none; }
+.title-mark__name {
+  font-size: 96px; font-weight: 800; line-height: 0.95; letter-spacing: 3px; text-transform: uppercase; white-space: nowrap; color: #fff;
+  text-shadow: 0 6px 0 var(--bp-navy-deep), 0 14px 26px rgba(12, 32, 60, 0.38);
+}
+.title-mark__sub {
+  padding: 9px 26px 10px; border-radius: 10px; background: var(--bp-amber); color: var(--bp-navy-deep); white-space: nowrap;
+  font-size: 30px; font-weight: 800; letter-spacing: 7px; text-transform: uppercase; box-shadow: 0 5px 0 #c98a00, 0 10px 18px rgba(12, 32, 60, 0.25);
+}
+.title-card { position: absolute; left: 0; right: 0; top: 112px; display: flex; justify-content: center; pointer-events: none; }
+.title-card.is-entering .title-mark { animation: title-sign-in 700ms var(--ease-out) both; }
 .title-card.is-leaving { animation: title-leave 460ms var(--ease-in) forwards; }
+/* The drone's caption: the lesson's narration strip. */
 .drone-caption {
-  position: absolute; left: 50%; bottom: 120px; margin: 0; padding: 18px 40px; border-radius: 999px;
-  background: rgba(9, 29, 51, 0.55); color: #fff; font-family: var(--font-display); font-size: 40px; white-space: nowrap;
+  position: absolute; left: 50%; bottom: 120px; margin: 0; padding: 16px 40px 17px; border-radius: 6px;
+  background: var(--bp-navy); color: var(--bp-paper-light); box-shadow: 0 4px 0 var(--bp-navy-deep), 0 10px 18px rgba(24, 46, 62, 0.25);
+  font: 600 38px/1.2 var(--font-ui); white-space: nowrap;
   transform: translateX(-50%); pointer-events: none;
   animation: drone-caption 2600ms ease-in-out both;
 }
 
-/* TEMPORARY review aid (config SKIP_TO_END_BUTTON). */
+/* ?dev=1: the developer panel at the foot of the stage, between the D-pad and the action key. */
+.dev-panel {
+  position: absolute; left: 50%; bottom: 16px; translate: -50% 0; z-index: 50; display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: 14px; background: rgba(9, 29, 51, 0.88); border: 2px solid rgba(255, 255, 255, 0.5);
+  color: var(--bp-paper-light); font: 700 18px/1 var(--font-ui); pointer-events: auto;
+}
+.dev-panel.is-raised { bottom: 86px; }
+.dev-panel__tag { padding: 4px 8px; border-radius: 6px; background: var(--bp-amber); color: #12305a; letter-spacing: 1.5px; }
+.dev-panel__btn { width: 44px; height: 40px; border: 2px solid #fff; border-radius: 999px; background: #2d69ad; color: #fff; font: inherit; cursor: pointer; }
+.dev-panel__select { height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #fff; background: #0f2f57; color: #fff; font: 600 18px/1 var(--font-ui); cursor: pointer; }
+
+/* ?dev=1 (config SKIP_TO_END_BUTTON): a small navy key. */
 .dev-skip {
-  position: absolute; right: 148px; top: 40px; padding: 10px 20px; border-radius: 999px;
-  background: rgba(15, 45, 77, 0.78); color: #fff; border: 3px solid rgba(255, 255, 255, 0.7);
-  font-family: var(--font-display); font-size: 22px; pointer-events: auto; z-index: 50;
+  position: absolute; right: 148px; top: 40px; padding: 12px 20px; border: 0; border-radius: 8px; cursor: pointer;
+  background: linear-gradient(180deg, #2d69ad, #173f72); color: var(--bp-paper-light);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 0 0 2px #0f2f57, 0 0 0 5px #c9d1db, 0 0 0 6px #5d6875, 0 6px 10px rgba(10, 30, 60, 0.3);
+  font: 700 18px/1 var(--font-ui); letter-spacing: 1.2px; text-transform: uppercase; pointer-events: auto; z-index: 50;
 }
 

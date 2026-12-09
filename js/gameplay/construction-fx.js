@@ -69,6 +69,31 @@ export function createConstructionFx({ fxLayer }) {
       sparkShower(x, y, { count: 13 });
       setTimeout(() => spawn('fx-smoke', x + random(-6, 6), y - 6, { lifetime: 1500 }), 140);
     },
+    /**
+     * A welder's arc held at (x, y) for `ms`: a white-blue point flickering at the torch tip, its light thrown on
+     * the steel and the welder, sparks spraying from it and falling, curls of smoke; when it stops, the fresh bead
+     * glows orange as it cools. `sputter`: the weld will not take, the arc spits and drops out, a puff of smoke.
+     */
+    arc(x, y, { ms = 1100, sputter = false } = {}) {
+      if (prefersReducedMotion()) {
+        spawn('fx-weld-glow fx-weld-glow--still', x, y, { lifetime: 600 });
+        return;
+      }
+      const flicker = sputter ? ' fx-arc--sputter' : '';
+      spawn(`fx-arc-light${flicker}`, x, y, { lifetime: ms });
+      spawn(`fx-arc-core${flicker}`, x, y, { lifetime: ms });
+      const spray = setInterval(() => sparkShower(x, y, { count: sputter ? 1 : 3, power: 0.75 }), sputter ? 150 : 75);
+      const smoke = setInterval(() => spawn('fx-smoke', x + random(-5, 5), y - 4, { lifetime: 1500 }), 420);
+      setTimeout(() => {
+        clearInterval(spray);
+        clearInterval(smoke);
+        if (sputter) {
+          spawn('fx-smoke', x, y - 6, { lifetime: 1500 });
+          return;
+        }
+        spawn('fx-weld-glow fx-weld-glow--warm', x, y, { lifetime: 1300 });
+      }, ms);
+    },
     /** Comic cartoon puff: three round cloud lobes that burst outward from a point and fade. */
     puff(x, y, { drift = 0 } = {}) {
       if (prefersReducedMotion()) return;

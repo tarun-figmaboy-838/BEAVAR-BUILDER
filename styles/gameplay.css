@@ -12,10 +12,13 @@
   position: absolute;
   transform-origin: 50% 100%;
 }
+/* The right-hand pier shows its side face on its left (toward the camera's centre line): the art, mirrored. */
+.pillar-unit--mirror { scale: -1 1; }
 .pillar-unit.is-impact { animation: pillar-impact 380ms var(--ease-out) 1; }
 .bridge.is-shaking .pillar-unit { animation: pillar-shake 700ms linear 1; }
 .pillar__body {
   position: relative;
+  filter: blur(0.35px);
   display: block;
   width: 100%;
   /* Solid above the waterline, then the bricks fade into the water all the way to the pier's foot (no hard edge). */
@@ -58,6 +61,10 @@
 .truss-root.is-collapsing .panel.is-installed { animation: node-fall 900ms var(--ease-in) forwards; animation-delay: var(--fall-delay, 0ms); }
 
 .truss { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* The far truss (a <use> copy of this one, js/gameplay/bridge-controller.js): in the bridge's own shade and a little
+   hazier, so it reads as steel a road's width behind the near truss. Its colour plates are hidden (--truss-panels). */
+.truss--back { filter: brightness(0.58) saturate(0.85) blur(0.4px); }
+.truss-panels { opacity: var(--truss-panels, 1); }
 .truss-root { transform-box: view-box; transform-origin: 960px 600px; }
 .truss-root.is-warning { animation: truss-warning 720ms linear 1; }
 .truss-root.is-swaying { animation: truss-sway 1500ms ease-in-out 1 forwards; }
@@ -198,6 +205,19 @@
   animation: spark-arc var(--ms, 700ms) linear forwards;
   animation-duration: inherit;
 }
+/* The welder's arc: a white-blue point flickering at the torch tip and its light thrown on the steel around it. */
+.fx-arc-core {
+  position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #ffffff 0 18%, rgba(214, 236, 255, 0.95) 32%, rgba(140, 200, 255, 0.55) 52%, rgba(120, 180, 255, 0) 72%);
+  animation: arc-flicker 150ms steps(1) infinite;
+}
+.fx-arc-light {
+  position: absolute; width: 240px; height: 200px; margin: -100px 0 0 -120px; border-radius: 50%; pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(closest-side, rgba(235, 245, 255, 0.62), rgba(170, 210, 255, 0.3) 38%, rgba(150, 195, 255, 0.08) 70%, rgba(150, 195, 255, 0));
+  animation: arc-flicker 150ms steps(1) infinite;
+}
+.fx-arc--sputter { animation-name: arc-sputter; animation-duration: 360ms; }
 .fx-smoke {
   position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, rgba(225, 228, 235, 0.5) 0 35%, rgba(225, 228, 235, 0) 70%);
@@ -305,15 +325,19 @@
 .hotspot--demo { opacity: 0; }
 .hotspot--demo.is-visible { opacity: 1; transform: scale(0.78); }
 
-/* ---------- Deck: low road deck at walkway level (sliced supplied art), arches over three piers ---------- */
+/* ---------- Deck: a concrete slab on a steel plate girder, its ends on bearings on the quays ---------- */
 .deck { position: absolute; inset: 0; pointer-events: none; }
-.deck__piece, .deck__plates, .deck__bracket { position: absolute; display: block; }
+.deck__piece, .deck__plates { position: absolute; display: block; }
 .deck__plates { background-repeat: repeat-x; background-position: 0 0; }
-.deck__piece, .deck__plates { filter: drop-shadow(0 7px 5px rgba(8, 30, 60, 0.25)); }
-.deck__arches { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.deck__arch-rim { fill: none; stroke: #2f3a4f; stroke-width: 13; stroke-linecap: round; }
-.deck__arch { fill: none; stroke: #8794ae; stroke-width: 8.5; stroke-linecap: round; }
-.deck__arch-light { fill: none; stroke: #c4cde0; stroke-width: 2.5; stroke-linecap: round; opacity: 0.8; }
+/* A touch of the backdrop's camera softness, so the deck sits in the photo instead of on it. */
+.deck__piece, .deck__plates { filter: drop-shadow(0 2px 2px rgba(8, 30, 60, 0.22)) blur(0.35px); }
+.deck--reflection {
+  transform: scaleY(-0.6);
+  clip-path: inset(0 224px 0 224px);
+  opacity: 0.22;
+  filter: blur(1.4px) saturate(0.8);
+}
+.deck--reflection .deck__piece, .deck--reflection .deck__plates { filter: none; }
 
 /* ---------- Kit tower crane ---------- */
 .crane-structure { position: absolute; inset: 0; }
@@ -353,8 +377,8 @@
 /* Steel mount holding the cabin under the jib. */
 .crane-cabin-mount {
   position: absolute; border-radius: 5px;
-  background: linear-gradient(90deg, #333c58, #6a7696 45%, #3d4764);
-  border: 2px solid #1f2639; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.18);
+  background: linear-gradient(90deg, #2c3036, #6b717b 42%, #3a3f46);           /* graphite steel, like the cab's roof */
+  border: 2px solid #1d2025; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.16), 0 3px 4px rgba(0, 0, 0, 0.25);
 }
 .crane-cabin-mount::before, .crane-cabin-mount::after {
   content: ""; position: absolute; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%;
@@ -363,7 +387,7 @@
 .crane-cabin-mount::before { top: 6px; }
 .crane-cabin-mount::after { top: 20px; }
 .pendulum {
-  position: absolute; left: 0; top: 71.5px; width: 0; height: 0;
+  position: absolute; left: 0; top: 93.7px; width: 0; height: 0;
   transform-origin: 0 0;
   clip-path: inset(0 -700px -1600px -700px);
   will-change: transform;
@@ -495,3 +519,30 @@
 .triangle--option.is-hovered .frame { animation: frame-glow 1s ease-in-out infinite, frame-wiggle 420ms ease-in-out 1; }
 .triangle.is-lifted .frame { animation: frame-lift 500ms cubic-bezier(.3, 1.6, .5, 1) 1; transform-origin: 50% 0; }
 
+
+/* ---------- The site crew on the deck (js/gameplay/site-crew.js): 2 x 2 sprite atlases, stepped ---------- */
+.sprite-actor { position: absolute; background-size: 200% 200%; background-repeat: no-repeat; pointer-events: none; }
+.site-worker { filter: drop-shadow(0 3px 2px rgba(10, 24, 40, 0.28)); }
+/* a soft contact shadow on the road plates under the boots (its own element, under the sprite), so they stand on
+   the deck, not in front of it */
+.site-worker-shadow {
+  position: absolute; width: 50px; height: 7px; margin: -3.5px 0 0 -25px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(20, 28, 40, 0.45), rgba(20, 28, 40, 0.2) 60%, rgba(20, 28, 40, 0));
+}
+
+/* ---------- City wildlife (js/gameplay/wildlife.js): dogs on the walkways, ducks on the canal, a leaping fish ---------- */
+.wildlife { position: absolute; inset: 0; pointer-events: none; }
+.wl { position: absolute; left: 0; top: 0; background-repeat: no-repeat; transform-origin: 50% 100%; will-change: transform; }
+.wl-dog { filter: drop-shadow(0 3px 2px rgba(40, 30, 20, 0.28)); }
+/* A soft wake trailing from the waterline behind each duck (mirrors with the duck). */
+.wl-duck::after {
+  content: ''; position: absolute; right: 62%; bottom: -5%; width: 75%; height: 22%; border-radius: 50%;
+  background: radial-gradient(ellipse at right, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+}
+.wl-fish { position: absolute; left: 0; top: 0; }
+.wl-ring {
+  position: absolute; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.3); animation: wl-ring 850ms var(--ease-out) forwards;
+}
+@keyframes wl-ring { to { transform: translate(-50%, -50%) scale(1.25); opacity: 0; } }
+.wl-drop { width: 6px; height: 9px; }

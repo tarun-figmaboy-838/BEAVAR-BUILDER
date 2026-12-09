@@ -21,6 +21,7 @@
           <div id="water" class="water-layer" aria-hidden="true"></div>
           <div id="bridge" class="bridge"></div>
           <div id="placed" class="placed-layer"></div>
+          <div id="crew" class="crew-layer" aria-hidden="true"></div>
           <div id="focus-dim" class="focus-dim" aria-hidden="true"></div>
           <div id="workshop" class="workshop-layer"></div>
           <div id="platform" class="platform"></div>
@@ -45,22 +46,22 @@
         <div class="dpad-dock">
           <div id="dpad" class="dpad" role="group" aria-label="Move the crane">
             <span class="dpad__plate" aria-hidden="true"></span>
-            <button class="dpad__key dpad__key--up" type="button" tabindex="-1" data-direction="up" aria-label="Send the hook back toward the bridge"><img src="assets/images/kit/key-up.webp" alt="" draggable="false"></button>
-            <button class="dpad__key dpad__key--right" type="button" tabindex="-1" data-direction="right" aria-label="Move the crane right"><img src="assets/images/kit/key-right.webp" alt="" draggable="false"></button>
-            <button class="dpad__key dpad__key--down" type="button" tabindex="-1" data-direction="down" aria-label="Bring the hook forward to the yard"><img src="assets/images/kit/key-down.webp" alt="" draggable="false"></button>
-            <button class="dpad__key dpad__key--left" type="button" tabindex="-1" data-direction="left" aria-label="Move the crane left"><img src="assets/images/kit/key-left.webp" alt="" draggable="false"></button>
+            <button class="dpad__key dpad__key--up" type="button" tabindex="-1" data-direction="up" aria-label="Send the hook back toward the bridge"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--right" type="button" tabindex="-1" data-direction="right" aria-label="Move the crane right"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--down" type="button" tabindex="-1" data-direction="down" aria-label="Bring the hook forward to the yard"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--left" type="button" tabindex="-1" data-direction="left" aria-label="Move the crane left"><span class="dpad__cap" aria-hidden="true"></span></button>
           </div>
         </div>
         <div class="action-dock">
           <button id="action-button" class="action-button" type="button" data-mode="pick" aria-label="Pick the triangle" disabled>
-            <span class="action-button__face action-button__face--pick"><img class="action-button__art" src="assets/images/kit/btn-pick.webp" alt="" draggable="false"><span class="action-button__sheen" aria-hidden="true"></span></span>
-            <span class="action-button__face action-button__face--drop"><img class="action-button__art" src="assets/images/kit/btn-drop.webp" alt="" draggable="false"></span>
+            <span class="action-button__face action-button__face--pick" aria-hidden="true"><span class="action-disc action-disc--pick" data-icon="pick"><span class="action-disc__label">Pick</span></span></span>
+            <span class="action-button__face action-button__face--drop" aria-hidden="true"><span class="action-disc action-disc--drop" data-icon="drop"><span class="action-disc__label">Drop</span></span></span>
           </button>
         </div>
       </section>
 
       <div id="debug" class="debug-overlay" hidden></div>
-      <div id="loader" class="loader" role="status" aria-label="Loading the construction site"><img class="loader__logo" src="assets/images/kit/title-logo.webp" alt="" draggable="false" fetchpriority="high"><div class="loader__bar"><span class="loader__fill"><span class="loader__hook"></span></span></div><p class="loader__text">Loading the construction site<span class="loader__dots"><i>.</i><i>.</i><i>.</i></span></p></div>
+      <div id="loader" class="loader" role="status" aria-label="Loading the construction site"><div class="loader__logo" aria-hidden="true"><span class="loader__name">Bridge Builder</span><span class="loader__sub">Triangles</span></div><div class="loader__bar"><span class="loader__fill"><span class="loader__hook"></span></span></div><p class="loader__text">Loading the construction site<span class="loader__dots"><i>.</i><i>.</i><i>.</i></span></p></div>
     </div>
   </div>
   <noscript><p style="color:#fff;font:20px sans-serif;text-align:center">Please enable JavaScript to play.</p></noscript>

@@ -112,6 +112,27 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
     grabPointOf(option) {
       return { x: option.homeCenterX - option.width / 2 + option.grabX * option.width, y: option.baseY - option.baseOffset + option.grabY };
     },
+    /** The frame's highest point (stage y) under a claw centred at stage x whose jaws reach `reach` px either side,
+     *  or null when the claw is clear of it: the claw stops on the frame's top edge. */
+    topEdgeAt(option, x, reach = 0) {
+      const left = option.homeCenterX - option.width / 2;
+      const top = option.baseY - option.baseOffset;
+      const points = option.localVertices.map(([vx, vy]) => [left + vx, top + vy]);
+      const xs = points.map(([px]) => px);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      if (x < minX - reach || x > maxX + reach) return null;
+      let highest = Infinity;
+      for (const sample of [x - reach, x, x + reach]) {
+        const cx = Math.min(maxX, Math.max(minX, sample));
+        points.forEach(([ax, ay], i) => {
+          const [bx, by] = points[(i + 1) % points.length];
+          if (cx < Math.min(ax, bx) || cx > Math.max(ax, bx)) return;
+          highest = Math.min(highest, ax === bx ? Math.min(ay, by) : ay + ((by - ay) * (cx - ax)) / (bx - ax));
+        });
+      }
+      return highest === Infinity ? null : highest;
+    },
     /** Returns true when a new frame became the hovered one (for the comic bloop). */
     setHovered(id) {
       let changed = false;

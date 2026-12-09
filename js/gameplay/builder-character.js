@@ -1,29 +1,17 @@
 import { CRANE_RIG } from '../data/layout.js';
 import { prefersReducedMotion } from '../core/motion.js';
 
-// Codex's polished operator: one 2 x 2 atlas per pose family, all framed alike (whole frames, same
-// scale, the beaver seated at his joystick box), so poses switch without the beaver jumping.
+// The seated operator, the same character as the lesson's: one 2 x 2 atlas per pose family, framed alike (the
+// beaver at his joystick box). The sheets were generated separately (Figma AI) and aligned frame by frame to
+// idle[0], so poses switch without the beaver jumping and no per-sheet nudge is needed.
 export const BUILDER_FRAME_SOURCES = [
   'assets/images/characters/operator/beaver-idle-atlas.png',
   'assets/images/characters/operator/beaver-talk-atlas.png',
   'assets/images/characters/operator/beaver-happy-atlas.png',
   'assets/images/characters/operator/beaver-sad-atlas.png',
-  'assets/images/characters/operator/beaver-drive-atlas.png',
   'assets/images/characters/operator/beaver-actions-atlas.png',
 ];
-/**
- * Per-sheet fit (measured from each sheet's body outline against the idle sheet): the sheets were
- * generated separately, so each is scaled and nudged (in % of a frame) to match the idle sheet exactly.
- * Without this the beaver grows or shifts by a pixel or two whenever he switches pose.
- */
-const SHEET_FIT = [
-  { scale: 1, x: 0, y: 0 },              // idle
-  { scale: 0.9879, x: 0.554, y: 0.996 }, // talk
-  { scale: 1, x: 0, y: 0 },              // happy
-  { scale: 0.9982, x: 0.012, y: 0.166 }, // sad
-  { scale: 0.9828, x: 0.899, y: 1.325 }, // drive
-  { scale: 1, x: 0.638, y: -0.478 },     // actions
-];
+const SHEET_FIT = BUILDER_FRAME_SOURCES.map(() => ({ scale: 1, x: 0, y: 0 }));
 /** Talking: only the mouth moves (closed, open, wide, smile), in an uneven, speech-like rhythm. */
 const TALK_FRAMES = [1, 0, 2, 3, 0, 1, 2, 0, 3, 1, 0, 2];
 const TALK_MS = [120, 90, 150, 110, 80, 130, 140, 90, 120, 100, 80, 160];
@@ -33,11 +21,11 @@ const POSES = {
   cheer: { sheet: 2, frames: [0, 1, 2, 3, 1, 0], ms: 260, once: true },
   worry: { sheet: 3, frames: [0, 1, 2, 1, 3], ms: 300, once: true },
   point: { sheet: 2, frames: [0, 1, 3, 0], ms: 300, once: true },
-  drive: { sheet: 4, frames: [0], ms: 200 },
-  pick: { sheet: 5, frames: [0], ms: 200 },
-  carry: { sheet: 5, frames: [1], ms: 200 },
-  drop: { sheet: 5, frames: [2], ms: 200 },
-  complete: { sheet: 5, frames: [3], ms: 200 },
+  drive: { sheet: 4, frames: [1], ms: 200 },      // upright, paw on the joystick
+  pick: { sheet: 4, frames: [0], ms: 200 },       // leaning in, working the joystick
+  carry: { sheet: 4, frames: [1], ms: 200 },
+  drop: { sheet: 4, frames: [2], ms: 200 },       // pressing the release button
+  complete: { sheet: 4, frames: [3], ms: 200 },   // thumbs up
 };
 const REACTIONS = new Set(['talk', 'cheer', 'worry', 'point']);
 
@@ -92,9 +80,9 @@ export function createBuilderCharacter({ hostEl }) {
     root.dataset.frame = String(number);
     root.dataset.sheet = String(sheet);
   }
+  /** Leaning in and working the joystick while the crane moves; upright, paw on the stick, when it stops. */
   function driveFrame() {
-    if (Math.abs(axis.y) > Math.abs(axis.x)) return axis.y < 0 ? 2 : 1;
-    return axis.x < -.12 ? 1 : axis.x > .12 ? 3 : 0;
+    return Math.abs(axis.x) > 0.12 || Math.abs(axis.y) > 0.12 ? 0 : 1;
   }
   function advance() {
     const definition = POSES[pose];

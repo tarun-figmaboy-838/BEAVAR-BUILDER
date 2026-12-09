@@ -67,6 +67,8 @@ The play-through drives the real controls: wrong answers first, a full collapse,
 
 Set `DEBUG_MODE = true` in `js/config.js` for a live state overlay and `window.__bridgeGame`. URL options: `?vo=0` turns narration off; `?vorate=2` plays it faster.
 
+**Developer mode: `?dev=1`.** Players never see it. A panel at the foot of the stage jumps to any screen (Title, story, Hook, Triangle Workshop, How to play), to any of the six tasks (the tasks before it are built at once) or to the Ending; ◀ / ▶ step one task. "Skip to end" builds the whole bridge and plays the ending, and the Triangle Workshop shows its screen list (as `?debug=1`). `?dev=1&start=gameplay&task=4` opens task 4 right after Play.
+
 ## Structure
 
 ```

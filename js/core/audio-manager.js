@@ -291,6 +291,19 @@ const SOUNDS = {
       noise({ t0, duration: 0.03, gain: 0.1, filter: 'highpass', freq: 4200 });
     },
   },
+  /** A welding arc: a steady frying hiss with crackles over it (`duration` s); `sputter`: it spits and cuts out. */
+  weld: {
+    minInterval: 0.2,
+    play: ({ tone, noise, t0, options }) => {
+      const duration = options?.duration ?? 1;
+      const sputter = Boolean(options?.sputter);
+      if (!sputter) noise({ t0, duration, gain: 0.045, filter: 'highpass', freq: 3600, attack: 0.03, release: 0.12 });
+      tone({ t0, type: 'sawtooth', freq: 100, duration: Math.min(duration, 0.5), gain: 0.012, release: 0.2 });   // the mains hum of the set
+      for (let t = 0; t < duration; t += (sputter ? 0.12 : 0.04) + Math.random() * 0.05) {
+        noise({ t0: t0 + t, duration: 0.015 + Math.random() * 0.025, gain: 0.05 + Math.random() * 0.09, filter: 'bandpass', freq: 2400 + Math.random() * 3600, q: 1.1, release: 0.01 });
+      }
+    },
+  },
   hammer: {
     minInterval: 0.09,
     play: ({ tone, noise, t0, options }) => {

@@ -41,6 +41,7 @@
 .water-layer { z-index: 1; }
 .bridge { z-index: 2; }
 .placed-layer { z-index: 3; }
+.crew-layer { position: absolute; inset: 0; z-index: auto; pointer-events: none; }   /* the site crew: inside the bridge, behind the front truss */
 .focus-dim { position: absolute; inset: -400px; z-index: 3; pointer-events: none; background: rgba(4, 14, 32, 0.62); opacity: 0; transition: opacity 380ms var(--ease-out); }
 .focus-dim.is-on { opacity: 1; }
 .platform { z-index: 4; }
@@ -83,22 +84,25 @@
   place-content: center;
   justify-items: center;
   gap: 34px;
-  background: radial-gradient(ellipse at 50% 30%, #bfe9ff 0%, #6cc4f5 45%, #2a86d6 100%);
-  color: #16325c;
+  background: var(--bp-paper);
+  color: var(--bp-navy);
   text-align: center;
-  font-family: var(--font-display);
-  font-size: 30px;
+  font-family: var(--font-ui);
+  font-size: 28px;
+  font-weight: 600;
   transition: opacity 400ms var(--ease-out);
 }
 .loader.is-done { opacity: 0; pointer-events: none; }
-.loader__logo { width: 911.6px; max-width: none; margin: -25.8px -25.8px -43.1px; height: auto; display: block; animation: logo-pop 700ms var(--ease-back) both, loader-bob 2.6s ease-in-out 700ms infinite; }
+.loader__logo { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 58px 26px; border-radius: 6px; background: var(--bp-navy); color: var(--bp-paper-light); box-shadow: 0 6px 0 var(--bp-navy-deep), 0 18px 34px rgba(24, 46, 62, 0.3); font-family: var(--font-ui); animation: logo-pop 700ms var(--ease-out) both; }
+.loader__name { font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: 6px; text-transform: uppercase; }
+.loader__sub { font-size: 30px; font-weight: 600; letter-spacing: 8px; text-transform: uppercase; color: var(--bp-amber); border-top: 5px solid var(--bp-amber); padding-top: 12px; }
 .loader__bar {
   position: relative; width: 704px; height: 44px; margin: 70px auto 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='44' viewBox='0 0 64 44'%3E%3Cg fill='none' stroke-linecap='round' opacity='0.35'%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%2316325c' stroke-width='10'/%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23ffffff' stroke-width='5'/%3E%3C/g%3E%3Cg fill='%2316325c' opacity='0.35'%3E%3Ccircle cx='32' cy='6' r='3'/%3E%3Ccircle cx='0' cy='38' r='3'/%3E%3Ccircle cx='64' cy='38' r='3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 64px 44px repeat-x;      /* the ghost of the bridge still to build */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='44' viewBox='0 0 64 44'%3E%3Cg fill='none' stroke-linecap='round' opacity='0.35'%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23233f54' stroke-width='10'/%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23ffffff' stroke-width='5'/%3E%3C/g%3E%3Cg fill='%23233f54' opacity='0.35'%3E%3Ccircle cx='32' cy='6' r='3'/%3E%3Ccircle cx='0' cy='38' r='3'/%3E%3Ccircle cx='64' cy='38' r='3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 64px 44px repeat-x;      /* the ghost of the bridge still to build */
 }
 .loader__fill {
   position: absolute; left: 0; top: 0; display: block; height: 100%; width: 0%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='44' viewBox='0 0 64 44'%3E%3Cg fill='none' stroke-linecap='round' opacity='1'%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%2316325c' stroke-width='10'/%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23ffc21a' stroke-width='5'/%3E%3C/g%3E%3Cg fill='%2316325c' opacity='1'%3E%3Ccircle cx='32' cy='6' r='3'/%3E%3Ccircle cx='0' cy='38' r='3'/%3E%3Ccircle cx='64' cy='38' r='3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 64px 44px repeat-x;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='44' viewBox='0 0 64 44'%3E%3Cg fill='none' stroke-linecap='round' opacity='1'%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23233f54' stroke-width='10'/%3E%3Cpath d='M0 6H64M0 38H64M0 38L32 6L64 38' stroke='%23e2a13d' stroke-width='5'/%3E%3C/g%3E%3Cg fill='%23233f54' opacity='1'%3E%3Ccircle cx='32' cy='6' r='3'/%3E%3Ccircle cx='0' cy='38' r='3'/%3E%3Ccircle cx='64' cy='38' r='3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 64px 44px repeat-x;
   transition: width 220ms var(--ease-out);
 }
 /* The crane hook at the building end: a cable from above, the hook swinging gently. */
@@ -109,14 +113,14 @@
 }
 .loader__hook::after {
   content: ""; position: absolute; left: 0; bottom: 0; width: 18px; height: 24px;
-  border: 5px solid #16325c; border-top-color: transparent; border-radius: 0 0 12px 12px;
+  border: 5px solid #233f54; border-top-color: transparent; border-radius: 0 0 12px 12px;
   background: none; box-sizing: border-box;
 }
 .loader__hook::before {
   content: ""; position: absolute; left: -3px; top: 50px; width: 24px; height: 12px; border-radius: 4px;
-  background: #ffc21a; box-shadow: inset 0 -3px 0 #d99a00, 0 0 0 3px #16325c;
+  background: #e2a13d; box-shadow: inset 0 -3px 0 #b37a25, 0 0 0 3px #233f54;
 }
-.loader__text { margin: 0; max-width: 760px; line-height: 1.4; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6); }
+.loader__text { margin: 0; max-width: 760px; line-height: 1.4; }
 .loader__dots i { display: inline-block; font-style: normal; animation: loader-dot 1.2s ease-in-out infinite; }
 .loader__dots i:nth-child(2) { animation-delay: 0.15s; }
 .loader__dots i:nth-child(3) { animation-delay: 0.3s; }

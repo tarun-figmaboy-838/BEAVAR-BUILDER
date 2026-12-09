@@ -5,19 +5,20 @@ import { prefersReducedMotion, wait } from '../core/motion.js';
  * The ending (PDF p19), side view: once the bridge is opened, the animal town uses it: a car, a scooter,
  * a bicycle and walkers crossing both ways on the deck road. Everything moves on the
  * road between the deck and the truss, so the truss bars pass in front of it, as on a real through-truss.
- * Sprites: assets/images/celebration (generated in Figma for this game, cut out of a flat background).
+ * Sprites: assets/images/celebration (the 3D cast, generated in Figma for this game; cut by their alpha).
  */
-const ROAD_Y = BRIDGE_GEOMETRY.deckY + 4;          // where wheels and feet meet the road plates
+const ROAD_Y = BRIDGE_GEOMETRY.deckY - 4;          // wheels and feet on the road surface (slab top 652 to front edge 672), lanes 668 / 662
 const ENTER_X = -260;
 const EXIT_X = 2180;
 
 /** Each traveller: sprite, height on screen (px), speed (px/s), the way it bounces, its lane. */
 const TRAVELLERS = Object.freeze({
-  // Every traveller is a 4-frame cycle (wheels turning, pedalling, stepping); `cycleMs` is one loop.
-  car: { src: 'assets/images/celebration/anim-car-side.png', frames: 4, ratio: 623 / 432, cycleMs: 320, height: 107, speed: 360, bob: 'cycle' },
-  scooter: { src: 'assets/images/celebration/anim-scooter-side.png', frames: 4, ratio: 471 / 432, cycleMs: 340, height: 107, speed: 300, bob: 'cycle' },
-  cyclist: { src: 'assets/images/celebration/anim-cyclist-side.png', frames: 4, ratio: 431 / 432, cycleMs: 480, height: 107, speed: 210, bob: 'cycle' },
-  walkers: { src: 'assets/images/celebration/walk-hedgehogs-side.png', frames: 4, ratio: 412 / 432, cycleMs: 600, height: 99, speed: 120, bob: 'cycle' },
+  // The 3D cast (one Figma sheet): the car is a 4-frame strip, its hubcaps turning (`cycleMs` one loop);
+  // the others are single pictures that ride, sway or step as they go (gameplay.css townie--ride/pedal/walk).
+  car: { src: 'assets/images/celebration/car-side.png', frames: 4, ratio: 471 / 292, cycleMs: 320, height: 107, speed: 360, bob: 'cycle' },
+  scooter: { src: 'assets/images/celebration/scooter-side.png', ratio: 328 / 333, height: 107, speed: 300, bob: 'ride' },
+  cyclist: { src: 'assets/images/celebration/cyclist-side.png', ratio: 361 / 336, height: 107, speed: 210, bob: 'pedal' },
+  walkers: { src: 'assets/images/celebration/hedgehogs-side.png', ratio: 317 / 343, height: 99, speed: 120, bob: 'walk' },
 });
 /** Who crosses, which way, in turn (the near lane goes right, the far lane comes back left). */
 const TRAFFIC = Object.freeze([
@@ -97,11 +98,14 @@ export function createTownLife({ bridgeEl, fx, audio }) {
    Painted backgrounds (generated in Figma for this game) with the townsfolk moving along each road in
    true perspective: every shot knows its vanishing point and how fast the road widens either side of
    it, so a traveller's place, size and speed follow from its distance down the road. */
+// Head-on and from behind no wheel shows turning, so these are single pictures with the shot's bob (ride, pedal, walk).
+// Each picture is its content plus 1/36 headroom, wheels / feet on its bottom edge: `size` is that box's height
+// in road half-widths, `ratio` its width / height.
 const SHOT_SPRITES = Object.freeze({
-  carFront: { src: 'assets/images/celebration/anim-car-front.png', ratio: 502 / 432, size: 0.617, frames: 4, cycleMs: 360 },
-  cyclistBack: { src: 'assets/images/celebration/anim-cyclist-back.png', ratio: 245 / 432, size: 0.72, frames: 4, cycleMs: 460 },
-  scooterBack: { src: 'assets/images/celebration/anim-scooter-back.png', ratio: 288 / 432, size: 0.699, frames: 4, cycleMs: 380 },
-  walkersFront: { src: 'assets/images/celebration/walk-hedgehogs-front.png', ratio: 372 / 432, size: 0.514, frames: 4, cycleMs: 600 },
+  carFront: { src: 'assets/images/celebration/car-front.png', ratio: 394 / 361, size: 0.617 },
+  cyclistBack: { src: 'assets/images/celebration/cyclist-back.png', ratio: 189 / 421, size: 0.72 },
+  scooterBack: { src: 'assets/images/celebration/scooter-back.png', ratio: 230 / 400, size: 0.699 },
+  walkersFront: { src: 'assets/images/celebration/hedgehogs-front.png', ratio: 370 / 403, size: 0.514 },
 });
 /**
  * vp: vanishing point; slopeL/slopeR: road half-width per px below it, on each side.
@@ -111,7 +115,7 @@ const SHOT_SPRITES = Object.freeze({
 const SHOTS = Object.freeze([
   {
     // The entrance: the beaver cuts the ribbon tied between the two posts, then the town drives in.
-    src: 'assets/images/celebration/shot-front.png', ms: 4200, vp: [958, 548], slopeL: 1.8, slopeR: 1.8, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
+    src: 'assets/images/celebration/shot-front.png', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
     travellers: [
       { sprite: 'cyclistBack', side: -0.5, z0: 1.15, z1: 7, delay: 0, bob: 'pedal' },
       { sprite: 'carFront', side: 0.52, z0: 9, z1: 1.2, delay: 400, bob: 'ride' },
@@ -119,41 +123,45 @@ const SHOTS = Object.freeze([
     ],
   },
   {
-    // Inside: the road ends at the bridge's far end (y 702), so nobody is placed further than that (z <= 2.75).
-    src: 'assets/images/celebration/shot-inside.png', ms: 4000, vp: [940, 499], slopeL: 1.6, slopeR: 1.23, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
+    // Inside: the road runs on through the far portal into the city, so the town comes from (and goes into) the distance.
+    src: 'assets/images/celebration/shot-inside.png', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
     travellers: [
-      { sprite: 'walkersFront', side: 1.22, z0: 2.7, z1: 1.12, delay: 0, bob: 'walk' },
-      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 2.7, delay: 200, bob: 'ride' },
-      { sprite: 'carFront', side: 0.5, z0: 2.75, z1: 1.05, delay: 1200, bob: 'ride' },
-      { sprite: 'cyclistBack', side: -0.45, z0: 1.05, z1: 2.7, delay: 2000, bob: 'pedal' },
+      { sprite: 'walkersFront', side: 1.22, z0: 4, z1: 1.12, delay: 0, bob: 'walk' },
+      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 200, bob: 'ride' },
+      { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.05, delay: 1200, bob: 'ride' },
+      { sprite: 'cyclistBack', side: -0.45, z0: 1.05, z1: 6, delay: 2000, bob: 'pedal' },
     ],
   },
   {
-    // The far end looking back at the crane: the road on the bridge is visible to y 690 (z <= 3.5).
-    src: 'assets/images/celebration/shot-back.png', ms: 3600, vp: [950, 543], slopeL: 1.32, slopeR: 1.38, sfx: [['scooter', 100], ['bell', 1200]],
+    // The far end looking back along the bridge to the crane on the first bank: the road runs back to that bank.
+    src: 'assets/images/celebration/shot-back.png', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
     travellers: [
-      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 3.5, delay: 0, bob: 'ride' },
-      // No footpath at this end of the bridge (only a kerb under the railing): walkers stay inside, the car comes back.
-      { sprite: 'carFront', side: 0.5, z0: 3.5, z1: 1.1, delay: 300, bob: 'ride' },
-      { sprite: 'cyclistBack', side: -0.42, z0: 1.05, z1: 3.4, delay: 1100, bob: 'pedal' },
+      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 0, bob: 'ride' },
+      { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.1, delay: 300, bob: 'ride' },
+      { sprite: 'cyclistBack', side: -0.42, z0: 1.05, z1: 6, delay: 1100, bob: 'pedal' },
     ],
   },
 ]);
 /** The entrance ceremony: the ribbon between the posts (measured on shot-front), the beaver who cuts it. */
 const CEREMONY = Object.freeze({
-  // Tied at the knots under the posts' gold balls, at his chest height, so the open blades close right on it.
-  ribbon: { x1: 566, x2: 1356, y: 598, sag: 12 },
-  // He walks on the entrance shot's road (vanishing point 958, 548; half-width 1.8 px per px below it):
-  // size = 0.597 x the road's half-width at his row, so he is the right size at every distance.
-  // His box is his body (hat to boots), size 0.597 x the road's half-width; every strip below is drawn at
-  // one scale (body 300 px of a 440 px frame, feet 6 px above the frame's bottom), so they swap seamlessly.
-  beaver: { size: 0.597, frameH: 440, bodyH: 300, foot: 6,
-    away: { src: 'assets/images/celebration/beaver-walk-back.png', cell: 270 },     // back view: walking up to the ribbon
-    toward: { src: 'assets/images/celebration/beaver-walk-front.png', cell: 250 },  // front view: walking back to the camera
-    poses: { src: 'assets/images/celebration/beaver-snip.png', cell: 494 },         // raise, open, snip (back view), cheer (front)
-    road: { vx: 958, vy: 548, slope: 1.8 },
-    // At the ribbon: depth 2.18 (feet at y 792), just left of the centre line so the scissors meet the bow.
-    stand: { z: 2.18, side: -0.141 },
+  // Tied at the bows' knots on the two portal posts, at his chest height (the camera's eye line), so the open blades
+  // close right on it.
+  ribbon: { x1: 517, x2: 1396, y: 620, sag: 12 },
+  // He walks on the entrance shot's road (vanishing point 957, 614; half-width 2.31 px per px below it):
+  // his box is his body (hat to boots), `size` x the road's half-width at his row, so he is the right size at
+  // every distance. Every strip below is drawn at one scale (body ~300 px of a 440 px frame, feet 6 px above
+  // the frame's bottom, each frame centred on his hard hat), so they swap seamlessly.
+  // Size 0.47: the snip pose holds the closed blades 255-262 px up his 300 px body (63 px right of centre), and
+  // the ribbon hangs just below the camera's eye line, so at the posts' depth only a beaver this tall cuts it
+  // at his raised hand (a taller one would cut the air above it).
+  beaver: { size: 0.47, frameH: 440, bodyH: 300, foot: 6,
+    away: { src: 'assets/images/celebration/beaver-walk-back.png', cell: 208 },     // back view: walking up to the ribbon
+    toward: { src: 'assets/images/celebration/beaver-walk-front.png', cell: 200 },  // front view: walking back to the camera
+    poses: { src: 'assets/images/celebration/beaver-snip.png', cell: 238 },         // raise, open, snip (back view), cheer (front)
+    road: { vx: 957, vy: 614, slope: 2.31 },
+    // At the ribbon: depth 2.25 (feet at y 821, just in front of the posts), left of the centre line so the
+    // closed blades land on the bow (956, 628).
+    stand: { z: 2.25, side: -0.10 },
     // Off-camera, near-left: he enters from (and leaves to) behind the camera, never from the canal.
     offstage: { z: 0.9, side: -1.32 } },
   walkMs: 2100,

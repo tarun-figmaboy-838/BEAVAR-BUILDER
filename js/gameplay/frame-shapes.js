@@ -2,7 +2,7 @@ import { createTube, createGusset, svgElement, TUBE_PALETTES } from './svg-tubes
 import { SHOW_PDF_MARKS } from '../data/triangles.js';
 
 /**
- * Builds a triangle frame as SVG from exact vertices: three yellow steel tubes with bolted corner
+ * Builds a triangle frame as SVG from exact vertices: three navy riveted girders with bolted corner
  * plates (the same parts the bridge is made of) and the PDF's notation marks.
  */
 export const FRAME_PAD = 24;   // room around the vertices for tube thickness, plates and shadow

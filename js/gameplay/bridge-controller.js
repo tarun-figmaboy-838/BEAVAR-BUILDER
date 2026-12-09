@@ -1,13 +1,17 @@
-import { BRIDGE_GEOMETRY, stageById, memberId } from '../data/bridge-geometry.js';
+import { BRIDGE_GEOMETRY, stageById, memberId, isChord } from '../data/bridge-geometry.js';
 import { WATER_LINE_Y, DECK_LAYOUT, PIER_LAYOUT } from '../data/layout.js';
 import { wait, tween, easings, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 import { createTube, moveTube, createGusset, gussetDefs, svgElement, TUBE_PALETTES } from './svg-tubes.js';
 
 const MEMBER_WIDTH = 18;          // inner bars: navy steel
-const CHORD_WIDTH = 28;           // outer frame: chunky yellow box beams (built in level 1)
+const CHORD_WIDTH = 28;           // chords (bottom chord, end posts, shoulders, flat top): chunky navy riveted girders
 const FRAME_TUBE_WIDTH = 16;   // matches the frames on the yard (frame-shapes.js)
 const PANEL_INSET = 11;        // colour plates sit inside the beams, as on PDF p7
 const COVERED_FRACTION = 0.5;  // a plate mostly hidden behind later plates fades, so no leftover region reads as a triangle
+/** The backdrop's vanishing point (environment.js HORIZON_Y) and the far truss: it stands on the road's far edge
+ *  (slab top 652) while this one stands on its near edge (deckY 672), so it is drawn at (652 - 486) / (672 - 486). */
+const VANISH = Object.freeze([960, 486]);
+const BACK_TRUSS = Object.freeze({ scale: (652 - VANISH[1]) / (BRIDGE_GEOMETRY.deckY - VANISH[1]) });
 /** The spot, drawn in CSS so it is crisp at any size: a pool of light on the road, a beam with lit edges and
  *  light flowing up it, bobbing chevrons, rising motes, a pulse across the road; a shockwave and sparks at
  *  touchdown. Gold while it waits, green when the carried frame is right over it. */
@@ -17,12 +21,16 @@ const HOTSPOT_MARKUP = '<span class="hotspot__pulse"></span><span class="hotspot
   + '<span class="hotspot__motes"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
   + '<span class="hotspot__burst"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>';
 
-/* ---------- Piers: short brick piers standing in the canal under the deck ---------- */
+/* ---------- Piers: concrete piers standing in the canal under the deck ---------- */
 function buildPillar(x) {
-  const { src, artWidth, artHeight, width, topY, waterY } = PIER_LAYOUT;
+  const { src: sideSrc, srcFront, artWidth, artHeight, width, topY, waterY } = PIER_LAYOUT;
   const height = (width * artHeight) / artWidth;
+  // A square column: the middle pier is seen head-on; the outer ones show their side face toward the camera's
+  // centre line (the art has it on the right; the right-hand pier is mirrored).
+  const centre = Math.abs(x - 960) < 1;
+  const src = centre ? srcFront : sideSrc;
   const unit = document.createElement('div');
-  unit.className = 'pillar-unit';
+  unit.className = `pillar-unit${!centre && x > 960 ? ' pillar-unit--mirror' : ''}`;
   Object.assign(unit.style, { left: `${x - width / 2}px`, top: `${topY}px`, width: `${width}px`, height: `${height.toFixed(1)}px` });
   unit.style.setProperty('--wet', `${waterY - topY}px`);
   unit.innerHTML = `
@@ -31,40 +39,28 @@ function buildPillar(x) {
   return unit;
 }
 
-/* ---------- Deck: the low road deck at walkway level (sliced supplied art) ----------
-   Grey arches under the yellow beam springing from the piers, a yellow
-   bracket over each pier, and the end caps resting on the quay walkways so the road runs on from both banks. */
+/* ---------- Deck: the road on a pale concrete slab, one repeating tile ----------
+   It runs flush onto the abutments, where the backdrop carries the same slab on across the quays;
+   the square piers press up under it. */
 function buildDeck(bridgeEl) {
-  const { x1, x2, scale: k, art, left, tile, right, bracket } = DECK_LAYOUT;
-  const top = BRIDGE_GEOMETRY.deckY - (art.stand - art.top) * k;          // road plates' top edge
-  const beamBottom = top + (art.beamBottom - art.top) * k;
-  const capBottom = top + (art.capBottom - art.top) * k;
+  const { x1, x2, scale: k, art, left, tile, right } = DECK_LAYOUT;
+  const top = BRIDGE_GEOMETRY.deckY - (art.stand - art.top) * k;          // the slab's top edge
   const leftW = left.width * k;
   const rightW = right.width * k;
   const middle = x2 - x1 - leftW - rightW;
   const tiles = Math.max(1, Math.round(middle / (tile.width * k)));
   const tileW = middle / tiles;
-  const spring = PIER_LAYOUT.topY + 3;
-  const stops = [[x1 + 30, capBottom - 3], ...PIER_LAYOUT.xs.map((x) => [x, spring]), [x2 - 30, capBottom - 3]];
-  const crown = beamBottom + 3;
-  const arches = stops.slice(1).map(([bx, by], i) => {
-    const [ax, ay] = stops[i];
-    const cy = 2 * crown - (ay + by) / 2;
-    return `M ${ax} ${ay} Q ${(ax + bx) / 2} ${cy.toFixed(1)} ${bx} ${by}`;
-  });
-  const bw = bracket.width * bracket.scale;
-  const bh = bracket.height * bracket.scale;
   const deck = document.createElement('div');
   deck.className = 'deck';
   deck.innerHTML = `
-    <svg class="deck__arches" viewBox="0 0 1920 1080" aria-hidden="true">
-      ${arches.map((d) => `<path d="${d}" class="deck__arch-rim"/><path d="${d}" class="deck__arch"/><path d="${d}" class="deck__arch-light" transform="translate(0 -2.5)"/>`).join('')}
-    </svg>
-    ${PIER_LAYOUT.xs.map((x) => `<img class="deck__bracket" src="${bracket.src}" alt="" draggable="false" style="left:${(x - bw / 2).toFixed(1)}px;top:${(beamBottom - 3).toFixed(1)}px;width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px">`).join('')}
     <img class="deck__piece" src="${left.src}" alt="" draggable="false" style="left:${x1}px;top:${top.toFixed(1)}px;width:${leftW.toFixed(1)}px;height:${(left.height * k).toFixed(1)}px">
     <span class="deck__plates" style="left:${(x1 + leftW).toFixed(1)}px;top:${top.toFixed(1)}px;width:${middle.toFixed(1)}px;height:${(tile.height * k).toFixed(1)}px;background-image:url('${tile.src}');background-size:${tileW.toFixed(2)}px 100%"></span>
     <img class="deck__piece" src="${right.src}" alt="" draggable="false" style="left:${(x2 - rightW).toFixed(1)}px;top:${top.toFixed(1)}px;width:${rightW.toFixed(1)}px;height:${(right.height * k).toFixed(1)}px">`;
-  bridgeEl.appendChild(deck);
+  // Its reflection in the canal, compressed like the piers' (same waterline), only over the water between the quays.
+  const reflection = deck.cloneNode(true);
+  reflection.className = 'deck deck--reflection';
+  reflection.style.transformOrigin = `0 ${PIER_LAYOUT.waterY}px`;
+  bridgeEl.append(reflection, deck);
   return deck;
 }
 
@@ -158,7 +154,7 @@ function centroid(points) {
 }
 
 /**
- * Pillars, deck girder, truss (3D steel tubes on the PDF geometry), triangle panels and the hotspot.
+ * Pillars, deck, truss (3D steel tubes on the camelback geometry), triangle panels and the hotspot.
  * Construction and collapse are authored sequences, not physics.
  */
 export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
@@ -172,7 +168,7 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   const deck = buildDeck(bridgeEl);
   const svg = svgElement('svg', { class: 'truss', viewBox: '0 0 1920 1080', 'aria-hidden': 'true' });
   svg.appendChild(gussetDefs());
-  const root = svgElement('g', { class: 'truss-root' });
+  const root = svgElement('g', { class: 'truss-root', id: 'truss-root' });
   const panelsGroup = svgElement('g', { class: 'truss-panels' });
   const membersGroup = svgElement('g', { class: 'truss-members' });
   const nodesGroup = svgElement('g', { class: 'truss-nodes' });
@@ -180,12 +176,19 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   root.append(panelsGroup, membersGroup, nodesGroup);
   svg.append(root, flightLayer);
   bridgeEl.appendChild(svg);
+  // A real bridge has two trusses, one on each side of the road. The far one is the same truss (a live <use> copy:
+  // it is built, sways and falls with this one), drawn where the road's far edge is: scaled toward the backdrop's
+  // vanishing point and in shade, behind the deck so the road hides its feet. Its colour plates stay hidden.
+  const back = svgElement('svg', { class: 'truss truss--back', viewBox: '0 0 1920 1080', 'aria-hidden': 'true' });
+  const s = BACK_TRUSS.scale;
+  back.appendChild(svgElement('use', { href: '#truss-root', style: '--truss-panels: 0', transform: `translate(${(VANISH[0] * (1 - s)).toFixed(2)} ${(VANISH[1] * (1 - s)).toFixed(2)}) scale(${s.toFixed(4)})` }));
+  bridgeEl.insertBefore(back, deck);
 
   const memberEls = new Map();
   const panelEls = new Map();
   for (const stage of stages) {
-    const outer = stage.id === 'outer-frame';
     for (const [from, to] of stage.members) {
+      const outer = isChord(from, to);
       const [x1, y1] = nodes[from];
       const [x2, y2] = nodes[to];
       const { group } = createTube(x1, y1, x2, y2, {

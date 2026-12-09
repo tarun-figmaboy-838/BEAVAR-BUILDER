@@ -11,39 +11,39 @@ export const CRANE_RIG = Object.freeze({
   tower: Object.freeze({
     left: -140,
     top: 15.5,
-    width: 312.8,
+    width: 148.5,
     topSrc: 'assets/images/crane-kit/tower-top.png', topHeight: 318.2,
-    mastSrc: 'assets/images/crane-kit/tower-mast.png', mastHeight: 42.84, mastSections: 5,
-    baseSrc: 'assets/images/crane-kit/tower-base.png', baseHeight: 118.3,
+    mastSrc: 'assets/images/crane-kit/tower-mast.png', mastHeight: 92.3, mastSections: 6,
+    baseSrc: 'assets/images/crane-kit/tower-base.png', baseHeight: 136,
   }),
-  jibTile: Object.freeze({ src: 'assets/images/crane-kit/jib-tile.png', width: 129, height: 109 }),
+  jibTile: Object.freeze({ src: 'assets/images/crane-kit/jib-tile.png', width: 83, height: 82 }),
   jibStartX: 172,
-  jibTiles: 13,
-  jibTip: Object.freeze({ src: 'assets/images/crane-kit/jib-tip.png', width: 119, height: 109 }),
-  trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley.png', width: 233, height: 67, top: 8.5 }),
+  jibTiles: 22,
+  jibTip: Object.freeze({ src: 'assets/images/crane-kit/jib-tip.png', width: 102.5, height: 82 }),
+  trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley.png', width: 200, height: 98.4, top: -0.8 }),
   /**
-   * The operator cabin (art 1312 x 1199, shown at 300 x 274), hung under the jib on a steel mount, its
+   * The operator cabin (art 600 x 546, shown at 300 x 273), hung under the jib on a steel mount, its
    * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-clear`
    * is the supplied cabin with its dashboard painted out: the operator's own joystick box is the control.
    */
-  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-clear.png', frontSrc: 'assets/images/crane-v2/operator-cabin-front.png', left: -12.1, top: 94, width: 300, height: 274 }),   // body flush with the screen's left edge
+  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-clear.png', frontSrc: 'assets/images/crane-v2/operator-cabin-front.png', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
   /** Steel mount from the jib down to the cabin's back plate. */
-  cabinMount: Object.freeze({ left: 21.9, top: 90, width: 34, height: 44 }),
+  cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */
-  cabWindow: Object.freeze({ left: 63.4, top: 181.6, width: 144, height: 144 }),
+  cabWindow: Object.freeze({ left: 58, top: 183, width: 144, height: 144 }),
   /** A glow centred on the beacon painted on the cab roof; it pulses while the crane moves. */
-  cabBeacon: Object.freeze({ left: 75.5, top: 74.7, size: 90 }),
+  cabBeacon: Object.freeze({ left: -6.3, top: 63.5, size: 90 }),
   claw: Object.freeze({
     states: Object.freeze([
-      Object.freeze({ id: 'open', src: 'assets/images/crane-kit/claw-open.png', width: 124, height: 191 }),
-      Object.freeze({ id: 'half', src: 'assets/images/crane-kit/claw-half.png', width: 94, height: 196 }),
-      Object.freeze({ id: 'closed', src: 'assets/images/crane-kit/claw-closed.png', width: 87, height: 198 }),
+      Object.freeze({ id: 'open', src: 'assets/images/crane-kit/claw-open.png', width: 169, height: 198 }),
+      Object.freeze({ id: 'half', src: 'assets/images/crane-kit/claw-half.png', width: 126, height: 198 }),
+      Object.freeze({ id: 'closed', src: 'assets/images/crane-kit/claw-closed.png', width: 92, height: 198 }),
     ]),
   }),
 });
 
 export const CRANE_LAYOUT = Object.freeze({
-  pivotY: 71.5,         // where the cable leaves the trolley: the pendulum pivot
+  pivotY: 93.7,         // where the cable leaves the trolley's sheave: the pendulum pivot
   minX: 330,
   maxX: 1690,
   homeX: 1660,
@@ -62,7 +62,7 @@ export const CRANE_LAYOUT = Object.freeze({
 });
 
 export const PLATFORM_LAYOUT = Object.freeze({
-  src: 'assets/images/bridge/yard-platform.png', // the hazard-stripe yard platform (2139 x 422)
+  src: 'assets/images/bridge/yard-platform.png', // the floating steel work pontoon (1901 x 320 art)
   left: 380,           // 1160 px wide, centred on the stage: leaves room for the large direction pad
   top: 896,
   width: 1160,
@@ -86,27 +86,30 @@ export const CONTROLS_LAYOUT = Object.freeze({
   tapMs: 120,
 });
 
-export const WATER_LINE_Y = 745;   // where the backdrop's quay blocks meet the water
+export const WATER_LINE_Y = 761;   // the canal's waterline at the bridge's depth (piers, quay corners)
 
 /**
- * The low road deck at walkway level (supplied deck art, sliced): left end cap, repeated road plates,
- * right end cap, all at `scale`. Its end caps rest on the quay walkways, so the road runs straight on
- * from both banks; grey arches under its yellow beam spring from three piers in the canal.
- * Art rows (supplied deck art): road top 316, frame-standing line 370, beam bottom 431, cap bottom 470.
+ * The bridge deck (sliced art): a thick concrete slab (road on top, a pale 40 px front face) spanning the canal between the two stone
+ * abutments' inner corners (x 224 / 1696 in the backdrop). The abutments' tops are level with its road surface and
+ * carry the same road slab on to the stage edges, so the road runs straight off the bridge onto land.
+ * Art rows: slab top 316, frame-standing line 370 (the slab's front edge), slab bottom 478. The navy truss stands on it,
+ * so the steel reads against pale concrete (a navy girder under a navy truss merged into one flat band).
  */
 export const DECK_LAYOUT = Object.freeze({
-  x1: 168, x2: 1752,
+  x1: 224, x2: 1696,
   scale: 0.37,
-  art: Object.freeze({ top: 316, stand: 370, beamBottom: 431, capBottom: 470 }),
-  left: Object.freeze({ src: 'assets/images/bridge/deck-left.png', width: 351, height: 154 }),
-  tile: Object.freeze({ src: 'assets/images/bridge/deck-tile.png', width: 224, height: 115 }),
-  right: Object.freeze({ src: 'assets/images/bridge/deck-right.png', width: 347, height: 154 }),
-  bracket: Object.freeze({ src: 'assets/images/bridge/deck-bracket.png', width: 180, height: 108, scale: 0.36 }),
-});
+  art: Object.freeze({ top: 316, stand: 370, beamBottom: 478 }),   // slab top, front edge (frames stand), slab bottom (712 on stage)
+  /** The deck ends flush at the abutments' corners, where the same road slab carries on (painted on the backdrop):
+   *  so its end sections are plain girder sections, with no end cap or bearing standing up on the corner. */
+  left: Object.freeze({ src: 'assets/images/bridge/deck-tile.png', width: 224, height: 162 }),
+  tile: Object.freeze({ src: 'assets/images/bridge/deck-tile.png', width: 224, height: 162 }),
+  right: Object.freeze({ src: 'assets/images/bridge/deck-tile.png', width: 224, height: 162 }),
+})
 
-/** The three short brick piers in the canal (cap + bricks cut from the supplied bridge reference). */
+/** The three square concrete piers in the canal, carrying the slab under the truss's bottom-chord nodes B1, the centre and B4.
+ *  Each shows its side face toward the canal's centre line (the right one mirrored); the middle one is seen head-on. */
 export const PIER_LAYOUT = Object.freeze({
-  src: 'assets/images/bridge/pier.png', artWidth: 292, artHeight: 154,
-  xs: Object.freeze([345, 960, 1575]), width: 118, topY: 724,
-  waterY: 758,          // the waterline on the piers: below the cap, the bricks fade into the canal
-});
+  src: 'assets/images/bridge/pier.png', srcFront: 'assets/images/bridge/pier-front.png', artWidth: 276, artHeight: 450,
+  xs: Object.freeze([440, 960, 1480]), width: 92, topY: 712,      // pressed to the slab's underside (no bearing gap)
+  waterY: 761,          // the waterline at the deck's depth: below it the concrete fades into the canal
+})

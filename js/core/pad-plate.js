@@ -1,67 +1,31 @@
 /**
- * The direction pad's panel, drawn as vector art so it fits its keys exactly at any size: a glossy navy cross
- * with a cyan rim light and a round hub. Geometry (stage px): the pad is SIZE square, each arm ARM wide, so
- * every key (KEY px) sits in its arm with an even margin, KEY_OFFSET from the centre.
+ * The crane controls' art: the direction pad's rendered steel panel, the keys' arrow and the action key's claw icons
+ * (the icons and labels stay live vector/text over the rendered buttons).
+ * Geometry (stage px): the pad is SIZE square, each arm ARM wide, so every key (KEY px) sits in its arm with an even margin, KEY_OFFSET from the centre.
  */
 export const PAD = Object.freeze({
   SIZE: 360,
-  ARM: 124,
-  KEY: 104,
-  KEY_OFFSET: 116,      // key centre from the pad centre: a 10 px margin to the end of the arm
+  ARM: 94,              // the inner well of each arm, inside the navy rim
+  KEY: 84,
+  KEY_OFFSET: 104,      // key centre from the pad centre: the cap centred in its arm's well
   HUB: 34,              // hub radius
   OUTER_RADIUS: 24,     // rounded outer corners
   INNER_RADIUS: 16,     // filleted inside corners
 });
 
-/** A polygon with each corner rounded (radius per corner), as an SVG path. */
-function roundedPath(points, radii) {
-  const n = points.length;
-  let d = '';
-  for (let i = 0; i < n; i += 1) {
-    const [vx, vy] = points[i];
-    const [px, py] = points[(i - 1 + n) % n];
-    const [nx, ny] = points[(i + 1) % n];
-    const r = radii[i];
-    const lp = Math.hypot(px - vx, py - vy);
-    const ln = Math.hypot(nx - vx, ny - vy);
-    const a = [vx + ((px - vx) * r) / lp, vy + ((py - vy) * r) / lp];
-    const b = [vx + ((nx - vx) * r) / ln, vy + ((ny - vy) * r) / ln];
-    d += `${i ? 'L' : 'M'}${a[0].toFixed(1)} ${a[1].toFixed(1)} Q${vx} ${vy} ${b[0].toFixed(1)} ${b[1].toFixed(1)} `;
-  }
-  return `${d}Z`;
+/** The direction pad's panel: a rendered graphite steel cross with a navy bevelled rim (assets/images/ui). Its arms
+ *  hold the keys with an even margin; its shadow is a CSS drop-shadow on the element that holds it. */
+export const PAD_PLATE_SRC = 'assets/images/ui/dpad-plate.png';
+export function padPlateArt() {
+  return `<img src="${PAD_PLATE_SRC}" alt="" draggable="false" aria-hidden="true">`;
 }
 
-/** The panel's SVG. `id` keeps gradient ids unique when the panel appears more than once on the page. */
-export function padPlateSvg(id = 'pad') {
-  const { SIZE: s, ARM, HUB, OUTER_RADIUS: ro, INNER_RADIUS: ri } = PAD;
-  const c = s / 2;
-  const h = ARM / 2;
-  const inset = 2;
-  const lo = inset;
-  const hi = s - inset;
-  const points = [
-    [c - h, lo], [c + h, lo], [c + h, c - h], [hi, c - h], [hi, c + h], [c + h, c + h],
-    [c + h, hi], [c - h, hi], [c - h, c + h], [lo, c + h], [lo, c - h], [c - h, c - h],
-  ];
-  const radii = [ro, ro, ri, ro, ro, ri, ro, ro, ri, ro, ro, ri];
-  const cross = roundedPath(points, radii);
-  return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true" focusable="false">
-  <defs>
-    <linearGradient id="${id}-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a63d6"/><stop offset="0.55" stop-color="#143e9e"/><stop offset="1" stop-color="#0b2768"/>
-    </linearGradient>
-    <linearGradient id="${id}-gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="0.45" stop-color="#ffffff" stop-opacity="0.06"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="${id}-hub" cx="0.38" cy="0.32" r="0.75">
-      <stop offset="0" stop-color="#4f86f0"/><stop offset="0.55" stop-color="#1a47b0"/><stop offset="1" stop-color="#0a2366"/>
-    </radialGradient>
-  </defs>
-  <path d="${cross}" fill="url(#${id}-fill)" stroke="#071a4a" stroke-width="3"/>
-  <path d="${cross}" fill="url(#${id}-gloss)" transform="translate(${c} ${c}) scale(0.94) translate(${-c} ${-c})"/>
-  <path d="${cross}" fill="none" stroke="#6fe8ff" stroke-width="2.5" stroke-opacity="0.95" transform="translate(${c} ${c}) scale(0.975) translate(${-c} ${-c})"/>
-  <circle cx="${c}" cy="${c}" r="${HUB + 3}" fill="#0a1f5a" opacity="0.55"/>
-  <circle cx="${c}" cy="${c}" r="${HUB}" fill="url(#${id}-hub)" stroke="#7fe3ff" stroke-opacity="0.55" stroke-width="2"/>
-  <ellipse cx="${c - HUB * 0.25}" cy="${c - HUB * 0.42}" rx="${HUB * 0.5}" ry="${HUB * 0.24}" fill="#ffffff" opacity="0.35"/>
-</svg>`;
-}
+/** A key's arrow (points up; CSS turns it for the other keys). */
+export const ARROW_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 6 33 20H25V33H15V20H7Z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+
+/** The action key's icons: PICK, the claw closed on a frame; DROP, the claw open and the frame going down. */
+const CLAW_HEAD = '<path d="M24 3v9"/><rect x="16" y="12" width="16" height="7" rx="2" fill="currentColor"/>';
+export const CLAW_ICONS = Object.freeze({
+  pick: `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${CLAW_HEAD}<path d="M19 19c-7 5-7 13 0 18"/><path d="M29 19c7 5 7 13 0 18"/><path d="M24 25l5 9H19Z" stroke-width="3"/></g></svg>`,
+  drop: `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${CLAW_HEAD}<path d="M19 19c-8 2-11 8-10 14"/><path d="M29 19c8 2 11 8 10 14"/><path d="M24 32l6 10H18Z" stroke-width="3"/></g></svg>`,
+});

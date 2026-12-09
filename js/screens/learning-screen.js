@@ -21,7 +21,7 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
   const params = new URLSearchParams(location.search);
   const startLesson = params.get('lesson');
   const qa = params.get('qa') === '1' || DEBUG_MODE;
-  const debug = params.get('debug') === '1';          // TEMPORARY review aid: screen list, Back / Next, no auto-advance
+  const debug = params.get('debug') === '1' || params.get('dev') === '1';          // TEMPORARY review aid: screen list, Back / Next, no auto-advance
   let board = null;
   let canvas = null;
   let guide = null;

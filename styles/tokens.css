@@ -65,4 +65,16 @@
   --steel-edge: #272e38;
   --steel-body: #6c7786;
   --steel-light: #a9b4c1;
+
+  /* The lesson's drafting palette and type (the learning section): the game's UI is built from the same
+     tokens, so the game and the lesson read as one product. */
+  --bp-navy: #1e4f8c;
+  --bp-navy-deep: #143a6b;
+  --bp-paper: #edf3fa;
+  --bp-paper-light: #f9fbfe;
+  --bp-amber: #ffb81c;
+  --bp-amber-edge: #b37a25;
+  --bp-green: #1f9d57;
+  --bp-red: #d9483b;
+  --font-ui: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
 }

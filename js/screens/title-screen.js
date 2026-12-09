@@ -3,13 +3,6 @@ import { playClassAnimation, createSequenceScope, prefersReducedMotion, wait } f
 import { createDroneIntro } from './drone-intro.js';
 import { DRONE_INTRO } from '../config.js';
 
-/** Cartoon letters, each in its own span so they can hop one after another (celebration headline). */
-export function cartoonLetters(text, startIndex = 0) {
-  return [...text].map((char, offset) => (char === ' '
-    ? '<span class="cartoon-letter cartoon-letter--space"> </span>'
-    : `<span class="cartoon-letter" style="--i:${startIndex + offset}">${char}</span>`)).join('');
-}
-
 /** The live site, framed slightly closer, so it is already settling back as the drone shots dissolve. */
 const LANDING = { x: 960, y: 560, scale: 1.1 };
 const FULL_SITE = { x: 960, y: 540, scale: 1 };
@@ -31,7 +24,9 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
   function buildTitleCard() {
     const element = document.createElement('div');
     element.className = 'title-card';
-    element.innerHTML = `<h1 class="title-card__headline" aria-label="${COPY.title.headline}"><img class="title-card__logo" src="assets/images/kit/title-logo.png" alt="" draggable="false"></h1>`;
+    // The lesson's wordmark (same type and colours as the learning section): the name and the amber tag.
+    element.innerHTML = `<h1 class="title-mark" aria-label="${COPY.title.headline}: ${COPY.title.eyebrow}">
+      <span class="title-mark__name">${COPY.title.headline}</span><span class="title-mark__sub">${COPY.title.eyebrow}</span></h1>`;
     return element;
   }
 
@@ -79,12 +74,11 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
       els.overlays.appendChild(card);
       button = document.createElement('button');
       button.type = 'button';
-      button.className = 'start-button';
+      button.className = 'start-button round-key';
       button.setAttribute('aria-label', COPY.title.start);
-      // The play button (painted art, generated for this game): a soft pulse ripples out behind it.
+      // The lesson's Play key: an amber disc and a navy edge. No ring around it.
       button.innerHTML = `
-        <span class="start-button__glow"></span>
-        <img class="start-button__face" src="assets/images/kit/play-button.png" alt="" draggable="false">`;
+        <svg class="round-key__icon" viewBox="0 0 40 40" aria-hidden="true"><path d="M14 9 L31 20 L14 31 Z" fill="currentColor"/></svg>`;
       let pressed = false;
       button.addEventListener('click', async () => {
         if (pressed) return;
