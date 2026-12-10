@@ -24,7 +24,7 @@ from PIL import Image
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DIST = os.path.join(ROOT, "dist")
 STYLES = ["tokens", "base", "layout", "components", "gameplay", "animations", "learning", "responsive"]
-BACKDROP = "assets/images/background/canal-v2.png"
+BACKDROP = "assets/images/background/canal-v3.png"
 # Sprites drawn as repeating backgrounds: lossless so tile edges stay seamless.
 LOSSLESS = {
     "assets/images/bridge/deck-tile-v2.png",
