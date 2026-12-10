@@ -36,18 +36,6 @@ export function groundY(z) {
   return DEPTH.horizonY + (DEPTH.nearGroundY - DEPTH.horizonY) * depthScale(z);
 }
 
-/** A world point (x, height above the ground, depth z) on the stage, with its draw scale. */
-export function projectWorldToScreen({ x, height, z }) {
-  const scale = depthScale(z);
-  return { x: DEPTH.vanishX + (x - DEPTH.vanishX) * scale, y: groundY(z) - height * scale, scale };
-}
-
-/** The inverse at a known depth: the world point that appears at stage (x, y). */
-export function screenToWorld({ x, y, z }) {
-  const scale = depthScale(z);
-  return { x: DEPTH.vanishX + (x - DEPTH.vanishX) / scale, height: (groundY(z) - y) / scale, z };
-}
-
 /** A point given in front-plane stage coordinates (x, y as if at depth 0) seen at depth z. */
 export function frontToScreen({ x, y, z }) {
   const scale = depthScale(z);

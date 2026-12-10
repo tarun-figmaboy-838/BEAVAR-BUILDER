@@ -1,4 +1,4 @@
-import { DEBUG_MODE, DRONE_INTRO, SKIP_TO_END_BUTTON, LEARNING_SECTION, DEV_MODE } from './config.js';
+import { DEBUG_MODE, SKIP_TO_END_BUTTON, LEARNING_SECTION, DEV_MODE } from './config.js';
 import { STAGE } from './data/layout.js';
 import { LEVELS } from './data/levels.js';
 import { createGameState } from './core/game-state.js';
@@ -23,7 +23,6 @@ import { buildWildlife } from './gameplay/wildlife.js';
 import { createBuilderCharacter, BUILDER_FRAME_SOURCES } from './gameplay/builder-character.js';
 import { CRANE_RIG } from './data/layout.js';
 import { createTitleScreen, TITLE_IMAGES } from './screens/title-screen.js';
-import { DRONE_SHOTS } from './screens/drone-intro.js';
 import { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } from './gameplay/town-life.js';
 import { STEEL_IMAGES } from './gameplay/svg-tubes.js';
 import { createSiteCrew, CREW_IMAGES } from './gameplay/site-crew.js';
@@ -67,7 +66,6 @@ const CRITICAL_IMAGES = [
   'assets/images/fx/sparkle-big.png',
   'assets/images/fx/ripple-1.png',
   'assets/images/fx/ripple-2.png',
-  ...(DRONE_INTRO ? DRONE_SHOTS.map((shot) => shot.src) : []),
   ...STEEL_IMAGES,
 ].map((src) => ({ key: src, src }));
 

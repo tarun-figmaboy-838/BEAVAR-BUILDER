@@ -32,7 +32,7 @@ Run `python3 tools/qa/builder_animation.py` for animation-state and reduced-moti
 
 ## Flow (from the PDF)
 
-Title (BRIDGE BUILDER, round ▶ Start) → G0.1 Meet the Builder → G0.2 Your Help Is Needed → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! celebration → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read. The drone-flight intro (seven aerial shots, `js/screens/drone-intro.js`) is kept as a draft, switched off with `DRONE_INTRO` in `js/config.js`.
+Title (BRIDGE BUILDER, round ▶ Start) → G0.1 Meet the Builder → G0.2 Your Help Is Needed → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! celebration → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read.
 
 | Level | Instruction (PDF wording) | Frames offered | Correct | What gets built (PDF page) |
 |---|---|---|---|---|

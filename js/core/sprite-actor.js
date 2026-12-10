@@ -66,8 +66,3 @@ export function createSpriteActor({ hostEl, className = '', sheets, poses, start
     },
   };
 }
-
-/** Every sheet of a cast, for preloading. */
-export function castSources(cast) {
-  return Object.values(cast).flatMap((member) => Object.values(member.sheets));
-}

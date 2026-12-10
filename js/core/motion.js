@@ -70,10 +70,6 @@ export function wait(ms, signal) {
   });
 }
 
-export function nextFrame() {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 /**
  * Tween a number from `from` to `to`, calling onUpdate(value, progress) each frame.
  * Resolves on completion; rejects with AbortError when the signal fires.

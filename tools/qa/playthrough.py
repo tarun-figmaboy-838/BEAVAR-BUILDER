@@ -168,9 +168,9 @@ def run():
     chrome, page = open_game(os.path.join(OUT, "chrome-profile"))
     game = Game(page)
     try:
-        # ---- Title / drone ----
+        # ---- Title ----
         page.pump(1.3)
-        game.shot("title-drone-mid")
+        game.shot("title-mid")
         state = game.wait(lambda s: s["start"], 15, "Start button")
         game.shot("title-settled")
         check(state["start"], "title screen offers one Start button")

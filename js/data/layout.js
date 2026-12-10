@@ -4,8 +4,7 @@
  */
 export const STAGE = Object.freeze({ width: 1920, height: 1080, centerX: 960, centerY: 540 });
 
-/** The kit's tower crane, standing on the left quay; the jib is tiled across the canal. Kit pixels × KIT_SCALE. */
-export const KIT_SCALE = 0.68;
+/** The kit's tower crane, standing on the left quay; the jib is tiled across the canal. */
 export const CRANE_RIG = Object.freeze({
   /** The tower is the kit sprite cut in three, with extra mast sections so the jib runs along the top edge. */
   tower: Object.freeze({

@@ -195,12 +195,6 @@
 .round-key:focus-visible { outline: none; transform: translate(-50%, -50%) scale(1.05); }
 .round-key.is-entering { animation: title-play-in 520ms var(--ease-back) both; }
 .round-key.is-leaving { animation: start-leave 380ms var(--ease-in) forwards; }
-.skip-hint {
-  position: absolute; right: 60px; bottom: 50px;
-  padding: 10px 20px; border-radius: 6px;
-  background: rgba(20, 58, 107, 0.88); color: var(--bp-paper-light);
-  font: 600 20px/1.2 var(--font-ui);
-}
 
 /* ---------- Completion: BRIDGE BUILT! in the title's wordmark, the replay key in the centre ---------- */
 .completion { position: absolute; inset: 0; }
@@ -218,7 +212,6 @@
   white-space: pre;
   pointer-events: none;
 }
-
 
 /* ---------- Controls: the direction pad (left), the action key (right), in the lesson's drafting style ----------
    A flat navy cross (js/core/pad-plate.js) with four amber keys, each with a navy arrow, flat with a pressed edge
@@ -307,12 +300,6 @@
 .action-button:focus-visible { outline: none; }
 .action-button:focus-visible .action-disc { filter: drop-shadow(0 14px 16px rgba(6, 24, 48, 0.4)) brightness(1.08); }
 
-
-/* ---------- Drone intro: aerial shots played as one flight (js/screens/drone-intro.js) ---------- */
-.drone-intro { position: absolute; inset: 0; z-index: 15; overflow: hidden; background: #6fc3ff; }
-.drone-intro__hover { position: absolute; inset: 0; animation: drone-hover 3.2s ease-in-out infinite; }
-.drone-intro__shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform, opacity; }
-
 /* ---------- The wordmark (title and completion): the lesson's type and colours, on the open sky ---------- */
 .title-mark { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; font-family: var(--font-ui); pointer-events: none; }
 .title-mark__name {
@@ -322,14 +309,6 @@
 .title-mark__sub {
   padding: 9px 26px 10px; border-radius: 10px; background: var(--bp-amber); color: var(--bp-navy-deep); white-space: nowrap;
   font-size: 30px; font-weight: 800; letter-spacing: 7px; text-transform: uppercase; box-shadow: 0 5px 0 #c98a00, 0 10px 18px rgba(12, 32, 60, 0.25);
-}
-/* The drone's caption: the lesson's narration strip. */
-.drone-caption {
-  position: absolute; left: 50%; bottom: 120px; margin: 0; padding: 16px 40px 17px; border-radius: 6px;
-  background: var(--bp-navy); color: var(--bp-paper-light); box-shadow: 0 4px 0 var(--bp-navy-deep), 0 10px 18px rgba(24, 46, 62, 0.25);
-  font: 600 38px/1.2 var(--font-ui); white-space: nowrap;
-  transform: translateX(-50%); pointer-events: none;
-  animation: drone-caption 2600ms ease-in-out both;
 }
 
 /* ?dev=1: the developer panel at the foot of the stage, between the D-pad and the action key. */

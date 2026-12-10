@@ -11,23 +11,6 @@
 }
 
 /* ----- Banners, plates, cards ----- */
-@keyframes banner-enter {
-  0% { opacity: 0; transform: translateY(-26px) scale(0.96); }
-  60% { opacity: 1; transform: translateY(4px) scale(1.02); }
-  80% { transform: translateY(-2px) scale(1); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes banner-swap {
-  0% { opacity: 1; transform: translateY(0); }
-  35% { opacity: 0; transform: translateY(-14px); }
-  36% { opacity: 0; transform: translateY(18px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-@keyframes banner-push {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.03); }
-  100% { transform: scale(1); }
-}
 @keyframes dock-enter-left {
   0% { opacity: 0; transform: translateX(-80px) rotate(-8deg); }
   70% { opacity: 1; transform: translateX(8px) rotate(1deg); }
@@ -43,23 +26,9 @@
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 /* A comic pop: overshoots, squashes a little, settles. */
-@keyframes bubble-pop {
-  0% { opacity: 0; transform: scale(0.4) rotate(-4deg); }
-  55% { opacity: 1; transform: scale(1.08) rotate(1deg); }
-  78% { transform: scale(0.97, 1.02) rotate(0deg); }
-  100% { opacity: 1; transform: scale(1); }
-}
 @keyframes bubble-leave {
   0% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(0.92) translateY(8px); }
-}
-@keyframes card-leave {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(-60px); }
-}
-@keyframes cta-enter {
-  0% { opacity: 0; transform: scale(0.8) translateY(14px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes button-ready {
   0% { scale: 1; }
@@ -69,11 +38,6 @@
 }
 @keyframes key-invite-left { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(-3px); } 90% { transform: translateX(1px); } }
 @keyframes key-invite-right { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(3px); } 90% { transform: translateX(-1px); } }
-@keyframes star-pop {
-  0% { opacity: 0; transform: scale(0.3) rotate(-20deg); }
-  70% { opacity: 1; transform: scale(1.15) rotate(6deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0); }
-}
 
 /* ----- Crane & claw ----- */
 @keyframes motor-hum {
@@ -241,52 +205,15 @@
   0% { opacity: 1; transform: translateY(-40px) rotate(0); }
   100% { opacity: 1; transform: translateY(1160px) rotate(720deg); }
 }
-@keyframes ding-pop {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
-  40% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
-  100% { opacity: 0; transform: translate(-50%, -70%) scale(1); }
-}
 
 /* ----- Ambient ----- */
 /* ----- Kit crane, hotspot, builder ----- */
-@keyframes beacon-flash { 0% { opacity: 1; } 100% { opacity: 0.15; } }
 @keyframes beacon-glow { 0% { opacity: 0.15; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1.08); } }
-@keyframes glow-blink { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
-@keyframes builder-hop {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  30% { transform: translateY(-34px) scale(0.96, 1.05); }
-  55% { transform: translateY(0) scale(1.05, 0.95); }
-  75% { transform: translateY(-10px); }
-}
-@keyframes builder-shake {
-  0%, 100% { transform: translateX(0) rotate(0); }
-  20% { transform: translateX(-8px) rotate(-3deg); }
-  40% { transform: translateX(8px) rotate(3deg); }
-  60% { transform: translateX(-5px) rotate(-2deg); }
-  80% { transform: translateX(4px) rotate(1deg); }
-}
 @keyframes fresh-paint { 0% { filter: brightness(1.45) saturate(1.2); } 100% { filter: brightness(1) saturate(1); } }
 
-@keyframes start-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.07); }
-}
-@keyframes start-spin { to { transform: rotate(360deg); } }
 @keyframes start-leave {
   0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
-}
-
-@keyframes builder-hop-cab {
-  0%, 100% { transform: translateY(0); }
-  30% { transform: translateY(-10px); }
-  55% { transform: translateY(2px); }
-  75% { transform: translateY(-4px); }
-}
-
-@keyframes glow-pulse {
-  0%, 100% { transform: scale(0.9); opacity: 0.55; }
-  50% { transform: scale(1.08); opacity: 1; }
 }
 
 @keyframes card-leave-right {
@@ -295,30 +222,9 @@
 }
 
 /* ----- Hotspot checkpoint ----- */
-@keyframes pad-pulse {
-  0%, 100% { transform: scaleX(0.94); opacity: 0.8; }
-  50% { transform: scaleX(1.04); opacity: 1; }
-}
-@keyframes column-breathe {
-  0%, 100% { transform: scaleY(0.95); opacity: 0.85; }
-  50% { transform: scaleY(1.03); opacity: 1; }
-}
-@keyframes spark-rise {
-  0% { opacity: 0; transform: translateY(0) scale(0.6); }
-  20% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-150px) scale(1); }
-}
 @keyframes chevron-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(16px); }
-}
-@keyframes chevron-chase {
-  0%, 100% { opacity: 0.55; }
-  40% { opacity: 1; }
-}
-@keyframes chevron-lock {
-  0%, 100% { transform: translateY(20px) scale(1); }
-  50% { transform: translateY(20px) scale(1.14); }
 }
 
 /* ----- Colour plates ----- */
@@ -331,7 +237,6 @@
   0% { fill-opacity: 0.82; }
   100% { fill-opacity: 1; }
 }
-
 
 @keyframes puff-burst {
   0% { opacity: 0.95; transform: translate(0, 0) scale(0.3); }
@@ -348,29 +253,6 @@
 }
 
 /* ----- Completion sign ----- */
-@keyframes pennant-sway {
-  0%, 100% { transform: rotate(-5deg); }
-  50% { transform: rotate(5deg); }
-}
-
-
-
-/* The drone holds its line but never sits perfectly still. */
-@keyframes drone-hover {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(2px, -2px); }
-}
-
-/* ----- Title card and drone caption ----- */
-@keyframes title-leave {
-  0% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: translateY(-60px) scale(1.12); }
-}
-@keyframes drone-caption {
-  0% { opacity: 0; transform: translate(-50%, 18px); }
-  15%, 82% { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, -10px); }
-}
 
 /* ----- How-to card ----- */
 @keyframes check-pop {
@@ -394,11 +276,6 @@
   100% { opacity: 1; scale: 1; }
 }
 @keyframes bubble-wobble { 0%, 100% { rotate: -1.4deg; } 50% { rotate: -0.4deg; } }
-@keyframes instruction-boing {
-  0% { transform: scale(0.6, 1.2); opacity: 0; }
-  45% { transform: scale(1.08, 0.94); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
 /* The lesson's strip and title motion (learning section): calm, no squash. */
 @keyframes strip-in { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
 @keyframes strip-swap { 0% { opacity: 0.2; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
@@ -440,9 +317,7 @@
 @keyframes townie-ride { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
 @keyframes townie-pedal { from { transform: translateY(0) rotate(-0.8deg); } to { transform: translateY(-1.5px) rotate(0.8deg); } }
 @keyframes townie-walk { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-4px) rotate(2deg); } }
-@keyframes townie-snip { from { transform: rotate(0deg); } to { transform: rotate(6deg) translateY(2px); } }
 @keyframes townie-cheer { from { transform: translateY(0) scale(1); } to { transform: translateY(-16px) scale(1.04, 0.97); } }
-@keyframes banner-unfurl { 0% { transform: scaleY(0.05); opacity: 0; } 60% { transform: scaleY(1.04); opacity: 1; } 100% { transform: scaleY(1); } }
 @keyframes plate-bolted { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
 
 @keyframes logo-pop { 0% { opacity: 0; transform: scale(0.6) translateY(-30px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
@@ -451,7 +326,6 @@
 @keyframes walk-frames { from { background-position: 0% 0; } to { background-position: 133.333% 0; } }
 @keyframes frame-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -3deg; } 60% { rotate: 2.5deg; } }
 @keyframes frame-lift { 0% { scale: 1 1; } 30% { scale: 0.92 1.1; } 65% { scale: 1.05 0.96; } 100% { scale: 1 1; } }
-
 
 /* The operator's small satisfied nod after a clean grab (body only, stays in the seat). */
 @keyframes operator-nod {
