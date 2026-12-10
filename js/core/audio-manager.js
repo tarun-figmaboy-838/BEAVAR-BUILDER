@@ -167,6 +167,20 @@ const SOUNDS = {
     },
   },
 
+  /** Play is pressed: a soft click, three quick notes climbing to a held top note, twinkles on top ("let's go!"). */
+  playStart: {
+    loud: true,
+    minInterval: 1,
+    play: ({ tone, noise, t0 }) => {
+      noise({ t0, duration: 0.05, gain: 0.1, filter: 'bandpass', freq: 2400, freqEnd: 1300, q: 0.9, release: 0.04 });
+      [[523, 0], [659, 0.07], [784, 0.14], [1046, 0.21]].forEach(([freq, at], i) => {
+        const last = i === 3;
+        tone({ t0: t0 + at, type: 'triangle', freq, duration: last ? 0.42 : 0.1, gain: 0.075, release: last ? 0.36 : 0.07 });
+        tone({ t0: t0 + at, type: 'sine', freq: freq * 2, duration: last ? 0.36 : 0.08, gain: 0.03, release: last ? 0.3 : 0.06 });
+      });
+      [2093, 2637, 3136].forEach((freq, i) => tone({ t0: t0 + 0.3 + i * 0.05, type: 'sine', freq, duration: 0.18, gain: 0.03, release: 0.15 }));
+    },
+  },
   uiTap: { minInterval: 0.04, play: ({ tone, t0 }) => tone({ t0, freq: 720, freqEnd: 960, duration: 0.06, gain: 0.08 }) },
   /* ---- Comic touches during play: short and quiet, so they never cover the narration ---- */
   /** The hook arrives over a frame: a soft rising bloop. */

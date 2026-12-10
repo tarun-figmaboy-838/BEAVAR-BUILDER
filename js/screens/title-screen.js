@@ -1,116 +1,101 @@
-import { COPY } from '../data/copy.js';
-import { playClassAnimation, createSequenceScope, prefersReducedMotion, wait } from '../core/motion.js';
-import { createDroneIntro } from './drone-intro.js';
-import { DRONE_INTRO } from '../config.js';
+import { wait, prefersReducedMotion } from '../core/motion.js';
+import { burst } from '../learning/workshop-juice.js';
 
-/** The live site, framed slightly closer, so it is already settling back as the drone shots dissolve. */
-const LANDING = { x: 960, y: 560, scale: 1.1 };
-const FULL_SITE = { x: 960, y: 540, scale: 1 };
-const CAPTION_AT_MS = 2500;     // the deck's subline appears mid-flight
-const CAPTION_MS = 2600;
+const TITLE = 'Bridge Builder';
+const LOGO = 'assets/images/ui/title-logo.webp';   // Figma AI game logo: chunky gold letters, navy outline, on a navy truss girder
+/** The crew's art, each path written out in full (the game's dist build copies only images it finds named). */
+const CREW_ART = { wrench: 'assets/images/crew/title/wrench.webp', radio: 'assets/images/crew/title/radio.webp', builder: 'assets/images/crew/title/builder.webp' };
+export const TITLE_IMAGES = ['assets/images/background/title-site.webp', LOGO, 'assets/images/ui/play-button.webp', ...Object.values(CREW_ART)];
 
 /**
- * Game start: the title over the first drone shot (hovering above the canal) and one Start button.
- * Start sends the drone on its flight over the town (with the deck's subline as a caption); it lands
- * on the live site and the story begins. Any tap or key during the flight skips to the landing.
+ * The start screen: the bridge site (Figma AI art in the game's look: a city canal under construction, navy truss
+ * sections on a concrete deck with the middle slot still empty, and an open paved terrace on the near left quay). The
+ * game logo sits in the sky, the round Play button at the foot of the screen; the crew stand on the terrace facing the
+ * player, the builder in front waving hello. The tap unlocks sound
+ * (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera pushes in on
+ * the slot before the live scene (`startScreen`).
  */
-export function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
-  let button = null;
-  let card = null;
-  let caption = null;
-  let flight = null;
-  const scope = createSequenceScope();
+/** The crew (Figma AI, one sheet so all three share one style), facing the player: stage px, feet on the terrace,
+ *  sized to its perspective, posed like a group photo: the builder in front, the other two a step behind on either side
+ *  (their heads clear of his and of his waving hand, the supervisor clear of the railing). `feet` is where the boots
+ *  meet the paving (a soft contact shadow sits there), `foot` the share of the image width at the boots' centre. */
+const CAST = [
+  { who: 'wrench', feet: [95, 880], width: 118, aspect: 2.124, foot: 0.479 },
+  { who: 'radio', feet: [400, 885], width: 128, aspect: 1.909, foot: 0.44 },
+  { who: 'builder', feet: [215, 1062], width: 217, aspect: 1.835, foot: 0.447 },
+];
 
-  function buildTitleCard() {
+export function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
+  let root = null;
+
+  function buildTitle() {
     const element = document.createElement('div');
-    element.className = 'title-card';
-    // The lesson's wordmark (same type and colours as the learning section): the name and the amber tag.
-    element.innerHTML = `<h1 class="title-mark" aria-label="${COPY.title.headline}: ${COPY.title.eyebrow}">
-      <span class="title-mark__name">${COPY.title.headline}</span><span class="title-mark__sub">${COPY.title.eyebrow}</span></h1>`;
+    element.className = 'title-scene';
+    element.innerHTML = `
+      <div class="title-scene__view">
+        <img class="title-scene__art" src="${TITLE_IMAGES[0]}" alt="" draggable="false">
+        <div class="title-scene__cast"></div>
+      </div>
+      <h1 class="title-mark" aria-label="${TITLE}">
+        <img class="title-mark__logo" src="${LOGO}" alt="" draggable="false">
+      </h1>
+      <button type="button" class="start-button" aria-label="Play"></button>`;
+    const cast = element.querySelector('.title-scene__cast');
+    cast.innerHTML = CAST.map((c) => {
+      const [fx, fy] = c.feet;
+      const shadow = `<span class="title-scene__shadow" style="left:${fx - c.width * 0.42}px;top:${fy - c.width * 0.07}px;width:${c.width * 0.84}px;height:${c.width * 0.16}px"></span>`;
+      const body = `<img class="title-scene__crew title-scene__crew--${c.who}" src="${CREW_ART[c.who]}" alt="" draggable="false" style="left:${fx - c.foot * c.width}px;top:${fy - c.width * c.aspect}px;width:${c.width}px">`;
+      return shadow + body;
+    }).join('');
     return element;
   }
-
-  async function fly() {
-    const skip = () => {
-      scope.cancel();
-      flight.skip();
-      caption?.remove();
-      camera.reset(380);
-    };
-    els.stage.addEventListener('pointerdown', skip);
-    window.addEventListener('keydown', skip);
-    try {
-      const landed = flight.play();
-      wait(CAPTION_AT_MS, scope.signal).then(() => {
-        caption = document.createElement('p');
-        caption.className = 'drone-caption';
-        caption.textContent = COPY.title.subline;
-        caption.style.animationDuration = `${CAPTION_MS}ms`;
-        els.overlays.appendChild(caption);
-        setTimeout(() => caption?.remove(), CAPTION_MS + 50);
-      }).catch(() => {});
-      await landed;
-      await wait(500, scope.signal).catch(() => {});
-    } finally {
-      els.stage.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
-    }
-  }
+  function stopCast() {}
 
   return {
     async enter() {
-      builder.show(); // the operator is already waiting in the cab
-      const withFlight = DRONE_INTRO && !prefersReducedMotion();
-      await camera.fly([withFlight ? LANDING : FULL_SITE], { duration: 0 });
-      flight = withFlight ? createDroneIntro(els.stage, {
-        before: els.hud,
-        onReveal: () => {
-          camera.fly([LANDING, FULL_SITE], { duration: 1500, signal: scope.signal }).catch(() => {});
-          setTimeout(() => builder.cheer(), 500);
-        },
-      }) : null;
-      card = buildTitleCard();
-      card.classList.add('is-entering');
-      els.overlays.appendChild(card);
-      button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'start-button round-key';
-      button.setAttribute('aria-label', COPY.title.start);
-      // The lesson's Play key: an amber disc and a navy edge. No ring around it.
-      button.innerHTML = `
-        <svg class="round-key__icon" viewBox="0 0 40 40" aria-hidden="true"><path d="M14 9 L31 20 L14 31 Z" fill="currentColor"/></svg>`;
+      builder.show();                              // the operator is already waiting in the cab, under the title
+      await camera.focus({ duration: 0 });
+      root = buildTitle();
+      root.classList.add('is-entering');
+      els.overlays.appendChild(root);
+      const button = root.querySelector('.start-button');
       let pressed = false;
       button.addEventListener('click', async () => {
         if (pressed) return;
         pressed = true;
         audio.unlock();
-        audio.play('uiTap');
+        audio.play('playStart');
         audio.startMusic();
         voice.unlock();
         voice.prefetch();
-        await Promise.all([playClassAnimation(button, 'is-leaving', 420), playClassAnimation(card, 'is-leaving', 460)]);
-        button?.remove();
-        card?.remove();
-        button = null;
-        card = null;
-        if (flight) await fly();
+        // Play pops: it squashes and springs, and gold sparkles fly off it (no ring), then the camera pushes in.
+        button.classList.add('is-pressed');
+        const at = [button.offsetLeft, button.offsetTop];          // its centre (it is placed by its centre)
+        burst(root, at, { count: 28, spread: 200, up: 0.75, size: 1.25, duration: 1050, colors: ['#ffc83d', '#ffb000', '#ffe27a', '#ffffff', '#2d69ad'] });
+        await wait(prefersReducedMotion() ? 0 : 420);
+        audio.play('whoosh');
+        // The camera pushes in on the empty slot in the bridge, then the site cross-fades to the live scene.
+        root.classList.remove('is-entering');
+        void root.offsetWidth;
+        root.classList.add('is-pushing');
+        await wait(1100);
+        root.classList.add('is-leaving');
+        await wait(560);
+        stopCast();
+        root?.remove();
+        root = null;
         screenManager.go(startScreen ?? 'meet-builder');
       });
-      button.classList.add('is-entering');
-      button.addEventListener('animationend', () => button?.classList.remove('is-entering'), { once: true });
-      els.overlays.appendChild(button);
+      setTimeout(() => root?.classList.remove('is-entering'), 1400);
       button.focus({ preventScroll: true });
     },
     async exit() {
-      scope.cancel();
-      flight?.remove();
-      caption?.remove();
-      card?.remove();
-      card = null;
-      if (!button) return;
-      await playClassAnimation(button, 'is-leaving', 420);
-      button.remove();
-      button = null;
+      if (!root) return;
+      root.classList.add('is-leaving');
+      await wait(400);
+      stopCast();
+      root?.remove();
+      root = null;
     },
   };
 }

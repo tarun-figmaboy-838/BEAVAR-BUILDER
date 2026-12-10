@@ -538,6 +538,20 @@ const SOUNDS = {
     },
   },
 
+  /** Play is pressed: a soft click, three quick notes climbing to a held top note, twinkles on top ("let's go!"). */
+  playStart: {
+    loud: true,
+    minInterval: 1,
+    play: ({ tone, noise, t0 }) => {
+      noise({ t0, duration: 0.05, gain: 0.1, filter: 'bandpass', freq: 2400, freqEnd: 1300, q: 0.9, release: 0.04 });
+      [[523, 0], [659, 0.07], [784, 0.14], [1046, 0.21]].forEach(([freq, at], i) => {
+        const last = i === 3;
+        tone({ t0: t0 + at, type: 'triangle', freq, duration: last ? 0.42 : 0.1, gain: 0.075, release: last ? 0.36 : 0.07 });
+        tone({ t0: t0 + at, type: 'sine', freq: freq * 2, duration: last ? 0.36 : 0.08, gain: 0.03, release: last ? 0.3 : 0.06 });
+      });
+      [2093, 2637, 3136].forEach((freq, i) => tone({ t0: t0 + 0.3 + i * 0.05, type: 'sine', freq, duration: 0.18, gain: 0.03, release: 0.15 }));
+    },
+  },
   uiTap: { minInterval: 0.04, play: ({ tone, t0 }) => tone({ t0, freq: 720, freqEnd: 960, duration: 0.06, gain: 0.08 }) },
   /* ---- Comic touches during play: short and quiet, so they never cover the narration ---- */
   /** The hook arrives over a frame: a soft rising bloop. */
@@ -6957,6 +6971,205 @@ function createBuilderCharacter({ hostEl }) {
 }
   return { BUILDER_FRAME_SOURCES, createBuilderCharacter };
 });
+__define('js/learning/workshop-juice.js', function () {
+/**
+ * The lesson's celebrations, kept small and on the spot (research: effects that point at the thing learned help;
+ * long decorative ones distract). Everything is Web Animations on plain elements in the board's overlay, so it costs
+ * nothing when idle and is skipped under reduced motion.
+ *
+ *   burst(overlayEl, [x, y])   spot confetti: paper bits, dots and stars thrown out of one point, falling under gravity
+ *   rain(overlayEl)            a checkpoint's confetti shower from the top of the board, gone before it reaches the foot
+ *   squash(el)                 a press-and-spring on one element (a right answer, a landed card)
+ *   streakPitch()              a rising pitch for right answers in a row (reset by a miss)
+ */
+const { prefersReducedMotion } = __require('js/core/motion.js');
+const reduced = () => prefersReducedMotion();
+// The game's colours: gold and navy first, then the bright pops the title uses.
+const COLORS = ['#ffc83d', '#ffb000', '#2d69ad', '#ffffff', '#43c06b', '#ff7a3d', '#3aa6ff', '#ff5fa2'];
+const SHAPES = ['ws-bit--paper', 'ws-bit--paper', 'ws-bit--dot', 'ws-bit--star'];
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+function piece(host, x, y, { colors = COLORS, size = 1 } = {}) {
+  const el = document.createElement('i');
+  const shape = pick(SHAPES);
+  el.className = `ws-bit ${shape}`;
+  const w = (shape === 'ws-bit--paper' ? rand(9, 14) : rand(10, 16)) * size;
+  const h = (shape === 'ws-bit--paper' ? rand(15, 22) : w) * (shape === 'ws-bit--paper' ? size : 1);
+  el.style.cssText = `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;background:${pick(colors)}`;
+  host.appendChild(el);
+  return el;
+}
+
+/** Spot confetti out of one overlay point. `up` biases the throw upward (0 = all round, 1 = a fountain). */
+function burst(overlayEl, [x, y], { count = 22, spread = 150, up = 0.55, colors, size = 1, duration = 950 } = {}) {
+  if (reduced() || !overlayEl) return;
+  for (let i = 0; i < count; i += 1) {
+    const el = piece(overlayEl, x, y, { colors, size });
+    const angle = -Math.PI / 2 + rand(-Math.PI, Math.PI) * (1 - up * 0.55);
+    const dist = spread * rand(0.45, 1.1);
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const spin = rand(-540, 540);
+    const ms = duration * rand(0.75, 1.2);
+    el.animate([
+      { transform: 'translate(-50%, -50%) scale(0.3) rotate(0deg)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${(dx * 0.85).toFixed(1)}px), calc(-50% + ${(dy * 0.85).toFixed(1)}px)) scale(1) rotate(${(spin * 0.5).toFixed(0)}deg)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${(dy + spread * 0.9).toFixed(1)}px)) scale(0.7) rotate(${spin.toFixed(0)}deg)`, opacity: 0 },
+    ], { duration: ms, easing: 'cubic-bezier(0.15, 0.75, 0.35, 1)', fill: 'forwards' }).onfinish = () => el.remove();
+  }
+}
+
+/** Spot confetti centred on an element of the overlay. */
+function burstOn(overlayEl, el, options) {
+  if (!el || !overlayEl) return;
+  const o = overlayEl.getBoundingClientRect();
+  const k = o.width / overlayEl.offsetWidth || 1;
+  const r = el.getBoundingClientRect();
+  burst(overlayEl, [(r.left + r.width / 2 - o.left) / k, (r.top + r.height / 2 - o.top) / k], options);
+}
+
+/** A checkpoint's shower: confetti falls from above the board and fades out before the foot, where the words are. */
+function rain(overlayEl, { count = 70, width = overlayEl?.offsetWidth || 1560, fadeBy = 470, duration = 2200 } = {}) {
+  if (reduced() || !overlayEl) return;
+  for (let i = 0; i < count; i += 1) {
+    const x = rand(20, width - 20);
+    const el = piece(overlayEl, x, -30);
+    const drift = rand(-90, 90);
+    const spin = rand(-720, 720);
+    const delay = rand(0, 650);
+    el.style.opacity = '0';
+    el.animate([
+      { transform: 'translate(-50%, 0) rotate(0deg)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${(drift * 0.6).toFixed(1)}px), ${(fadeBy * 0.7).toFixed(0)}px) rotate(${(spin * 0.7).toFixed(0)}deg)`, opacity: 1, offset: 0.7 },
+      { transform: `translate(calc(-50% + ${drift.toFixed(1)}px), ${fadeBy}px) rotate(${spin.toFixed(0)}deg)`, opacity: 0 },
+    ], { duration: duration * rand(0.8, 1.15), delay, easing: 'cubic-bezier(0.3, 0.1, 0.6, 1)', fill: 'forwards' }).onfinish = () => el.remove();
+  }
+}
+
+/** A right answer's spring: squashes, stretches past, settles (the `scale` property: the element's transform is left alone). */
+function squash(el, { amount = 1 } = {}) {
+  if (reduced() || !el?.animate) return;
+  const a = 0.1 * amount;
+  el.animate([
+    { scale: '1 1' }, { scale: `${1 + a} ${1 - a}`, offset: 0.25 }, { scale: `${1 - a * 0.6} ${1 + a * 0.7}`, offset: 0.55 }, { scale: '1 1' },
+  ], { duration: 420, easing: 'ease-out' });
+}
+
+/** Right answers in a row climb two semitones each (up to seven steps); a miss starts again at the bottom. */
+function createStreak() {
+  let run = 0;
+  return {
+    hit() { run = Math.min(run + 1, 7); return 2 ** ((2 * (run - 1)) / 12); },
+    miss() { run = 0; },
+    get run() { return run; },
+  };
+}
+  return { burst, burstOn, rain, squash, createStreak };
+});
+__define('js/screens/title-screen.js', function () {
+const { wait, prefersReducedMotion } = __require('js/core/motion.js');
+const { burst } = __require('js/learning/workshop-juice.js');
+const TITLE = 'Bridge Builder';
+const LOGO = 'assets/images/ui/title-logo.webp';   // Figma AI game logo: chunky gold letters, navy outline, on a navy truss girder
+/** The crew's art, each path written out in full (the game's dist build copies only images it finds named). */
+const CREW_ART = { wrench: 'assets/images/crew/title/wrench.webp', radio: 'assets/images/crew/title/radio.webp', builder: 'assets/images/crew/title/builder.webp' };
+const TITLE_IMAGES = ['assets/images/background/title-site.webp', LOGO, 'assets/images/ui/play-button.webp', ...Object.values(CREW_ART)];
+
+/**
+ * The start screen: the bridge site (Figma AI art in the game's look: a city canal under construction, navy truss
+ * sections on a concrete deck with the middle slot still empty, and an open paved terrace on the near left quay). The
+ * game logo sits in the sky, the round Play button at the foot of the screen; the crew stand on the terrace facing the
+ * player, the builder in front waving hello. The tap unlocks sound
+ * (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera pushes in on
+ * the slot before the live scene (`startScreen`).
+ */
+/** The crew (Figma AI, one sheet so all three share one style), facing the player: stage px, feet on the terrace,
+ *  sized to its perspective, posed like a group photo: the builder in front, the other two a step behind on either side
+ *  (their heads clear of his and of his waving hand, the supervisor clear of the railing). `feet` is where the boots
+ *  meet the paving (a soft contact shadow sits there), `foot` the share of the image width at the boots' centre. */
+const CAST = [
+  { who: 'wrench', feet: [95, 880], width: 118, aspect: 2.124, foot: 0.479 },
+  { who: 'radio', feet: [400, 885], width: 128, aspect: 1.909, foot: 0.44 },
+  { who: 'builder', feet: [215, 1062], width: 217, aspect: 1.835, foot: 0.447 },
+];
+
+function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
+  let root = null;
+
+  function buildTitle() {
+    const element = document.createElement('div');
+    element.className = 'title-scene';
+    element.innerHTML = `
+      <div class="title-scene__view">
+        <img class="title-scene__art" src="${TITLE_IMAGES[0]}" alt="" draggable="false">
+        <div class="title-scene__cast"></div>
+      </div>
+      <h1 class="title-mark" aria-label="${TITLE}">
+        <img class="title-mark__logo" src="${LOGO}" alt="" draggable="false">
+      </h1>
+      <button type="button" class="start-button" aria-label="Play"></button>`;
+    const cast = element.querySelector('.title-scene__cast');
+    cast.innerHTML = CAST.map((c) => {
+      const [fx, fy] = c.feet;
+      const shadow = `<span class="title-scene__shadow" style="left:${fx - c.width * 0.42}px;top:${fy - c.width * 0.07}px;width:${c.width * 0.84}px;height:${c.width * 0.16}px"></span>`;
+      const body = `<img class="title-scene__crew title-scene__crew--${c.who}" src="${CREW_ART[c.who]}" alt="" draggable="false" style="left:${fx - c.foot * c.width}px;top:${fy - c.width * c.aspect}px;width:${c.width}px">`;
+      return shadow + body;
+    }).join('');
+    return element;
+  }
+  function stopCast() {}
+
+  return {
+    async enter() {
+      builder.show();                              // the operator is already waiting in the cab, under the title
+      await camera.focus({ duration: 0 });
+      root = buildTitle();
+      root.classList.add('is-entering');
+      els.overlays.appendChild(root);
+      const button = root.querySelector('.start-button');
+      let pressed = false;
+      button.addEventListener('click', async () => {
+        if (pressed) return;
+        pressed = true;
+        audio.unlock();
+        audio.play('playStart');
+        audio.startMusic();
+        voice.unlock();
+        voice.prefetch();
+        // Play pops: it squashes and springs, and gold sparkles fly off it (no ring), then the camera pushes in.
+        button.classList.add('is-pressed');
+        const at = [button.offsetLeft, button.offsetTop];          // its centre (it is placed by its centre)
+        burst(root, at, { count: 28, spread: 200, up: 0.75, size: 1.25, duration: 1050, colors: ['#ffc83d', '#ffb000', '#ffe27a', '#ffffff', '#2d69ad'] });
+        await wait(prefersReducedMotion() ? 0 : 420);
+        audio.play('whoosh');
+        // The camera pushes in on the empty slot in the bridge, then the site cross-fades to the live scene.
+        root.classList.remove('is-entering');
+        void root.offsetWidth;
+        root.classList.add('is-pushing');
+        await wait(1100);
+        root.classList.add('is-leaving');
+        await wait(560);
+        stopCast();
+        root?.remove();
+        root = null;
+        screenManager.go(startScreen ?? 'meet-builder');
+      });
+      setTimeout(() => root?.classList.remove('is-entering'), 1400);
+      button.focus({ preventScroll: true });
+    },
+    async exit() {
+      if (!root) return;
+      root.classList.add('is-leaving');
+      await wait(400);
+      stopCast();
+      root?.remove();
+      root = null;
+    },
+  };
+}
+  return { TITLE_IMAGES, createTitleScreen };
+});
 __define('js/screens/drone-intro.js', function () {
 const { prefersReducedMotion } = __require('js/core/motion.js');
 /**
@@ -7092,124 +7305,6 @@ function createDroneIntro(host, { before = null, onReveal } = {}) {
   };
 }
   return { DRONE_SHOTS, createDroneIntro };
-});
-__define('js/screens/title-screen.js', function () {
-const { COPY } = __require('js/data/copy.js');
-const { playClassAnimation, createSequenceScope, prefersReducedMotion, wait } = __require('js/core/motion.js');
-const { createDroneIntro } = __require('js/screens/drone-intro.js');
-const { DRONE_INTRO } = __require('js/config.js');
-/** The live site, framed slightly closer, so it is already settling back as the drone shots dissolve. */
-const LANDING = { x: 960, y: 560, scale: 1.1 };
-const FULL_SITE = { x: 960, y: 540, scale: 1 };
-const CAPTION_AT_MS = 2500;     // the deck's subline appears mid-flight
-const CAPTION_MS = 2600;
-
-/**
- * Game start: the title over the first drone shot (hovering above the canal) and one Start button.
- * Start sends the drone on its flight over the town (with the deck's subline as a caption); it lands
- * on the live site and the story begins. Any tap or key during the flight skips to the landing.
- */
-function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
-  let button = null;
-  let card = null;
-  let caption = null;
-  let flight = null;
-  const scope = createSequenceScope();
-
-  function buildTitleCard() {
-    const element = document.createElement('div');
-    element.className = 'title-card';
-    // The lesson's wordmark (same type and colours as the learning section): the name and the amber tag.
-    element.innerHTML = `<h1 class="title-mark" aria-label="${COPY.title.headline}: ${COPY.title.eyebrow}">
-      <span class="title-mark__name">${COPY.title.headline}</span><span class="title-mark__sub">${COPY.title.eyebrow}</span></h1>`;
-    return element;
-  }
-
-  async function fly() {
-    const skip = () => {
-      scope.cancel();
-      flight.skip();
-      caption?.remove();
-      camera.reset(380);
-    };
-    els.stage.addEventListener('pointerdown', skip);
-    window.addEventListener('keydown', skip);
-    try {
-      const landed = flight.play();
-      wait(CAPTION_AT_MS, scope.signal).then(() => {
-        caption = document.createElement('p');
-        caption.className = 'drone-caption';
-        caption.textContent = COPY.title.subline;
-        caption.style.animationDuration = `${CAPTION_MS}ms`;
-        els.overlays.appendChild(caption);
-        setTimeout(() => caption?.remove(), CAPTION_MS + 50);
-      }).catch(() => {});
-      await landed;
-      await wait(500, scope.signal).catch(() => {});
-    } finally {
-      els.stage.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
-    }
-  }
-
-  return {
-    async enter() {
-      builder.show(); // the operator is already waiting in the cab
-      const withFlight = DRONE_INTRO && !prefersReducedMotion();
-      await camera.fly([withFlight ? LANDING : FULL_SITE], { duration: 0 });
-      flight = withFlight ? createDroneIntro(els.stage, {
-        before: els.hud,
-        onReveal: () => {
-          camera.fly([LANDING, FULL_SITE], { duration: 1500, signal: scope.signal }).catch(() => {});
-          setTimeout(() => builder.cheer(), 500);
-        },
-      }) : null;
-      card = buildTitleCard();
-      card.classList.add('is-entering');
-      els.overlays.appendChild(card);
-      button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'start-button round-key';
-      button.setAttribute('aria-label', COPY.title.start);
-      // The lesson's Play key: an amber disc and a navy edge. No ring around it.
-      button.innerHTML = `
-        <svg class="round-key__icon" viewBox="0 0 40 40" aria-hidden="true"><path d="M14 9 L31 20 L14 31 Z" fill="currentColor"/></svg>`;
-      let pressed = false;
-      button.addEventListener('click', async () => {
-        if (pressed) return;
-        pressed = true;
-        audio.unlock();
-        audio.play('uiTap');
-        audio.startMusic();
-        voice.unlock();
-        voice.prefetch();
-        await Promise.all([playClassAnimation(button, 'is-leaving', 420), playClassAnimation(card, 'is-leaving', 460)]);
-        button?.remove();
-        card?.remove();
-        button = null;
-        card = null;
-        if (flight) await fly();
-        screenManager.go(startScreen ?? 'meet-builder');
-      });
-      button.classList.add('is-entering');
-      button.addEventListener('animationend', () => button?.classList.remove('is-entering'), { once: true });
-      els.overlays.appendChild(button);
-      button.focus({ preventScroll: true });
-    },
-    async exit() {
-      scope.cancel();
-      flight?.remove();
-      caption?.remove();
-      card?.remove();
-      card = null;
-      if (!button) return;
-      await playClassAnimation(button, 'is-leaving', 420);
-      button.remove();
-      button = null;
-    },
-  };
-}
-  return { createTitleScreen };
 });
 __define('js/gameplay/town-life.js', function () {
 const { BRIDGE_GEOMETRY } = __require('js/data/bridge-geometry.js');
@@ -11524,102 +11619,6 @@ function createGhostHand({ hostEl }) {
 }
   return { WIDGET_IMAGES, createPillButton, createBadge, createPraise, createOptions, createTagDock, createMultiGrid, sortLayout, createSortBoard, createLabelBoard, BRIDGE_PLAN, createBridgeDrawing, createRecapBoard, createGhostHand };
 });
-__define('js/learning/workshop-juice.js', function () {
-/**
- * The lesson's celebrations, kept small and on the spot (research: effects that point at the thing learned help;
- * long decorative ones distract). Everything is Web Animations on plain elements in the board's overlay, so it costs
- * nothing when idle and is skipped under reduced motion.
- *
- *   burst(overlayEl, [x, y])   spot confetti: paper bits, dots and stars thrown out of one point, falling under gravity
- *   rain(overlayEl)            a checkpoint's confetti shower from the top of the board, gone before it reaches the foot
- *   squash(el)                 a press-and-spring on one element (a right answer, a landed card)
- *   streakPitch()              a rising pitch for right answers in a row (reset by a miss)
- */
-const { prefersReducedMotion } = __require('js/core/motion.js');
-const reduced = () => prefersReducedMotion();
-// The game's colours: gold and navy first, then the bright pops the title uses.
-const COLORS = ['#ffc83d', '#ffb000', '#2d69ad', '#ffffff', '#43c06b', '#ff7a3d', '#3aa6ff', '#ff5fa2'];
-const SHAPES = ['ws-bit--paper', 'ws-bit--paper', 'ws-bit--dot', 'ws-bit--star'];
-const rand = (a, b) => a + Math.random() * (b - a);
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-
-function piece(host, x, y, { colors = COLORS, size = 1 } = {}) {
-  const el = document.createElement('i');
-  const shape = pick(SHAPES);
-  el.className = `ws-bit ${shape}`;
-  const w = (shape === 'ws-bit--paper' ? rand(9, 14) : rand(10, 16)) * size;
-  const h = (shape === 'ws-bit--paper' ? rand(15, 22) : w) * (shape === 'ws-bit--paper' ? size : 1);
-  el.style.cssText = `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;background:${pick(colors)}`;
-  host.appendChild(el);
-  return el;
-}
-
-/** Spot confetti out of one overlay point. `up` biases the throw upward (0 = all round, 1 = a fountain). */
-function burst(overlayEl, [x, y], { count = 22, spread = 150, up = 0.55, colors, size = 1, duration = 950 } = {}) {
-  if (reduced() || !overlayEl) return;
-  for (let i = 0; i < count; i += 1) {
-    const el = piece(overlayEl, x, y, { colors, size });
-    const angle = -Math.PI / 2 + rand(-Math.PI, Math.PI) * (1 - up * 0.55);
-    const dist = spread * rand(0.45, 1.1);
-    const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist;
-    const spin = rand(-540, 540);
-    const ms = duration * rand(0.75, 1.2);
-    el.animate([
-      { transform: 'translate(-50%, -50%) scale(0.3) rotate(0deg)', opacity: 1 },
-      { transform: `translate(calc(-50% + ${(dx * 0.85).toFixed(1)}px), calc(-50% + ${(dy * 0.85).toFixed(1)}px)) scale(1) rotate(${(spin * 0.5).toFixed(0)}deg)`, opacity: 1, offset: 0.35 },
-      { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${(dy + spread * 0.9).toFixed(1)}px)) scale(0.7) rotate(${spin.toFixed(0)}deg)`, opacity: 0 },
-    ], { duration: ms, easing: 'cubic-bezier(0.15, 0.75, 0.35, 1)', fill: 'forwards' }).onfinish = () => el.remove();
-  }
-}
-
-/** Spot confetti centred on an element of the overlay. */
-function burstOn(overlayEl, el, options) {
-  if (!el || !overlayEl) return;
-  const o = overlayEl.getBoundingClientRect();
-  const k = o.width / overlayEl.offsetWidth || 1;
-  const r = el.getBoundingClientRect();
-  burst(overlayEl, [(r.left + r.width / 2 - o.left) / k, (r.top + r.height / 2 - o.top) / k], options);
-}
-
-/** A checkpoint's shower: confetti falls from above the board and fades out before the foot, where the words are. */
-function rain(overlayEl, { count = 70, width = overlayEl?.offsetWidth || 1560, fadeBy = 470, duration = 2200 } = {}) {
-  if (reduced() || !overlayEl) return;
-  for (let i = 0; i < count; i += 1) {
-    const x = rand(20, width - 20);
-    const el = piece(overlayEl, x, -30);
-    const drift = rand(-90, 90);
-    const spin = rand(-720, 720);
-    const delay = rand(0, 650);
-    el.style.opacity = '0';
-    el.animate([
-      { transform: 'translate(-50%, 0) rotate(0deg)', opacity: 1 },
-      { transform: `translate(calc(-50% + ${(drift * 0.6).toFixed(1)}px), ${(fadeBy * 0.7).toFixed(0)}px) rotate(${(spin * 0.7).toFixed(0)}deg)`, opacity: 1, offset: 0.7 },
-      { transform: `translate(calc(-50% + ${drift.toFixed(1)}px), ${fadeBy}px) rotate(${spin.toFixed(0)}deg)`, opacity: 0 },
-    ], { duration: duration * rand(0.8, 1.15), delay, easing: 'cubic-bezier(0.3, 0.1, 0.6, 1)', fill: 'forwards' }).onfinish = () => el.remove();
-  }
-}
-
-/** A right answer's spring: squashes, stretches past, settles (the `scale` property: the element's transform is left alone). */
-function squash(el, { amount = 1 } = {}) {
-  if (reduced() || !el?.animate) return;
-  const a = 0.1 * amount;
-  el.animate([
-    { scale: '1 1' }, { scale: `${1 + a} ${1 - a}`, offset: 0.25 }, { scale: `${1 - a * 0.6} ${1 + a * 0.7}`, offset: 0.55 }, { scale: '1 1' },
-  ], { duration: 420, easing: 'ease-out' });
-}
-
-/** Right answers in a row climb two semitones each (up to seven steps); a miss starts again at the bottom. */
-function createStreak() {
-  let run = 0;
-  return {
-    hit() { run = Math.min(run + 1, 7); return 2 ** ((2 * (run - 1)) / 12); },
-    miss() { run = 0; },
-    get run() { return run; },
-  };
-}
-  return { burst, burstOn, rain, squash, createStreak };
-});
 __define('js/learning/learning-flow.js', function () {
 /**
  * Runs the Triangle Workshop from its content map, one screen at a time, on one cancellable timeline.
@@ -13639,7 +13638,7 @@ const { buildEnvironment } = __require('js/gameplay/environment.js');
 const { buildWildlife } = __require('js/gameplay/wildlife.js');
 const { createBuilderCharacter, BUILDER_FRAME_SOURCES } = __require('js/gameplay/builder-character.js');
 const { CRANE_RIG } = __require('js/data/layout.js');
-const { createTitleScreen } = __require('js/screens/title-screen.js');
+const { createTitleScreen, TITLE_IMAGES } = __require('js/screens/title-screen.js');
 const { DRONE_SHOTS } = __require('js/screens/drone-intro.js');
 const { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } = __require('js/gameplay/town-life.js');
 const { STEEL_IMAGES } = __require('js/gameplay/svg-tubes.js');
@@ -13656,6 +13655,7 @@ const { WIDGET_IMAGES } = __require('js/learning/workshop-widgets.js');
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
+  ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform.webp',
   'assets/images/ui/dpad-plate.webp',
   'assets/images/ui/key-cap.webp',

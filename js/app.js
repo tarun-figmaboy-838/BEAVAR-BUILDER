@@ -22,7 +22,7 @@ import { buildEnvironment } from './gameplay/environment.js';
 import { buildWildlife } from './gameplay/wildlife.js';
 import { createBuilderCharacter, BUILDER_FRAME_SOURCES } from './gameplay/builder-character.js';
 import { CRANE_RIG } from './data/layout.js';
-import { createTitleScreen } from './screens/title-screen.js';
+import { createTitleScreen, TITLE_IMAGES } from './screens/title-screen.js';
 import { DRONE_SHOTS } from './screens/drone-intro.js';
 import { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } from './gameplay/town-life.js';
 import { STEEL_IMAGES } from './gameplay/svg-tubes.js';
@@ -40,6 +40,7 @@ import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
+  ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform.png',
   'assets/images/ui/dpad-plate.png',
   'assets/images/ui/key-cap.png',
