@@ -58,20 +58,20 @@ const CRANE_RIG = Object.freeze({
     top: 15.5,
     width: 148.5,
     topSrc: 'assets/images/crane-kit/tower-top.webp', topHeight: 318.2,
-    mastSrc: 'assets/images/crane-kit/tower-mast.webp', mastHeight: 92.3, mastSections: 6,
-    baseSrc: 'assets/images/crane-kit/tower-base.webp', baseHeight: 136,
+    mastSrc: 'assets/images/crane-kit/tower-mast-v2.webp', mastHeight: 92.3, mastSections: 6,
+    baseSrc: 'assets/images/crane-kit/tower-base-v2.webp', baseHeight: 136,
   }),
-  jibTile: Object.freeze({ src: 'assets/images/crane-kit/jib-tile.webp', width: 83, height: 82 }),
+  jibTile: Object.freeze({ src: 'assets/images/crane-kit/jib-tile-v2.webp', width: 83, height: 82 }),
   jibStartX: 172,
   jibTiles: 22,
-  jibTip: Object.freeze({ src: 'assets/images/crane-kit/jib-tip.webp', width: 102.5, height: 82 }),
-  trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley.webp', width: 200, height: 98.4, top: -0.8 }),
+  jibTip: Object.freeze({ src: 'assets/images/crane-kit/jib-tip-v2.webp', width: 102.5, height: 82 }),
+  trolley: Object.freeze({ src: 'assets/images/crane-kit/trolley-v2.webp', width: 200, height: 98.4, top: -0.8 }),
   /**
    * The operator cabin (art 600 x 546, shown at 300 x 273), hung under the jib on a steel mount, its
    * dark back plate over the mast lattice and its roof beacon clear of the jib. `operator-cabin-seatless`
    * is the supplied cabin with its dashboard painted out: the operator's own joystick box is the control.
    */
-  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-seatless.webp', frontSrc: 'assets/images/crane-v2/operator-cabin-front.webp', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
+  cabin: Object.freeze({ src: 'assets/images/crane-v2/operator-cabin-seatless.webp', frontSrc: 'assets/images/crane-v2/operator-cabin-front-v2.webp', left: -12.1, top: 94, width: 300, height: 273 }),   // body flush with the screen's left edge
   /** Steel mount from the jib down to the cabin's back plate. */
   cabinMount: Object.freeze({ left: 132, top: 92, width: 38, height: 42 }),
   /** The seated operator (2 x 2 atlas cells): back against the seat back, feet and joystick box on the cab floor. */
@@ -80,9 +80,9 @@ const CRANE_RIG = Object.freeze({
   cabBeacon: Object.freeze({ left: -6.3, top: 63.5, size: 90 }),
   claw: Object.freeze({
     states: Object.freeze([
-      Object.freeze({ id: 'open', src: 'assets/images/crane-kit/claw-open.webp', width: 169, height: 198 }),
-      Object.freeze({ id: 'half', src: 'assets/images/crane-kit/claw-half.webp', width: 126, height: 198 }),
-      Object.freeze({ id: 'closed', src: 'assets/images/crane-kit/claw-closed.webp', width: 92, height: 198 }),
+      Object.freeze({ id: 'open', src: 'assets/images/crane-kit/claw-open-v2.webp', width: 169, height: 198 }),
+      Object.freeze({ id: 'half', src: 'assets/images/crane-kit/claw-half-v2.webp', width: 126, height: 198 }),
+      Object.freeze({ id: 'closed', src: 'assets/images/crane-kit/claw-closed-v2.webp', width: 92, height: 198 }),
     ]),
   }),
 });
@@ -107,7 +107,7 @@ const CRANE_LAYOUT = Object.freeze({
 });
 
 const PLATFORM_LAYOUT = Object.freeze({
-  src: 'assets/images/bridge/yard-platform.webp', // the floating steel work pontoon (1901 x 320 art)
+  src: 'assets/images/bridge/yard-platform-v2.webp', // the floating steel work pontoon (1901 x 320 art)
   left: 380,           // 1160 px wide, centred on the stage: leaves room for the large direction pad
   top: 896,
   width: 1160,
@@ -146,15 +146,15 @@ const DECK_LAYOUT = Object.freeze({
   art: Object.freeze({ top: 316, stand: 370, beamBottom: 478 }),   // slab top, front edge (frames stand), slab bottom (712 on stage)
   /** The deck ends flush at the abutments' corners, where the same road slab carries on (painted on the backdrop):
    *  so its end sections are plain girder sections, with no end cap or bearing standing up on the corner. */
-  left: Object.freeze({ src: 'assets/images/bridge/deck-tile.webp', width: 224, height: 162 }),
-  tile: Object.freeze({ src: 'assets/images/bridge/deck-tile.webp', width: 224, height: 162 }),
-  right: Object.freeze({ src: 'assets/images/bridge/deck-tile.webp', width: 224, height: 162 }),
+  left: Object.freeze({ src: 'assets/images/bridge/deck-tile-v2.webp', width: 224, height: 162 }),
+  tile: Object.freeze({ src: 'assets/images/bridge/deck-tile-v2.webp', width: 224, height: 162 }),
+  right: Object.freeze({ src: 'assets/images/bridge/deck-tile-v2.webp', width: 224, height: 162 }),
 })
 
 /** The three square concrete piers in the canal, carrying the slab under the truss's bottom-chord nodes B1, the centre and B4.
  *  Each shows its side face toward the canal's centre line (the right one mirrored); the middle one is seen head-on. */
 const PIER_LAYOUT = Object.freeze({
-  src: 'assets/images/bridge/pier.webp', srcFront: 'assets/images/bridge/pier-front.webp', artWidth: 276, artHeight: 450,
+  src: 'assets/images/bridge/pier-v2.webp', srcFront: 'assets/images/bridge/pier-front.webp', artWidth: 276, artHeight: 450,
   xs: Object.freeze([440, 960, 1480]), width: 92, topY: 712,      // pressed to the slab's underside (no bearing gap)
   waterY: 761,          // the waterline at the deck's depth: below it the concrete fades into the canal
 })
@@ -3323,11 +3323,11 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Beam art in art px: slice height, end widths, the repeating tile's width; boltAt is how far the girder
  *  runs past its joint (hidden under the plate). */
 const BEAMS = Object.freeze({
-  navy: { l: 'assets/images/kit/beam-navy-l.webp', m: 'assets/images/kit/beam-navy-m.webp', r: 'assets/images/kit/beam-navy-r.webp', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.25 },
+  navy: { l: 'assets/images/kit/beam-navy-l-v2.webp', m: 'assets/images/kit/beam-navy-m-v2.webp', r: 'assets/images/kit/beam-navy-r-v2.webp', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.25 },
   inner: { l: 'assets/images/kit/beam-inner-l.webp', m: 'assets/images/kit/beam-inner-m.webp', r: 'assets/images/kit/beam-inner-r.webp', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.1 },
 });
 // The plate art is 240 x 207 inside a 14 px clear margin (268 x 235), so its outline is never cut at the edge.
-const JOINT = Object.freeze({ src: 'assets/images/kit/joint-plate.webp', width: 268, height: 235, plate: 240 });
+const JOINT = Object.freeze({ src: 'assets/images/kit/joint-plate-v2.webp', width: 268, height: 235, plate: 240 });
 
 const STEEL_IMAGES = [...Object.values(BEAMS).flatMap((b) => [b.l, b.m, b.r]), JOINT.src];
 
@@ -7423,7 +7423,7 @@ const SHOT_SPRITES = Object.freeze({
 const SHOTS = Object.freeze([
   {
     // The entrance: the beaver cuts the ribbon tied between the two posts, then the town drives in.
-    src: 'assets/images/celebration/shot-front.webp', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
+    src: 'assets/images/celebration/shot-front-v2.webp', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
     travellers: [
       { sprite: 'cyclistBack', side: -0.5, z0: 1.15, z1: 7, delay: 0, bob: 'pedal' },
       { sprite: 'carFront', side: 0.52, z0: 9, z1: 1.2, delay: 400, bob: 'ride' },
@@ -7432,7 +7432,7 @@ const SHOTS = Object.freeze([
   },
   {
     // Inside: the road runs on through the far portal into the city, so the town comes from (and goes into) the distance.
-    src: 'assets/images/celebration/shot-inside.webp', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
+    src: 'assets/images/celebration/shot-inside-v2.webp', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
     travellers: [
       { sprite: 'walkersFront', side: 1.22, z0: 4, z1: 1.12, delay: 0, bob: 'walk' },
       { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 200, bob: 'ride' },
@@ -7442,7 +7442,7 @@ const SHOTS = Object.freeze([
   },
   {
     // The far end looking back along the bridge to the crane on the first bank: the road runs back to that bank.
-    src: 'assets/images/celebration/shot-back.webp', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
+    src: 'assets/images/celebration/shot-back-v2.webp', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
     travellers: [
       { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 0, bob: 'ride' },
       { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.1, delay: 300, bob: 'ride' },
@@ -7463,9 +7463,9 @@ const CEREMONY = Object.freeze({
   // the ribbon hangs just below the camera's eye line, so at the posts' depth only a beaver this tall cuts it
   // at his raised hand (a taller one would cut the air above it).
   beaver: { size: 0.47, frameH: 440, bodyH: 300, foot: 6,
-    away: { src: 'assets/images/celebration/beaver-walk-back.webp', cell: 208 },     // back view: walking up to the ribbon
-    toward: { src: 'assets/images/celebration/beaver-walk-front.webp', cell: 200 },  // front view: walking back to the camera
-    poses: { src: 'assets/images/celebration/beaver-snip.webp', cell: 238 },         // raise, open, snip (back view), cheer (front)
+    away: { src: 'assets/images/celebration/beaver-walk-back-v2.webp', cell: 208 },     // back view: walking up to the ribbon
+    toward: { src: 'assets/images/celebration/beaver-walk-front-v2.webp', cell: 200 },  // front view: walking back to the camera
+    poses: { src: 'assets/images/celebration/beaver-snip-v2.webp', cell: 238 },         // raise, open, snip (back view), cheer (front)
     road: { vx: 957, vy: 614, slope: 2.31 },
     // At the ribbon: depth 2.25 (feet at y 821, just in front of the posts), left of the centre line so the
     // closed blades land on the bow (956, 628).
@@ -10607,7 +10607,7 @@ const { playClassAnimation, prefersReducedMotion } = __require('js/core/motion.j
  * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
  * first tap (they blinked blank while they loaded).
  */
-const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame', 'sort-bin', 'tape-case']
+const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-v2', 'sort-bin', 'tape-case']
   .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13656,15 +13656,15 @@ const { WIDGET_IMAGES } = __require('js/learning/workshop-widgets.js');
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
   ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
-  'assets/images/bridge/yard-platform.webp',
+  'assets/images/bridge/yard-platform-v2.webp',
   'assets/images/ui/dpad-plate.webp',
   'assets/images/ui/key-cap.webp',
   'assets/images/ui/round-amber.webp',
   'assets/images/ui/round-teal.webp',
   'assets/images/ui/round-grey.webp',
   'assets/images/ui/round-navy.webp',
-  'assets/images/bridge/pier.webp',
-  'assets/images/bridge/deck-tile.webp',
+  'assets/images/bridge/pier-v2.webp',
+  'assets/images/bridge/deck-tile-v2.webp',
   'assets/images/bridge/pier-front.webp',
   CRANE_RIG.cabin.src,
   CRANE_RIG.cabin.frontSrc,
@@ -13674,9 +13674,9 @@ const CRITICAL_IMAGES = [
   CRANE_RIG.jibTip.src,
   ...BUILDER_FRAME_SOURCES,
   CRANE_RIG.trolley.src,
-  'assets/images/crane-kit/jib-underside.webp',
+  'assets/images/crane-kit/jib-underside-v2.webp',
   ...CRANE_RIG.claw.states.map((state) => state.src),
-  'assets/images/crane-kit/cable-tile.webp',
+  'assets/images/crane-kit/cable-tile-v2.webp',
   'assets/images/crane/bolt.webp',
   'assets/images/fx/sparkle-cluster.webp',
   'assets/images/fx/sparkle-big.webp',

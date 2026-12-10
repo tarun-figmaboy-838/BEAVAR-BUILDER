@@ -14,11 +14,11 @@ export const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Beam art in art px: slice height, end widths, the repeating tile's width; boltAt is how far the girder
  *  runs past its joint (hidden under the plate). */
 const BEAMS = Object.freeze({
-  navy: { l: 'assets/images/kit/beam-navy-l.png', m: 'assets/images/kit/beam-navy-m.png', r: 'assets/images/kit/beam-navy-r.png', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.25 },
+  navy: { l: 'assets/images/kit/beam-navy-l-v2.png', m: 'assets/images/kit/beam-navy-m-v2.png', r: 'assets/images/kit/beam-navy-r-v2.png', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.25 },
   inner: { l: 'assets/images/kit/beam-inner-l.png', m: 'assets/images/kit/beam-inner-m.png', r: 'assets/images/kit/beam-inner-r.png', h: 158, capL: 128, capR: 128, tile: 128, boltAt: 80, scale: 1.1 },
 });
 // The plate art is 240 x 207 inside a 14 px clear margin (268 x 235), so its outline is never cut at the edge.
-const JOINT = Object.freeze({ src: 'assets/images/kit/joint-plate.png', width: 268, height: 235, plate: 240 });
+const JOINT = Object.freeze({ src: 'assets/images/kit/joint-plate-v2.png', width: 268, height: 235, plate: 240 });
 
 export const STEEL_IMAGES = [...Object.values(BEAMS).flatMap((b) => [b.l, b.m, b.r]), JOINT.src];
 

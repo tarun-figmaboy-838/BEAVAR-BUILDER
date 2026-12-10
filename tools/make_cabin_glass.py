@@ -1,7 +1,7 @@
 """Makes the cab's front layer: its body and window frame, plus a faint glass sheet with light streaks.
 
 The operator sits between the cabin art (interior, seat, back wall) and this layer, so he is inside the
-cab, behind glass. Writes assets/images/crane-v2/operator-cabin-front.png (same size as the cabin art).
+cab, behind glass. Writes assets/images/crane-v2/operator-cabin-front-v2.png (same size as the cabin art).
 Run after changing the cabin art.
 """
 import os
@@ -11,7 +11,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SRC = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-seatless.png")
-OUT = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-front.png")
+OUT = os.path.join(ROOT, "assets/images/crane-v2/operator-cabin-front-v2.png")
 FRAME_DEPTH = 14          # art px of frame kept in front, measured inward from the dark window ring
 
 

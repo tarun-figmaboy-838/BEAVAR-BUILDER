@@ -354,7 +354,7 @@
 .crane-arm__face--back { transform: translateZ(-30px); filter: brightness(0.68) saturate(0.9); }
 .crane-arm__face--under {
   top: 67.5px; height: 60px; transform: rotateX(90deg);
-  background: url("../assets/images/crane-kit/jib-underside.png") 0 0 / 113px 60px repeat-x;
+  background: url("../assets/images/crane-kit/jib-underside-v2.png") 0 0 / 113px 60px repeat-x;
   filter: brightness(0.82);
 }
 .crane-arm .trolley { transform: translateZ(31px); }
@@ -398,7 +398,7 @@
 .cable {
   position: absolute;
   left: -7px; top: -1600px; width: 14px; height: 1606px;
-  background: url("../assets/images/crane-kit/cable-tile.png") 0 0 / 14px 22px repeat-y;
+  background: url("../assets/images/crane-kit/cable-tile-v2.png") 0 0 / 14px 22px repeat-y;
 }
 .claw { position: absolute; left: -70px; top: 0; width: 140px; height: var(--claw-height); transform-origin: 50% 0; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.3)); }
 .claw-frame { position: absolute; left: 50%; top: 0; transform: translateX(-50%); opacity: 0; transition: opacity 50ms linear; }

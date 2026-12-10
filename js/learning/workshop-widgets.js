@@ -14,7 +14,7 @@ import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
  * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
  * first tap (they blinked blank while they loaded).
  */
-export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame', 'sort-bin', 'tape-case']
+export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-v2', 'sort-bin', 'tape-case']
   .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

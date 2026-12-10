@@ -11,7 +11,7 @@ import os
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-BACKDROP = os.path.join(ROOT, "assets/images/background/canal.png")
+BACKDROP = os.path.join(ROOT, "assets/images/background/canal-v2.png")
 OUT = os.path.join(ROOT, "js/data/water-texture.js")
 STAGE_W, STAGE_H = 1920, 1080
 BAND_TOP_STAGE = 556   # a little above the water's far end (y 568), so the shader never samples outside

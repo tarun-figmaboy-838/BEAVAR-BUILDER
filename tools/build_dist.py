@@ -24,13 +24,13 @@ from PIL import Image
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DIST = os.path.join(ROOT, "dist")
 STYLES = ["tokens", "base", "layout", "components", "gameplay", "animations", "learning", "responsive"]
-BACKDROP = "assets/images/background/canal.png"
+BACKDROP = "assets/images/background/canal-v2.png"
 # Sprites drawn as repeating backgrounds: lossless so tile edges stay seamless.
 LOSSLESS = {
-    "assets/images/bridge/deck-tile.png",
-    "assets/images/crane-kit/cable-tile.png",
-    "assets/images/crane-kit/jib-tile.png",
-    "assets/images/crane-kit/tower-mast.png",
+    "assets/images/bridge/deck-tile-v2.png",
+    "assets/images/crane-kit/cable-tile-v2.png",
+    "assets/images/crane-kit/jib-tile-v2.png",
+    "assets/images/crane-kit/tower-mast-v2.png",
 }
 WEBP_QUALITY = 90
 AVIF_QUALITY = 80

@@ -115,7 +115,7 @@ const SHOT_SPRITES = Object.freeze({
 const SHOTS = Object.freeze([
   {
     // The entrance: the beaver cuts the ribbon tied between the two posts, then the town drives in.
-    src: 'assets/images/celebration/shot-front.png', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
+    src: 'assets/images/celebration/shot-front-v2.png', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
     travellers: [
       { sprite: 'cyclistBack', side: -0.5, z0: 1.15, z1: 7, delay: 0, bob: 'pedal' },
       { sprite: 'carFront', side: 0.52, z0: 9, z1: 1.2, delay: 400, bob: 'ride' },
@@ -124,7 +124,7 @@ const SHOTS = Object.freeze([
   },
   {
     // Inside: the road runs on through the far portal into the city, so the town comes from (and goes into) the distance.
-    src: 'assets/images/celebration/shot-inside.png', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
+    src: 'assets/images/celebration/shot-inside-v2.png', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
     travellers: [
       { sprite: 'walkersFront', side: 1.22, z0: 4, z1: 1.12, delay: 0, bob: 'walk' },
       { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 200, bob: 'ride' },
@@ -134,7 +134,7 @@ const SHOTS = Object.freeze([
   },
   {
     // The far end looking back along the bridge to the crane on the first bank: the road runs back to that bank.
-    src: 'assets/images/celebration/shot-back.png', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
+    src: 'assets/images/celebration/shot-back-v2.png', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
     travellers: [
       { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 0, bob: 'ride' },
       { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.1, delay: 300, bob: 'ride' },
@@ -155,9 +155,9 @@ const CEREMONY = Object.freeze({
   // the ribbon hangs just below the camera's eye line, so at the posts' depth only a beaver this tall cuts it
   // at his raised hand (a taller one would cut the air above it).
   beaver: { size: 0.47, frameH: 440, bodyH: 300, foot: 6,
-    away: { src: 'assets/images/celebration/beaver-walk-back.png', cell: 208 },     // back view: walking up to the ribbon
-    toward: { src: 'assets/images/celebration/beaver-walk-front.png', cell: 200 },  // front view: walking back to the camera
-    poses: { src: 'assets/images/celebration/beaver-snip.png', cell: 238 },         // raise, open, snip (back view), cheer (front)
+    away: { src: 'assets/images/celebration/beaver-walk-back-v2.png', cell: 208 },     // back view: walking up to the ribbon
+    toward: { src: 'assets/images/celebration/beaver-walk-front-v2.png', cell: 200 },  // front view: walking back to the camera
+    poses: { src: 'assets/images/celebration/beaver-snip-v2.png', cell: 238 },         // raise, open, snip (back view), cheer (front)
     road: { vx: 957, vy: 614, slope: 2.31 },
     // At the ribbon: depth 2.25 (feet at y 821, just in front of the posts), left of the centre line so the
     // closed blades land on the bow (956, 628).
