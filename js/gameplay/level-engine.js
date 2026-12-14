@@ -1,40 +1,56 @@
 import { LEVELS, LEVEL_COUNT, OPTION_GROUPS } from '../data/levels.js';
+import { TRIANGLES, frameAnswers } from '../data/triangles.js';
 import { COPY } from '../data/copy.js';
-import { CRANE_LAYOUT, PLATFORM_LAYOUT } from '../data/layout.js';
+import { CRANE_LAYOUT, PLATFORM_LAYOUT, WATER_LINE_Y } from '../data/layout.js';
+import { BRIDGE_GEOMETRY } from '../data/bridge-geometry.js';
 import { CRANE_STATES } from './crane-controller.js';
-import { depthScale, screenToFront } from './depth-projection.js';
-import { createSequenceScope, wait, isAbortError } from '../core/motion.js';
+import { BRIDGE_DEPTH } from './placement-controller.js';
+import { depthScale, frontToScreen, screenToFront } from './depth-projection.js';
+import { createSequenceScope, wait, isAbortError, prefersReducedMotion } from '../core/motion.js';
 import { debugLog } from '../core/debug-overlay.js';
 
 const INVITE_AFTER_MS = 3500;
+const HINT_AFTER_MS = 5000;          // a step's hint appears once the learner has stayed on that step this long
 const CLAW_HALF_WIDTH = 26;          // the open jaws reach this far either side of the cable
-/** The close-up on the bridge once a frame is on the hook (the yard view before it is the wide shot). */
-const LOAD_SHOT = Object.freeze({ y: 570, scale: 1.55 });
-const FIT_SHOT = Object.freeze({ y: 600, scale: 1.6 });          // the deck at the frame, the welder and fitter at work
+/** The close-up on the bridge once a frame is on the hook (the yard view before it is the wide shot): placed so
+ *  that the raised hook, the frame, the spot and (after the drop) the whole grown frame stay clear of the task
+ *  strip, which is fixed at the top of the screen. */
+const LOAD_SHOT = Object.freeze({ y: 465, scale: 1.45 });
+/** The fit: every frame being fastened in view. One frame: the same shot it was dropped in; several: the camera pulls back. */
+const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room: 520 });
 
 /**
- * One engine runs all six levels from data:
- *   question → LEFT / RIGHT over a frame, DOWN until the claw is on its top corner → PICK (grip, lift)
+ * One engine runs all six tasks from data:
+ *   question → LEFT / RIGHT over a frame, DOWN toward its top corner → PICK (the claw closes on it and lifts)
  *   → the yard clears away, the camera frames the bridge and the crane swings the load out over the deck
- *   → LEFT / RIGHT over the glowing spot, DOWN until the frame stands on the deck → DROP (seat, release)
- *   → consequence.
- * The action button reads PICK while the hook is empty (live only with the claw lowered onto a frame) and
- * flips to DROP once a frame is on the hook (live only with it lowered onto the spot).
+ *   → LEFT / RIGHT over the glowing spot, DOWN until the frame stands on the deck → DROP
+ *   → the right frame: it comes up to its panel's size where it stands, then the crew fasten it (and every other
+ *     frame of that triangle), and the stage is built;
+ *     a wrong frame: it alone goes into the canal, the reason is given, and the same task is asked again.
+ *     Nothing that has been built is ever taken down.
+ *
+ * Two predicates decide everything the player can do (placement-controller.js): `pickState` lights a frame and
+ * enables PICK together; `placeState` turns the spot and DROP green together. DROP is live the whole time a
+ * frame hangs over the bridge: pressed away from the spot, the frame is let go where it is, falls into the canal,
+ * and the task starts again from its checkpoint (the bridge as it was).
  */
-export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
+export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
-  let nextStart = 0;                 // ?dev=1 jumps: the task the next begin() opens on
+  let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
   let currentGroup = null;
   let busy = false;
   let active = false;
   let inviteTimer = 0;
+  let hintTimer = 0;
+  let phase = null;                       // the step the learner is on (a key of COPY.hints), or null
   let homeTrip = Promise.resolve();       // the empty hook's flight back to the yard after a placement
-  let overSpot = false;                   // the carried frame is right over the target spot
+  let placeReady = false;                 // the carried frame can be set down on the spot (spot and DROP are green)
   let followingLoad = false;              // the camera is framing the load on its way to the spot
 
   const currentLevel = () => LEVELS[currentLevelIndex];
   const inputLocked = () => gameState.get().isInputLocked;
+  const reduced = () => prefersReducedMotion();
 
   /* ---- Camera shots (the world layer moves; the page never scrolls) ---- */
   const cameraShots = {
@@ -47,16 +63,21 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
      * and follows the load along it (leaning a little toward the spot), so hook, frame and spot stay in view.
      */
     followLoad(socket, smooth = 0.35) {
-      camera.track({ x: crane.position.x * 0.7 + socket.x * 0.3, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, smooth });
+      const { x, depth } = crane.position;
+      const loadX = frontToScreen({ x, y: 0, z: depth }).x;
+      camera.track({ x: loadX * 0.6 + socket.x * 0.4, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, smooth });
     },
-    /** DROP: a touch closer on the spot as the frame is seated. */
+    /** DROP on the spot: the camera centres on it at the same distance, so the only thing that grows is the frame. */
     focusBridgeTarget(socket, { duration = 700 } = {}) {
-      return camera.focus({ x: socket.x, y: LOAD_SHOT.y + 20, scale: LOAD_SHOT.scale + 0.12, duration, signal: scope.signal });
+      return camera.focus({ x: socket.x, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, duration, signal: scope.signal });
     },
-    /** FIT: the camera stays close on the frame while the crew weld and bolt it (deck and both of them in view). */
-    watchFit(corners) {
-      const x = corners.reduce((sum, [cx]) => sum + cx, 0) / corners.length;
-      camera.track({ x, y: FIT_SHOT.y, scale: FIT_SHOT.scale, smooth: 0.45 });
+    /** FIT: every frame of the stage in view while the crew fasten them, as close as that allows. */
+    watchFit(frames) {
+      const xs = frames.flat().map(([x]) => x);
+      const left = Math.min(...xs);
+      const right = Math.max(...xs);
+      const scale = Math.max(1, Math.min(FIT_SHOT.maxScale, 1920 / (right - left + FIT_SHOT.room)));
+      camera.track({ x: (left + right) / 2, y: scale > 1.1 ? FIT_SHOT.y : 500, scale, smooth: 0.45 });
     },
     resetCamera(duration = 700) {
       return camera.reset(duration, scope.signal);
@@ -64,12 +85,32 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
   };
   const fireAndForget = (promise) => promise.catch(() => {});
 
+  /* ---- The step the learner is on, and its hint ---- */
+  function setPhase(next) {
+    if (next === phase) return;
+    phase = next;
+    clearTimeout(hintTimer);
+    feedback.setHint(null);
+    if (next && COPY.hints[next]) {
+      hintTimer = setTimeout(() => {
+        if (phase === next && active && !busy) feedback.setHint(COPY.hints[next]);
+      }, HINT_AFTER_MS);
+    }
+  }
+  /** The action button was pressed before it could do anything: say what to do first, at once. */
+  function hintNow() {
+    if (!active || busy || !phase || !COPY.hints[phase]) return;
+    clearTimeout(hintTimer);
+    feedback.setHint(COPY.hints[phase]);
+  }
+
   function lockInput() {
     gameState.update({ isInputLocked: true });
     input.setEnabled(false);
     input.setActionState({ mode: crane.carried ? 'drop' : 'pick', enabled: false });
     input.invite(false);
     clearTimeout(inviteTimer);
+    setPhase(null);
     crane.lock();
   }
 
@@ -89,35 +130,52 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     }, INVITE_AFTER_MS);
   }
 
-  /** The action button follows the claw: PICK once it is lowered onto a frame, DROP once the frame on it is
-   *  lowered onto the glowing spot. */
-  function syncUi() {
+  /** The frame PICK would lift now, or null: the one predicate behind the highlight and the PICK button. */
+  function pickable() {
+    const state = gameState.get();
+    if (!active || busy || state.isInputLocked || crane.isBusy || crane.carried) return null;
+    return placement.pickState(crane.position);
+  }
+
+  /** What DROP would do now, or null when the frame cannot be let go: the one predicate behind the green spot
+   *  and the DROP button. `ready`: it would be set down on the spot; otherwise it would fall where it hangs. */
+  function releasable() {
     const state = gameState.get();
     const carried = crane.carried;
-    const canAct = active && !busy && !state.isInputLocked && !crane.isBusy;
-    const pickReady = canAct && !carried && state.craneState === CRANE_STATES.ALIGNED_WITH_TRIANGLE && crane.resting;
-    const dropReady = canAct && Boolean(carried) && state.craneState === CRANE_STATES.CARRYING && crane.resting
-      && placement.isOverSpot(carried, crane.position.x, crane.position.depth);
-    input.setActionState({ mode: carried ? 'drop' : 'pick', enabled: pickReady || dropReady });
-    if (triangles.setHovered(carried ? null : state.hoveredOptionId)) audio.play('bloop');
+    if (!active || busy || state.isInputLocked || crane.isBusy || !carried || state.craneState !== CRANE_STATES.CARRYING) return null;
+    const place = placement.placeState(carried, crane.position);
+    return place.overBridge ? place : null;
+  }
+
+  /** Everything the player sees about what the crane can do follows the two predicates, every time it moves. */
+  function syncUi() {
+    const carried = crane.carried;
+    const pick = pickable();
+    const place = releasable();
+    const pickReady = Boolean(pick?.option) && gameState.get().craneState === CRANE_STATES.ALIGNED_WITH_TRIANGLE;
+    const ready = Boolean(place?.ready);
+    input.setActionState({ mode: carried ? 'drop' : 'pick', enabled: pickReady || Boolean(place), ready });
+    if (triangles.setHovered(pickReady ? pick.option.id : null)) audio.play('bloop');
     bridge.setSocketArmed(Boolean(carried));
-    // Like a real target: the spot turns green (with a chime) the moment the carried frame is right over it.
-    if (!busy && !state.isInputLocked) {
-      const over = placement.isOverSpot(carried, crane.position.x, crane.position.depth);
-      if (over !== overSpot) {
-        overSpot = over;
-        bridge.setSocketAligned(over);
-        if (over) audio.play('ding');
+    if (!busy && !gameState.get().isInputLocked) {
+      // Like a real target: the spot turns green (with a chime) the moment the frame can be set down on it.
+      if (ready !== placeReady) {
+        placeReady = ready;
+        bridge.setSocketAligned(ready);
+        if (ready) audio.play('ding');
       }
-      bridge.setSocketLanding(over && crane.resting);
+      bridge.setSocketLanding(ready);
     }
+    if (pick) setPhase(pickReady ? 'pick' : pick.over ? (pick.gap < 0 ? 'raise' : 'lower') : 'position');
+    else if (place) setPhase(place.ready ? 'drop' : place.overSpot ? 'lowerFrame' : 'align');
+    else setPhase(null);
   }
 
   /** What is below the claw (world claw-top y): in the yard, the top edge of a frame or the plate; out over the
    *  bridge with a frame, the deck it would stand on. */
   function floorAt(x, carried, depth) {
     if (carried) {
-      if (depth < 0.95 || !placement.activeStage) return CRANE_LAYOUT.maxY;   // (the crane keeps a lifted load clear of the yard)
+      if (depth < BRIDGE_DEPTH || !placement.activeStage) return CRANE_LAYOUT.maxY;   // (the crane keeps a lifted load clear of the yard)
       const seat = placement.bridgeTarget(carried, depthScale(depth));
       return screenToFront({ x: seat.x, y: seat.y, z: depth }).y;
     }
@@ -132,10 +190,10 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
   }
 
   gameState.subscribe((state, patch) => {
-    if (followingLoad && 'craneX' in patch && placement.activeStage) cameraShots.followLoad(placement.activeStage.socket);
+    if (followingLoad && ('craneX' in patch || 'craneDepth' in patch) && placement.activeStage) cameraShots.followLoad(placement.activeStage.socket);
     if ('craneState' in patch || 'hoveredOptionId' in patch || 'craneX' in patch || 'hoistY' in patch || 'craneDepth' in patch || 'craneBusy' in patch) syncUi();
   });
-  crane.setHoverResolver((x, carried, depth) => placement.resolveHover(x, carried, depth));
+  crane.setHoverResolver((position) => ({ option: active && !busy ? placement.pickState(position).option : null }));
   crane.setFloorResolver(floorAt);
   input.on('axis', (axis) => {
     if (inputLocked()) return;
@@ -146,7 +204,8 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     }
   });
   input.on('pick', () => beginPickupSequence());
-  input.on('drop', () => transportTriangleToBridge());
+  input.on('drop', () => releaseLoad());
+  input.on('blocked', () => hintNow());
 
   async function startLevel(index, { firstEntry = false } = {}) {
     const level = LEVELS[index];
@@ -157,6 +216,7 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     const groupChanged = currentGroup !== level.optionGroup;
     currentGroup = level.optionGroup;
     followingLoad = false;
+    placeReady = false;
     fireAndForget(cameraShots.resetCamera(900));
     await triangles.showPlatform();
     feedback.setInstruction(level.instruction, { swap: !firstEntry, focus: level.focus });
@@ -170,17 +230,17 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     debugLog('level', `task ${level.id} started; correct = ${level.correctTriangleId}`);
   }
 
-  /** PICK: grip and lift the frame; the yard clears away, the camera frames the bridge and the crane swings the
-   *  load out over the deck; then the player lines it up and lowers it (DROP goes live on the spot). */
+  /** PICK: the claw closes on the frame and lifts it; the yard clears away, the camera frames the bridge and the
+   *  crane swings the load out over the deck; then the player lines it up and lowers it. */
   async function beginPickupSequence() {
-    if (!active || busy || inputLocked() || crane.isBusy || crane.carried || crane.state !== CRANE_STATES.ALIGNED_WITH_TRIANGLE || !crane.resting) return;
-    const { option } = placement.resolveHover(crane.position.x, null);
-    if (!option) return;
+    const option = pickable()?.option;
+    if (!option || crane.state !== CRANE_STATES.ALIGNED_WITH_TRIANGLE) return;
     busy = true;
     input.setEnabled(false);                              // arrows rest while the claw works
     input.setActionState({ mode: 'pick', enabled: false });
     input.invite(false);
     clearTimeout(inviteTimer);
+    setPhase(null);
     try {
       const grab = triangles.grabPointOf(option);
       triangles.lift(option);
@@ -188,7 +248,7 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
       triangles.focusOn(option);
       fireAndForget(cameraShots.focusTrianglePlatform(grab));
       try {
-        await crane.pickUp({ ...option, grabStageX: grab.x, grabStageY: grab.y }, { signal: scope.signal });
+        await crane.pickUp(option, { grab, signal: scope.signal });
       } finally {
         triangles.clearFocus();
       }
@@ -207,16 +267,18 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     syncUi();
   }
 
-  /** DROP: the frame is lowered onto the spot: it is seated and released, then the result plays. */
-  async function transportTriangleToBridge() {
+  /** DROP: on the spot, the frame is set down and judged; anywhere else, it is let go and falls. One press does
+   *  one thing: the controls are locked until the result has played. */
+  async function releaseLoad() {
+    const place = releasable();
+    if (!place) return;
     const carried = crane.carried;
-    if (!active || busy || inputLocked() || crane.isBusy || !carried || crane.state !== CRANE_STATES.CARRYING
-      || !crane.resting || !placement.isOverSpot(carried, crane.position.x, crane.position.depth)) return;
     busy = true;
     followingLoad = false;
     lockInput();
     try {
-      await placeOnBridge(carried);
+      if (place.ready) await placeOnBridge(carried);
+      else await dropOutside(carried);
     } catch (error) {
       if (!isAbortError(error)) await recover(error);
     } finally {
@@ -230,66 +292,84 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     const socket = placement.activeStage.socket;
     const released = await crane.placeOnSpot((scale) => placement.bridgeTarget(option, scale), {
       signal: scope.signal,
-      onPhase(phase) {
-        if (phase === 'align') bridge.setSocketAligned(true);
-        if (phase === 'lower') {
+      onPhase(step) {
+        if (step === 'align') bridge.setSocketAligned(true);
+        if (step === 'lower') {
           bridge.setSocketLanding(true);
           fireAndForget(cameraShots.focusBridgeTarget(socket));
         }
-        if (phase === 'place') {
+        if (step === 'place') {
           bridge.lockSocket();                                // green lock-in burst under the frame
           audio.play('bolt');
         }
       },
     });
-    if (!released) throw new Error('the crane could not carry the frame to the bridge');
+    if (!released) throw new Error('the crane could not set the frame down');
     triangles.placeInWorld(option, released.left, released.top, released.scale);
     await triangles.seat(option);
     bridge.hideSocket();
-    overSpot = false;
-    const corners = droppedCorners(option);
-    if (placement.isCorrect(option.id, level)) await handleCorrect(option, level, corners);
-    else await handleIncorrect(option, corners);
+    placeReady = false;
+    if (frameAnswers(option.id, level)) await handleCorrect(option, level);
+    else await handleIncorrect(option, level);
   }
 
-  /** The frame's corners where it stands on the deck (stage px), as the bridge reads them (absorbFrame). */
-  function droppedCorners(option) {
+  /** The frame alone goes into the canal, with a splash where it meets the water. */
+  async function sinkFrame(option) {
     const left = parseFloat(option.element.style.left) || 0;
     const top = parseFloat(option.element.style.top) || 0;
     const scale = option.placedScale ?? 1;
-    return option.localVertices.map(([x, y]) => [left + x * scale, top + y * scale]);
+    const x = left + option.centroid[0] * scale;
+    const falling = triangles.dropIntoWater(option, { fall: Math.max(260, WATER_LINE_Y + 40 - top) });
+    await wait(reduced() ? 0 : 430, scope.signal);
+    fx?.splash(x, WATER_LINE_Y + 10);
+    audio.play('splash');
+    await falling;
   }
 
-  /** Correct: relief → the hook flies home while the site crew fits the frame → it becomes the bridge →
-   *  the crew walks back to their posts as the stage is built → settle → next task. */
-  async function handleCorrect(option, level, corners) {
-    gameState.update({ transition: 'level:construct' });
-    // The right frame: confetti pops out of it on the deck, and the chime climbs a step with every task done.
+  /**
+   * The right frame, in the order of the bug sheet (C2-10): it is seated → it comes up to its panel's size where
+   * it stands (one uniform scale about the spot, foot on the deck) → every other place this triangle appears in
+   * the bridge gets its own frame of that size → the crew, who only come out now, fasten every one (their places
+   * are worked out from the frames' final corners), each becoming part of the bridge as it is done → the success,
+   * once → the rest of the stage → the checkpoint → the next task.
+   */
+  async function handleCorrect(option, level) {
+    gameState.update({ transition: 'level:install' });
+    const stageId = level.bridgeStage;
+    const signal = scope.signal;
+    const frames = bridge.panelsOf(stageId);
+    const spot = placement.activeStage.socket;
+    // It is in: the chime climbs a step with every task done.
     audio.play('correct', { pitch: 2 ** ((2 * currentLevelIndex) / 12) });
+    builder.cheer();
+    claw.relief();
+    cameraShots.watchFit(frames);
+    // The hook lets go, rises and swings away first, so the frame never grows into it.
+    await crane.liftAway({ signal });
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await triangles.growInWorld(option, { origin: [spot.x, BRIDGE_GEOMETRY.deckY], scale: option.bridgeScale ?? option.placedScale ?? 1, signal });
+    await bridge.standCopies(stageId, { scale: option.placedScale ?? 1, signal });
+    triangles.release(option);
+    const lock = (index) => bridge.lockPanel(stageId, index, { element: index === 0 ? option.element : null, signal });
+    if (crew) await crew.fasten(frames, { signal, onFastened: lock });
+    else await Promise.all(frames.map((_, index) => lock(index)));
+    // The work is done and checked: the success, once.
+    voice.say(COPY.feedback.correct, { speaker: 'narrator' });
     audio.play('pop');
-    if (fx && corners?.length) {
-      const cx = corners.reduce((sum, [x]) => sum + x, 0) / corners.length;
-      const cy = corners.reduce((sum, [, y]) => sum + y, 0) / corners.length;
+    if (fx && frames.length) {
+      const [cx, cy] = [0, 1].map((k) => frames[0].reduce((sum, point) => sum + point[k], 0) / frames[0].length);
       fx.burst(cx, cy);
       setTimeout(() => audio.play('sparkle'), 380);
     }
-    builder.cheer();
-    voice.say(COPY.feedback.correct, { speaker: 'narrator' });
-    claw.relief();
-    // (a cancelled fit is not an error here: the next await on the same signal stops the sequence)
-    const fitting = crew ? crew.fit(corners, { hits: 2, signal: scope.signal }).catch(() => {}) : Promise.resolve();
-    cameraShots.watchFit(corners);
-    await crane.liftAway({ signal: scope.signal });
-    homeTrip = crane.returnHome({ signal: scope.signal }).catch(() => {});
-    await fitting;                                         // the weld and the bolts, seen up close
-    await camera.focus({ x: 960, y: 540, scale: 1.1, pull: 0.55, duration: 800, signal: scope.signal });
-    triangles.release(option);
-    await bridge.absorbFrame(option, level.bridgeStage, scope.signal);
-    if (crew) fireAndForget(crew.toPosts({ signal: scope.signal }));
-    await bridge.constructStage(level.bridgeStage, { signal: scope.signal });
+    if (crew) fireAndForget(crew.toPosts({ signal }));
+    await camera.focus({ x: 960, y: 540, scale: 1.08, pull: 0.55, duration: 700, signal });
+    await bridge.constructStage(stageId, { signal });
+    bridge.settlePanels(stageId);
     audio.play('tada');
+    // The checkpoint: this task is built, and stays built whatever happens next.
     gameState.update({ bridgeProgress: currentLevelIndex + 1 });
-    await wait(380, scope.signal);
+    onCheckpoint?.(currentLevelIndex + 1);
+    await wait(380, signal);
     if (currentLevelIndex === LEVEL_COUNT - 1) {
       active = false;
       await homeTrip;
@@ -301,45 +381,75 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     await startLevel(currentLevelIndex + 1);
   }
 
-  /** PDF rule: a wrong frame makes the whole bridge sway, collapse, and construction restarts. The crew try
-   *  to fit it first (one blow: it will not take), then get off the bridge before it comes down. */
-  async function handleIncorrect(option, corners) {
-    gameState.update({ transition: 'level:collapse' });
-    cameraShots.watchFit(corners);                         // up close: the weld spits and will not take
-    if (crew) await crew.fit(corners, { hits: 1, signal: scope.signal });
-    if (crew) fireAndForget(crew.clearDeck({ signal: scope.signal }));
-    audio.play('incorrect');
-    setTimeout(() => audio.play('wahwah'), 350);
-    builder.worry();
-    crane.alarm(true);
-    voice.say(COPY.feedback.incorrect, { speaker: 'narrator' });
-    await triangles.rejectShake(option);
-    camera.shake(7, 340);
-    await claw.react();
-    await crane.liftAway({ signal: scope.signal });
-    homeTrip = crane.returnHome({ signal: scope.signal }).catch(() => {});
-    await camera.focus({ x: 960, y: 540, scale: 1, duration: 520, signal: scope.signal });
-    const falling = wait(bridge.builtCount ? 1900 : 300, scope.signal).then(() => triangles.dropIntoWater(option));
-    await bridge.collapse({ signal: scope.signal });
-    await falling;
-    crane.alarm(false);
-    gameState.update({ bridgeProgress: 0 });
-    if (crew) fireAndForget(crew.toPosts({ signal: scope.signal }));      // back on the deck for the rebuild
-    await cameraShots.resetCamera(500);
-    await startLevel(0);
+  /** Why this frame is not the one asked for, read from its own measurements (the same data it was judged on). */
+  function reasonFor(option, level) {
+    const frame = TRIANGLES[option.id];
+    const observe = COPY.feedback.observe[frame?.kind];
+    const need = COPY.feedback.need[level.correctTriangleId];
+    return [COPY.feedback.incorrect, observe?.(frame.evidence.labels), need].filter(Boolean);
   }
 
-  /** An unexpected failure must never leave the learner stuck: clear the hook and restart this task. */
+  /**
+   * A wrong frame. The bridge is not touched: every panel already installed stays. Only this frame is rejected
+   * (it shakes on the spot and goes into the canal), the reason is given in two short lines, and the same task
+   * is asked again from its checkpoint.
+   */
+  async function handleIncorrect(option, level) {
+    gameState.update({ transition: 'level:wrong' });
+    const signal = scope.signal;
+    audio.play('incorrect');
+    builder.worry();
+    crane.alarm(true);
+    const explained = feedback.explain(reasonFor(option, level), signal);
+    explained.catch(() => {});                              // (a cancelled explanation is reported by the awaits below)
+    await triangles.rejectShake(option);
+    camera.shake(5, 300);
+    await claw.react();
+    await crane.liftAway({ signal });
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await sinkFrame(option);
+    crane.alarm(false);
+    await explained;
+    await cameraShots.resetCamera(500);
+    await startLevel(currentLevelIndex);
+  }
+
+  /**
+   * DROP pressed away from the spot: the claw lets go where it is. Only the carried frame is lost (into the
+   * canal); the learner is told how to place it, and the task starts again from its checkpoint.
+   */
+  async function dropOutside(option) {
+    gameState.update({ transition: 'level:restore' });
+    const signal = scope.signal;
+    const released = await crane.dropHere({ signal });
+    if (!released) throw new Error('the claw could not let the frame go');
+    triangles.placeInWorld(option, released.left, released.top, released.scale);
+    bridge.setSocketAligned(false);
+    bridge.setSocketLanding(false);
+    placeReady = false;
+    builder.worry();
+    const hinted = feedback.explain([COPY.hints.missed], signal);
+    hinted.catch(() => {});
+    await sinkFrame(option);
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await hinted;
+    await cameraShots.resetCamera(500);
+    await startLevel(currentLevelIndex);
+  }
+
+  /** An unexpected failure must never leave the learner stuck: clear the hook and restart this task. What has
+   *  been built stays built. */
   async function recover(error) {
     console.error('[level] recovering from an unexpected error:', error);
     try {
       followingLoad = false;
       lockInput();
+      crane.alarm(false);
       crane.discardCargo();
       crane.teleport(CRANE_LAYOUT.homeX);
       triangles.clearFocus();
       bridge.setSocketAligned(false);
-      crew?.hide();                                        // back at their posts
+      crew?.hide();                                        // off the bridge
       crew?.show();
       currentGroup = null;                                 // rebuild the yard's frames
       homeTrip = Promise.resolve();
@@ -357,7 +467,12 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     get isBusy() {
       return busy;
     },
-    /** ?dev=1: the next begin() opens on task `index` (0-based), with the tasks before it already built. */
+    /** The step the learner is on (a key of COPY.hints), or null while a sequence plays. */
+    get phase() {
+      return phase;
+    },
+    /** The next begin() opens on task `index` (0-based), with the tasks before it already built: a saved game
+     *  (Continue), or ?dev=1. */
     startFrom(index) {
       nextStart = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index) || 0));
     },
@@ -387,11 +502,12 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
       await triangles.clearOptions();
       await triangles.showPlatform();      // back for the next build (the ending rolls it away)
       bridge.reset();
+      bridge.hideSocket();
       crew?.hide();
       currentGroup = null;
       currentLevelIndex = 0;
+      placeReady = false;
       gameState.update({ bridgeProgress: 0, currentLevelIndex: 0, carriedTriangleId: null, hoveredOptionId: null, completed: false, transition: null });
     },
   };
 }
-

@@ -10,9 +10,9 @@ import {
   measure, layoutFromSpec, cmPointsFromSpec, classifyBySides, classifyByAngles, formatCm, formatDeg,
   snapVertex, goalMet, solutionFor, constrainVertex, isValidTriangle, displayDegrees, PX_PER_CM, MIN_ALTITUDE_CM, SNAP_RADIUS_PX,
 } from '../js/learning/triangle-model.js';
-import { LEARNING_SCREENS, SPOKEN_LINES, SHAPE_TAGS, SHAPE_NAMES } from '../js/learning/learning-content.js';
+import { LEARNING_SCREENS, LEARNING_COPY, SPOKEN_LINES, SHAPE_TAGS, SHAPE_NAMES } from '../js/learning/learning-content.js';
 import { VO_LINES } from '../js/data/vo-lines.js';
-import { sortLayout } from '../js/learning/workshop-widgets.js';
+import { sortLayout, aimTray, DECK, deckBox, deckPose } from '../js/learning/workshop-widgets.js';
 
 const FRAME = { cx: 780, cy: 300 };
 const BOUNDS = { left: 80, top: 40, right: 1480, bottom: 600 };
@@ -93,17 +93,54 @@ test('every question has exactly one correct option, and it matches the geometry
 test('CFU01 sorting answers match the card geometry (isosceles means exactly two equal sides)', () => {
   const screen = LEARNING_SCREENS.find((s) => s.id === 'CFU01');
   for (const card of screen.cards) assert.equal(measure(place(card.spec)).bySides, card.answer, `card ${card.id}`);
-  for (const bin of screen.bins) assert.ok(screen.cards.some((c) => c.answer === bin.id), `no card for the ${bin.id} tray`);
-  // The bench order never lines up with the trays: no card stands over its own tray.
+  // Six cards, two for each tray; the deck never deals the same kind twice in a row.
+  assert.equal(screen.cards.length, 6, 'six cards');
+  for (const bin of screen.bins) assert.equal(screen.cards.filter((c) => c.answer === bin.id).length, 2, `two cards for the ${bin.id} tray`);
+  screen.cards.slice(1).forEach((card, i) => assert.ok(card.answer !== screen.cards[i].answer, `cards ${screen.cards[i].id} and ${card.id} in a row are the same kind`));
+  assert.equal(new Set(screen.cards.map((c) => c.id)).size, screen.cards.length, 'card ids are unique');
+});
+
+test('CFU01 deck: big tall cards, the fanned deck clear of every tray, a swipe goes the way it points', () => {
+  const screen = LEARNING_SCREENS.find((s) => s.id === 'CFU01');
   const layout = sortLayout(screen.cards.length, screen.bins.length);
-  screen.cards.forEach((card, i) => {
-    const cx = layout.cards[i].left + layout.card / 2;
-    screen.bins.forEach((bin, k) => {
-      const over = cx >= layout.trays[k].left && cx <= layout.trays[k].left + layout.tray;
-      assert.ok(!(over && card.answer === bin.id), `card ${card.id} stands over its own (${bin.id}) tray`);
-    });
-  });
-  assert.ok(screen.cards.length > screen.bins.length, 'more cards than trays, so the last card is not given away');
+  assert.ok(layout.card.width >= 360 && layout.card.height > layout.card.width, `tall cards (${layout.card.width} x ${layout.card.height})`);
+  // Every card waits in the same place, so where a card stands never gives its answer away.
+  assert.ok(layout.cards.every((c) => c.left === layout.deck.left && c.top === layout.deck.top), 'one deck');
+  const boxes = Array.from({ length: DECK.shown }, (_, d) => deckBox(d));
+  layout.trays.forEach((t, i) => boxes.forEach((b, d) => {
+    const apart = b.right + 8 <= t.left || t.left + layout.tray.width + 8 <= b.left || b.bottom + 6 <= t.top || t.top + layout.tray.height + 6 <= b.top;
+    assert.ok(apart, `card ${d} of the deck (${JSON.stringify(b)}) clears tray ${i}`);
+  }));
+  assert.ok(boxes[1].bottom > boxes[0].bottom || boxes[1].left < boxes[0].left, 'the cards behind the top one show');
+  assert.ok(layout.trays.every((t) => t.left >= 0 && t.left + layout.tray.width <= 1560 && t.top >= 0 && t.top + layout.tray.height <= 640), 'every tray inside the drawing surface');
+  assert.ok(boxes.every((b) => b.top >= 0 && b.bottom <= 640), 'the deck inside the drawing surface');
+  // The rise behind a swipe goes smoothly from the second place to the top.
+  assert.deepEqual(deckPose(0), DECK.under[0]);
+  assert.ok(Math.abs(deckPose(0.5).scale - (DECK.under[0].scale + DECK.under[1].scale) / 2) < 1e-9, 'halfway is halfway');
+  // Two small cards fit side by side in a tray, above its name plate.
+  assert.ok(2 * layout.slot.width + 16 <= layout.tray.width * 0.6, 'two sorted cards fit in a tray');
+  // Lying down (tipped back about its middle, seen in perspective), a sorted card lies wholly on the tray's floor:
+  // below its back wall and inside its front wall (the bin art's floor: y 108-254 of 386), straight, never on a rim.
+  const { slot, tray } = layout;
+  const half = slot.height / 2, a = (slot.tilt * Math.PI) / 180, p = slot.perspective;
+  const far = (half * Math.cos(a) * p) / (p + half * Math.sin(a));
+  const near = (half * Math.cos(a) * p) / (p - half * Math.sin(a));
+  const middle = slot.top + half;
+  const floor = { top: (108 / 386) * tray.height, bottom: (254 / 386) * tray.height };
+  assert.ok(slot.tilt >= 40, 'a sorted card lies in its tray, not standing up');
+  assert.ok(middle - far >= floor.top + 2 && middle + near <= floor.bottom - 2,
+    `a sorted card (${(middle - far).toFixed(1)}-${(middle + near).toFixed(1)}) lies on the floor (${floor.top.toFixed(1)}-${floor.bottom.toFixed(1)})`);
+  // Directions: left, down and right reach the left, lower and right trays; up and tiny nudges reach none.
+  const aim = (dx, dy) => aimTray(dx, dy, layout.deckCentre, layout.trayCentres);
+  assert.equal(aim(-200, 0), 0, 'a swipe left: the left tray');
+  assert.equal(aim(-200, 90), 0, 'left and a little down: the left tray');
+  assert.equal(aim(0, 200), 1, 'straight down: the tray below');
+  assert.equal(aim(200, 0), 2, 'a swipe right: the right tray');
+  assert.equal(aim(200, 90), 2, 'right and a little down: the right tray');
+  assert.equal(aim(0, -200), -1, 'up: no tray');
+  assert.equal(aim(10, 8), -1, 'a nudge: no tray');
+  // From the deck straight to any tray's centre always lands in that tray (a drag right onto it).
+  layout.trayCentres.forEach((c, i) => assert.equal(aim(c.x - layout.deckCentre.x, c.y - layout.deckCentre.y), i, `straight to tray ${i}`));
 });
 
 test('CFU03: exactly the cards with three acute angles are the answer', () => {
@@ -194,9 +231,16 @@ test('names are full and exact (QA rows 06, 08, 10, 14, 16, 18)', () => {
   assert.equal(line('CFU04').success.narration, "That's correct! A triangle with one 90° angle is a right-angled triangle.");
 });
 
-test('every spoken line has a recorded clip in the beaver\'s voice', () => {
-  const missing = SPOKEN_LINES.filter((text) => !VO_LINES[text]);
+// The opening (I01-I05) and the closing line are new and not recorded yet (python3 tools/vo/record.py, with a
+// Gemini key): until then they are spoken by the device voice. Listed by name so any other gap still fails, and a
+// line recorded but still listed fails too (strike it from here).
+const AWAITING_RECORDING = [...LEARNING_COPY.intro, LEARNING_COPY.done];
+
+test('every spoken line has a recorded clip in the beaver\'s voice (bar the new lines awaiting one)', () => {
+  const missing = SPOKEN_LINES.filter((text) => !VO_LINES[text] && !AWAITING_RECORDING.includes(text));
   assert.deepEqual(missing, [], `no clip for: ${missing.join(' | ')}`);
+  const recorded = AWAITING_RECORDING.filter((text) => VO_LINES[text]);
+  assert.deepEqual(recorded, [], `recorded now, strike from AWAITING_RECORDING: ${recorded.join(' | ')}`);
 });
 
 test('a drag start never already satisfies its goal (nothing is given away)', () => {
@@ -308,6 +352,29 @@ test('the angles shown add up to 180°, equal angles read equal, 90° only on a 
 test('sides counted as equal always read the same length', () => {
   const m = measure([[0, 0], [4.949 * PX_PER_CM, 0], [2.4745 * PX_PER_CM, 4.2995 * PX_PER_CM]].map(([x, y]) => [x, y]));
   m.equalSides.forEach((equal, i) => { if (equal) m.equalSides.forEach((other, j) => { if (other) assert.equal(m.shownCm[i], m.shownCm[j]); }); });
+});
+
+test('L-06: the class by sides always agrees with the lengths shown; equal sides face equal angles', () => {
+  // The bug sheet's case: 5, 5.04 and 7 cm read 5 / 5 / 7 cm, so the triangle is isosceles.
+  assert.equal(classifyBySides([5, 5.04, 7]), 'isosceles');
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let n = 0; n < 3000; n += 1) {
+    // Near-equal sides on purpose: apexes near the base's bisector, near an equilateral apex, and anywhere.
+    const base = 3 + rand() * 4;
+    const x = n % 3 === 2 ? rand() * base : base / 2 + (rand() - 0.5) * 0.3;
+    const y = n % 3 === 1 ? (base * Math.sqrt(3)) / 2 + (rand() - 0.5) * 0.3 : 1.5 + rand() * 5;
+    const m = measure([[x * PX_PER_CM, y * PX_PER_CM], [0, 0], [base * PX_PER_CM, 0]]);
+    const lengths = new Set(m.shownCm).size;
+    assert.equal(m.bySides, lengths === 1 ? 'equilateral' : lengths === 2 ? 'isosceles' : 'scalene', `${m.cm} reads ${m.shownCm} but is ${m.bySides}`);
+    m.equalSides.forEach((equal, i) => assert.equal(equal, m.shownCm.filter((t) => t === m.shownCm[i]).length > 1, `${m.cm}: ticks follow the labels`));
+    [[0, 1], [1, 2], [0, 2]].forEach(([i, j]) => {
+      const [p, q] = [(i + 2) % 3, (j + 2) % 3];
+      if (m.shownCm[i] === m.shownCm[j] && Math.abs(m.deg[p] - m.deg[q]) < 1.2) assert.equal(m.shownDeg[p], m.shownDeg[q], `${m.cm} -> ${m.shownDeg}: equal sides, equal angles`);
+    });
+    m.shownDeg.forEach((d, i) => assert.ok(Math.abs(d - m.deg[i]) < 1.6, `${m.deg} -> ${m.shownDeg}: close to the true angle`));
+    assert.equal(m.shownDeg.reduce((sum, d) => sum + d, 0), 180, `${m.deg} -> ${m.shownDeg}`);
+  }
 });
 
 test('every screen id is unique', () => {

@@ -445,6 +445,41 @@ const SOUNDS = {
       tone({ t0, type: 'sine', freq: 140, freqEnd: 80, duration: 0.09, gain: 0.22 });
     },
   },
+  /* ---- The title sign set down on the deck (js/screens/title-sign.js) ---- */
+  /** A cartoon slide whistle falling (options.seconds long). */
+  signFall: {
+    minInterval: 0.3,
+    play: ({ tone, t0, options }) => {
+      const seconds = options?.seconds ?? 0.48;
+      tone({ t0, type: 'sine', freq: 1750, freqEnd: 400, duration: seconds, gain: 0.075, attack: 0.03, release: 0.07 });
+      tone({ t0, type: 'triangle', freq: 3500, freqEnd: 800, duration: seconds, gain: 0.012, attack: 0.03, release: 0.07 });   // the breathy edge
+    },
+  },
+  /** A steel girder slammed down on concrete (options.size 0..1): a heavy thud, a ringing clang, grit. */
+  signClang: {
+    loud: true,
+    minInterval: 0.08,
+    play: ({ tone, noise, t0, options }) => {
+      const size = options?.size ?? 1;
+      tone({ t0, type: 'sine', freq: 120, freqEnd: 50, duration: 0.24, gain: 0.32 * size, release: 0.2 });
+      noise({ t0, duration: 0.07, gain: 0.24 * size, filter: 'lowpass', freq: 900 });
+      // inharmonic partials ring like a struck beam; a smaller hit rings higher and shorter
+      [[300, 0.95], [518, 0.75], [842, 0.55], [1287, 0.38], [1861, 0.24]].forEach(([freq, seconds]) => {
+        tone({ t0, type: 'sine', freq: freq * (1.08 - 0.08 * size), duration: seconds * (0.55 + 0.45 * size), gain: 0.05 * size, release: seconds * 0.85 });
+      });
+      noise({ t0: t0 + 0.02, duration: 0.12 + 0.2 * size, gain: 0.05 * size, filter: 'bandpass', freq: 3200, q: 0.8, release: 0.18 });
+    },
+  },
+  /** Loose bolts rattling as the sign rocks still. */
+  signRattle: {
+    minInterval: 0.3,
+    play: ({ tone, noise, t0 }) => {
+      [0, 0.1, 0.21, 0.3, 0.38].forEach((dt, i) => {
+        noise({ t0: t0 + dt, duration: 0.025, gain: 0.06 - i * 0.009, filter: 'bandpass', freq: 3800 + (i % 2) * 900, q: 2 });
+        tone({ t0: t0 + dt, type: 'square', freq: 2100 + (i % 2) * 380, duration: 0.03, gain: 0.014 - i * 0.002 });
+      });
+    },
+  },
   ding: {
     minInterval: 0.3,
     play: ({ tone, t0 }) => {

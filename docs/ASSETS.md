@@ -17,7 +17,7 @@ The source sheets were removed from the working tree to keep the project small; 
 | Enlarged angled operator cabin | `images/crane-v2/operator-cabin.png` | Generated with built-in image generation, using the original crane kit as style reference |
 | Joint bolts | `images/crane/bolt.png` | `ASSET/image copy 3.png` |
 | Truss joint plates: navy plates, gold bolts (navy bolts disappeared on the navy steel) | `images/kit/joint-plate.png` | recoloured from the supplied plate |
-| Ending cast: the ribbon-cutting beaver (walk-away and walk-toward strips, raise / open / snip / cheer poses), the car, scooter, cyclist and hedgehog walkers (head-on, from behind and side views) | `images/celebration/*.png` | two Figma AI 3D cast sheets, cut by their alpha; the side-view car is a 4-frame strip with turning hubcaps |
+| Ending cast (side view only, bug sheet C2-12): the car, scooter, cyclist and hedgehog walkers crossing the finished bridge | `images/celebration/*-side.png` | Figma AI 3D cast sheet, cut by its alpha; the car is a 4-frame strip with turning hubcaps |
 | Wildlife: a dog on each quay walkway, a duck family, jumping fish | `images/wildlife/*.png` | a Figma AI sheet cut into frames (`js/gameplay/wildlife.js`) |
 
 Frames were sliced with a small CoreGraphics tool: component detection, exact-rectangle crops for seamless tiles, faint-alpha clean-up, and registration of the beaver frames on the top of the hard hat so they do not jitter.

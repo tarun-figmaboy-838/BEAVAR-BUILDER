@@ -80,9 +80,11 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
     return spoken.finished;
   }
 
-  // The task plate's words (the plate itself is styled in components.css).
-  instructionEl.innerHTML = '<p class="instruction__text"></p>';
+  // The task plate's words (the plate itself is styled in components.css), and under them one short line
+  // for the step the learner is on, shown only when it is needed (level-engine.js).
+  instructionEl.innerHTML = '<p class="instruction__text"></p><p class="instruction__hint" hidden></p>';
   const signText = instructionEl.querySelector('.instruction__text');
+  const hintText = instructionEl.querySelector('.instruction__hint');
 
   return {
     /** Shows the task line; the narrator reads it and the words appear at the voice's pace. */
@@ -108,6 +110,23 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
     hideInstruction() {
       instructionEl.hidden = true;
       signText.textContent = '';
+      this.setHint(null);
+    },
+    /** The step's hint under the task (null hides it). The strip is a live region, so it is also announced. */
+    setHint(text) {
+      const next = text ?? '';
+      if (hintText.textContent === next && hintText.hidden === !next) return;
+      hintText.textContent = next;
+      hintText.hidden = !next;
+      if (next) playClassAnimation(hintText, 'is-entering', 420);
+    },
+    /** Shows `lines` on the task strip one after another, each for as long as it takes to say or read. */
+    async explain(lines, signal) {
+      this.setHint(null);
+      for (const line of lines) {
+        await this.setInstruction(line, { swap: true });
+        await wait(prefersReducedMotion() ? 120 : 280, signal);
+      }
     },
 
     /**

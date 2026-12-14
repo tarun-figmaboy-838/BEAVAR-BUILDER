@@ -33,14 +33,14 @@ const TRANSITIONS = Object.freeze({
   [S.LOWERING_TO_PICK]: [S.GRABBING, S.LOCKED],
   [S.GRABBING]: [S.LIFTING_TRIANGLE, S.LOCKED],
   [S.LIFTING_TRIANGLE]: [S.CARRYING, S.LOCKED],
-  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.LOCKED],
+  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RELEASING, S.LOCKED],
   [S.TRANSPORTING_DEPTH]: [S.CARRYING, S.LOCKED],
   [S.ALIGNING_WITH_BRIDGE]: [S.LOWERING_TO_PLACE, S.LOCKED],
   [S.LOWERING_TO_PLACE]: [S.RELEASING, S.LOCKED],
   [S.RELEASING]: [S.RETURNING, S.LOCKED],
   [S.RETURNING]: [S.IDLE, S.LOCKED],
   // Scripted sequences (and the how-to demonstration) start from a locked crane.
-  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RETURNING],
+  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RELEASING, S.RETURNING],
 });
 
 const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING]);
@@ -48,7 +48,6 @@ const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CA
 const MAX_SWAY_DEG = 7;
 const LIFT_CLEARANCE = 70;      // after a pick the frame hangs this far above the yard plate: clearly off it
 const DEPTH_TRAVEL_MS = 1900;   // the move from the yard (z 0) to the bridge (z 1)
-const RESTING_PX = 10;          // the claw counts as lowered onto what is below it within this distance
 /** The jib slews about the top of the tower (the mast's centre line, the jib's centre line). */
 const SLEW_PIVOT = Object.freeze({ x: 91.4, y: 56.5 });
 const RETURN_MS = 1250;
@@ -263,7 +262,7 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
       setState(S.CARRYING);
       return;
     }
-    const hover = hoverResolver(motion.x, carried, motion.depth) ?? {};
+    const hover = hoverResolver({ x: motion.x, y: motion.y, depth: motion.depth }) ?? {};
     const hoveredId = hover.option?.id ?? null;
     if (gameState.get().hoveredOptionId !== hoveredId) gameState.update({ hoveredOptionId: hoveredId });
     setState(hoveredId ? S.ALIGNED_WITH_TRIANGLE : isMoving ? S.MOVING : S.IDLE);
@@ -450,14 +449,12 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     get isBusy() {
       return sequenceRunning || scriptedMotions > 0;
     },
-    /** The claw has been lowered onto what is below it (a frame's top in the yard, the deck at the bridge). */
-    get resting() {
-      return motion.y >= floor - RESTING_PX;
-    },
     setAxis(next) {
       axis.x = clamp(next.x, -1, 1);
       axis.y = clamp(next.y, -1, 1);
     },
+    /** resolver({ x, y (claw top), depth }) for the empty hook → { option }: the frame PICK would lift now
+     *  (placement-controller.js pickState). */
     setHoverResolver(resolver) {
       hoverResolver = resolver;
     },
@@ -497,10 +494,11 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
       render();
     },
 
-    /** PICK (the claw is down on the frame): open → centre on its top corner → close → squeeze → lift it clear. */
-    pickUp(option, { signal } = {}) {
+    /** PICK (the hook is over the frame's top corner, at `grab` on stage): open → centre on the corner → lower
+     *  onto it → close → squeeze → lift it clear. */
+    pickUp(option, { grab, signal } = {}) {
       return withSequence(async () => {
-        if (carried || !setState(S.LOWERING_TO_PICK)) return false;
+        if (carried || !grab || !setState(S.LOWERING_TO_PICK)) return false;
         audio.play('clawOpen');
         await claw.open();
         if (motion.depth > 0) {                                           // slew back over the yard first
@@ -508,10 +506,10 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
           await runScripted({ duration: 220, ease: easings.outCubic, signal, apply: (t) => { motion.depth = from * (1 - t); } });
           motion.depth = 0;
         }
-        await glideTo(option.grabStageX, { signal, duration: 220 });
+        await glideTo(grab.x, { signal, duration: 220 });
         await settleSway(signal);
         audio.play('winchDown');
-        await hoistTo(option.grabStageY - CRANE_LAYOUT.gripOffsetY + 6, { signal, ease: easings.outCubic });
+        await hoistTo(grab.y - CRANE_LAYOUT.gripOffsetY + 6, { signal, ease: easings.outCubic });
         setState(S.GRABBING);
         await wait(90, signal);
         audio.play('clawClose');
@@ -535,7 +533,8 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     /**
      * After a pick: the load swings out over the bridge by itself. Lift (straight up off the yard), then the jib
      * slews into the scene (the load shrinks and recedes, its shadow crossing the water) and stops over the
-     * deck at the same x, ready for the player to line it up and lower it.
+     * deck at the same x, ready for the player to line it up and lower it. The frame keeps its size on the hook:
+     * it comes up to its panel's size only once it has been dropped on the spot (triangle-controller.js growInWorld).
      */
     carryToBridge({ signal, onPhase } = {}) {
       return withSequence(async () => {
@@ -598,6 +597,20 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
         const released = release();
         onPhase?.('release');
         return released;
+      });
+    },
+
+    /**
+     * DROP away from the spot: the claw opens where it is and lets the frame go (the level engine lets it fall).
+     * Resolves like placeOnSpot: { option, left, top, scale }, or null.
+     */
+    dropHere({ signal } = {}) {
+      return withSequence(async () => {
+        if (!carried || !setState(S.RELEASING)) return null;
+        await settleSway(signal, 160);
+        audio.play('clawOpen');
+        await claw.open();
+        return release();
       });
     },
 

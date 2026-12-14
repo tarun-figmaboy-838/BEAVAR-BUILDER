@@ -130,9 +130,17 @@
 /* ---------- Triangle frames (drawn in code from exact vertices: js/gameplay/frame-shapes.js) ---------- */
 .triangle { position: absolute; transform-origin: 50% 100%; }
 .frame { display: block; overflow: visible; filter: drop-shadow(0 8px 5px rgba(0, 0, 0, 0.3)); }
-.frame__marks { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-.frame__tick { stroke-width: 4; }
-.frame__arc, .frame__square { stroke-width: 3.5; }
+/* What a frame says about itself (js/gameplay/frame-shapes.js): its notation in white with a navy edge, so it
+   reads on steel, sky and water alike, and its measurements as plain numbers (no plate): navy with a white outline. */
+.frame__marks { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.frame__ink-edge { stroke: #0f2f57; stroke-width: 8; }
+.frame__ink { stroke: #fff; stroke-width: 4; }
+.frame__arc.frame__ink-edge, .frame__square.frame__ink-edge { stroke-width: 7.5; }
+.frame__arc.frame__ink, .frame__square.frame__ink { stroke-width: 3.5; }
+.frame__label {
+  font: 800 22px/1 var(--font-ui); letter-spacing: 0; text-anchor: middle; dominant-baseline: alphabetic;   /* centred in code: frame-labels.js BASELINE_DROP */
+  fill: #12305a; stroke: #fff; stroke-width: 6px; stroke-linejoin: round; paint-order: stroke fill;
+}
 
 .triangle--option { pointer-events: none; transition: transform 260ms var(--ease-out); } /* not tappable: the crane is driven only with the pad, PICK and DROP */
 .triangle--option .frame { transition: filter 200ms; }
@@ -150,7 +158,11 @@
 .triangle--pile.is-focus-pulse { animation: option-focus 720ms var(--ease-out) 1; }
 
 .triangle.is-carried { transition: none; cursor: default; pointer-events: none; transform-origin: var(--grab-x, 50%) 0; }
-.triangle.is-carried .frame { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 10px rgba(255, 230, 120, 0.8)) drop-shadow(0 12px 8px rgba(0, 0, 0, 0.35)); }
+.triangle.is-carried .frame { filter: drop-shadow(0 0 5px rgba(255, 244, 190, 0.95)) drop-shadow(0 10px 7px rgba(0, 0, 0, 0.32)); }
+/* The numbers and marks are for choosing: on the hook (small, far off over the bridge) they would only be specks, so
+   they rest; they come back the moment the frame stands again, and read big once it has grown into its place. */
+.frame__marks, .frame__labels { transition: opacity 200ms var(--ease-out); }
+.triangle.is-carried .frame__marks, .triangle.is-carried .frame__labels { opacity: 0; }
 .placed-layer .triangle { pointer-events: none; }
 .triangle.is-scaled .frame { width: 100%; height: 100%; }   /* a frame placed in depth: drawn at the bridge's scale */
 .triangle.is-seated { animation: triangle-seat 520ms var(--ease-out) 1; }
@@ -430,7 +442,7 @@
   .builder *, .trolley.is-running, .cab-beacon__light { animation: none !important; transition: none !important; }
 }
 
-/* ---------- The ending (PDF p19): ribbon cutting, the town crossing, TOGETHER WE CONNECT banners ---------- */
+/* ---------- The ending (bug sheet C2-12): side view, a car crossing the finished bridge, then the town ---------- */
 .town-life { position: absolute; inset: 0; pointer-events: none; }
 /* A townie: its bottom edge stands on the road at `top`; the face flips to look the way it travels. */
 .townie { position: absolute; width: 0; height: 0; will-change: transform; }
@@ -442,73 +454,8 @@
 .townie.is-moving.townie--pedal img { animation: townie-pedal 520ms ease-in-out infinite alternate; }
 .townie.is-moving.townie--walk img { animation: townie-walk 420ms ease-in-out infinite alternate; transform-origin: 50% 100%; }
 .townie.is-cheering img { animation: townie-cheer 360ms var(--ease-out) 3 alternate; transform-origin: 50% 100%; }
-/* Opening ribbon: two gold posts, a red satin band with a bow; cut, the halves swing down to the posts. */
-.ribbon { position: absolute; width: 0; height: 0; }
-.ribbon__post { position: absolute; bottom: 0; width: 9px; height: 74px; margin-left: -4.5px; border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(90deg, #a86f00, #ffd84a 45%, #c98a00); box-shadow: 0 4px 3px rgba(0, 0, 0, 0.25); }
-.ribbon__post::before { content: ""; position: absolute; left: -5px; top: -10px; width: 19px; height: 19px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #f2b400 60%, #a86f00); }
-.ribbon__post--l { left: -84px; }
-.ribbon__post--r { left: 84px; }
-.ribbon__half { position: absolute; bottom: 52px; width: 84px; height: 12px; background: linear-gradient(#ff5a4f, #d81e1e 60%, #a40f0f); box-shadow: 0 2px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 700ms cubic-bezier(.3, 1.6, .5, 1); }
-.ribbon__half--l { left: -84px; transform-origin: 0 50%; }
-.ribbon__half--r { left: 0; transform-origin: 100% 50%; }
-.ribbon__bow { position: absolute; left: 0; bottom: 40px; transition: opacity 260ms, transform 600ms var(--ease-in); }
-.ribbon__bow i { position: absolute; top: -10px; width: 30px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #ff6b5f, #c81414 70%); }
-.ribbon__bow i:first-child { left: -32px; transform: rotate(-18deg); }
-.ribbon__bow i:nth-child(2) { left: 2px; transform: rotate(18deg); }
-.ribbon__bow b { position: absolute; left: -8px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #e02a2a; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
-.ribbon.is-cut .ribbon__half--l { transform: rotate(78deg); }
-.ribbon.is-cut .ribbon__half--r { transform: rotate(-78deg); }
-.ribbon.is-cut .ribbon__bow { opacity: 0; transform: translateY(40px) rotate(30deg); }
-/* The bridge from the road: full-stage painted shots, cross-fading, the townsfolk placed in perspective. */
-.bridge-shots { position: absolute; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; background: #8fd0ff; }
-.bridge-shot { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
-.bridge-shot__bg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 52%; }
-.shot-townie { position: absolute; left: 0; top: 0; will-change: transform; }
-.shot-townie img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 4px rgba(20, 30, 50, 0.3)); }
-.shot-townie.townie--ride img { animation: townie-ride 300ms ease-in-out infinite alternate; }
-.shot-townie.townie--pedal img { animation: townie-pedal 460ms ease-in-out infinite alternate; }
-.shot-townie.townie--walk img { animation: townie-walk 400ms ease-in-out infinite alternate; transform-origin: 50% 100%; }
-/* Grounded: a soft contact shadow under every traveller and the beaver (no gap under wheels or feet). */
-.shot-townie::before, .shot-beaver::before {
-  content: ""; position: absolute; left: 12%; right: 12%; bottom: -3%; height: 9%; border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(20, 25, 35, 0.5) 0%, rgba(20, 25, 35, 0) 70%);
-  z-index: -1;
-}
-.shot-townie img { filter: none; }
-.shot-beaver { position: absolute; left: 0; top: 0; z-index: 2000; will-change: transform; }
-/* Walking: a 4-frame walk cycle, his back while he walks up the road to the ribbon, his front while he
-   comes back to the camera; standing: one pose of the ceremony strip. Size and offset are set inline. */
-.shot-beaver .walk-strip { position: absolute; left: 50%; display: none; translate: -50% 0; --cycle: 600ms; }
-.shot-beaver.is-away .walk-strip--away, .shot-beaver.is-toward .walk-strip--toward { display: block; }
-.shot-glint { position: absolute; width: 0; height: 0; z-index: 2500; pointer-events: none; }
-.shot-glint::before, .shot-glint::after { content: ""; position: absolute; left: -46px; top: -6px; width: 92px; height: 12px; border-radius: 6px; background: radial-gradient(ellipse, #fff 0 30%, rgba(255, 240, 180, 0.8) 55%, rgba(255, 220, 120, 0) 75%); animation: glint-pop 600ms ease-out forwards; }
-.shot-glint::after { left: -6px; top: -46px; width: 12px; height: 92px; }
-/* The entrance ribbon: a red satin band tied post to post; cut, the halves drop away to the posts. */
-.shot-ribbon { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.shot-ribbon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.shot-ribbon__half { fill: none; stroke: #d81e1e; stroke-width: 24; stroke-linecap: butt; filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.3)); transition: transform 520ms cubic-bezier(.2, .9, .3, 1), opacity 300ms ease 300ms; }
-.shot-ribbon__half--l { transform-box: fill-box; transform-origin: 0% 0%; }
-.shot-ribbon__half--r { transform-box: fill-box; transform-origin: 100% 0%; }
-/* Cut: each half springs back to its post and drops into a short hanging tail (like the painted ones). */
-.shot-ribbon.is-cut .shot-ribbon__half--l { transform: rotate(78deg) scaleX(0.16); opacity: 0; }
-.shot-ribbon.is-cut .shot-ribbon__half--r { transform: rotate(-78deg) scaleX(0.16); opacity: 0; }
-.shot-ribbon__bow { position: absolute; width: 0; height: 0; transition: opacity 300ms, transform 700ms var(--ease-in); }
-.shot-ribbon__bow i { position: absolute; top: -26px; width: 66px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #ff6b5f, #c81414 70%); }
-.shot-ribbon__bow i:first-child { left: -70px; transform: rotate(-16deg); }
-.shot-ribbon__bow i:nth-child(2) { left: 4px; transform: rotate(16deg); }
-.shot-ribbon__bow b { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; background: #e02a2a; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.25); }
-.shot-ribbon.is-cut .shot-ribbon__bow { opacity: 0; transform: translateY(120px) rotate(40deg); }
-.shot-confetti { position: absolute; top: -30px; width: 14px; height: 22px; border-radius: 3px; z-index: 3000; opacity: 0; animation: shot-confetti var(--dur, 2200ms) linear var(--delay, 0ms) forwards; }
 /* A walk cycle: a strip of 4 frames side by side, stepped through (no in-betweens: each frame is a pose). */
 .walk-strip { display: block; background-repeat: no-repeat; background-size: 400% 100%; animation: walk-frames var(--cycle, 600ms) steps(4, end) infinite; }
-/* The beaver's ceremony poses: one frame of a 4-frame strip, chosen with --pose (0 raise, 1 open, 2 snip, 3 cheer). */
-.shot-beaver .pose-strip { position: absolute; left: 50%; display: block; background-repeat: no-repeat; background-size: 400% 100%;
-  background-position: calc(var(--pose, 0) * 33.333%) 0; translate: -50% 0; transform-origin: 50% 100%; }
-.shot-beaver.is-walking .pose-strip { display: none; }
-.shot-beaver.is-cheering .pose-strip { animation: townie-cheer 360ms var(--ease-out) 3 alternate; }
-.shot-townie .walk-strip { width: 100%; height: 100%; }
 .townie.is-moving.townie--cycle .walk-strip { animation-play-state: running; }
 /* Comic touches (small, quick, never in the way): the hovered frame does a little happy wiggle once; a lifted
    frame squashes and stretches as the claw takes it. */

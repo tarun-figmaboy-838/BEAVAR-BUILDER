@@ -15,21 +15,17 @@
  */
 export const LEARNING_COPY = Object.freeze({
   workshopTitle: 'Triangles',
-  beaver: {
-    enter: "Let's explore triangles!",
-    leave: "You're ready!",
-    /** At the crew's huddle after the lesson, the blueprint rolled up: on to the bridge. */
-    wrapUp: "The plan is ready. Now let's build the bridge!",
-  },
-  /** The crew's huddle before the lesson (js/learning/workshop-intro.js): who speaks (builder, left = blue hat,
-   *  right = red hat) and what, one bubble at a time. Not in SPOKEN_LINES: the crew are not the beaver's studio voice,
-   *  so these are shown at a reading pace (no clip) until each speaker has a recorded voice. */
-  huddle: Object.freeze([
-    Object.freeze({ speaker: 'builder', text: "Here's the plan for our bridge, team." }),
-    Object.freeze({ speaker: 'left', text: "Wow, it's full of triangles!" }),
-    Object.freeze({ speaker: 'right', text: 'Are all the triangles the same?' }),
-    Object.freeze({ speaker: 'builder', text: "No! Let's study them on the blueprint." }),
+  /** The opening (bug sheet L-01), before the lesson: the operator in his cab on the site (js/screens/intro-screen.js),
+   *  then the blueprint unrolls on the worktable with the last line; the lesson's own L01 follows. */
+  intro: Object.freeze([
+    "We've got a bridge to build!",
+    "We'll use these triangular frames to build it.",
+    'Wait! These triangles look different!',
+    'How can we tell them apart?',
+    "Let's take a closer look!",
   ]),
+  /** The standalone lesson's last word, back on the site (the game goes straight on to the crane instead). */
+  done: 'Great work! Now you can tell every triangle apart.',
   check: 'Check',
   continue: 'Continue',
   praise: Object.freeze(['Great job!', 'Amazing work!']),
@@ -117,11 +113,14 @@ export const LEARNING_SCREENS = Object.freeze([
   // An inspection board: every triangle is on view at once, in an order that never lines up with the trays.
   { id: 'CFU01', kind: 'sort',
     narration: 'Sort the triangles.',
-    // Bench order: no card stands over its own tray (scalene | isosceles | equilateral below).
+    // One deck, swiped card by card into the trays below (scalene | isosceles | equilateral): two cards for each
+    // tray, dealt mixed so the next answer is never the one before it.
     cards: [
       { id: 'A', spec: { sides: [5, 7, 5] }, answer: 'isosceles' },
       { id: 'B', spec: { sides: [3, 5, 6] }, answer: 'scalene' },
       { id: 'C', spec: { sides: [6, 6, 6] }, answer: 'equilateral' },
+      { id: 'E', spec: { sides: [4, 7, 5] }, answer: 'scalene' },
+      { id: 'F', spec: { sides: [4, 4, 4] }, answer: 'equilateral' },
       { id: 'D', spec: { sides: [6, 4, 6] }, answer: 'isosceles' },
     ],
     bins: [{ id: 'scalene', label: SHAPE_TAGS.scalene }, { id: 'isosceles', label: SHAPE_TAGS.isosceles }, { id: 'equilateral', label: SHAPE_TAGS.equilateral }],
@@ -301,6 +300,6 @@ export const SPOKEN_LINES = Object.freeze((() => {
     add((s.items ?? []).map((item) => `${item.name}. ${item.text}`)); add(s.closing);
   }
   add(Object.values(LEARNING_COPY.feedback));
-  add(LEARNING_COPY.beaver.enter); add(LEARNING_COPY.beaver.leave); add(LEARNING_COPY.beaver.wrapUp);
+  add(LEARNING_COPY.intro); add(LEARNING_COPY.done);
   return [...new Set(out)];
 })());

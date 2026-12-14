@@ -142,8 +142,9 @@ js/learning/workshop-widgets.js   buttons, name tags, praise, options → tags, 
 js/learning/learning-flow.js      the state machine that runs the screens on one cancellable timeline
 js/learning/debug-panel.js        the review aid (?debug=1)
 js/screens/title-screen.js        the title (bridge site, architect, sign, Play, push-in)
-js/screens/hook-screen.js         the intro (game scene)
-js/screens/learning-screen.js     worktable in / lesson / roll away / scene out
+js/screens/intro-screen.js        the opening, I01-I04 in the game scene (I05 is on the sheet)
+js/learning/progress-store.js     the saved place (lesson screen or crane task), so a reload continues
+js/screens/learning-screen.js     worktable in / I05 / lesson / back to the site
 styles/learning.css               the blueprint, tools and widgets; styles/components.css the title
 ```
 
@@ -151,9 +152,9 @@ styles/learning.css               the blueprint, tools and widgets; styles/compo
 
 | File | Size | How it was made | Used as |
 |---|---|---|---|
-| `assets/images/background/title-site.webp` | 1536 × 864, opaque, lossless | Figma AI (`generate_image`) | the title: a navy truss bridge over a city canal, a crane, an open quay terrace on the left for the crew |
-| `assets/images/ui/title-logo.webp` | 1458 × 479, transparent, lossless | Figma AI on magenta, keyed (Pillow) | the gamified logo: "BRIDGE BUILDER" in chunky gold letters on a bolted navy truss girder (no subtitle) |
-| `assets/images/ui/play-button.webp` | 806 × 846, transparent, lossless | Figma AI on magenta, keyed (Pillow) | Play: a glossy gold button with a white play triangle in a bolted navy steel ring; icon only, no text, no ring around it |
+| `assets/images/background/title-site-v2.webp` (+ `.avif`, lesson) | 1536 × 864, opaque, lossless (AVIF 46 dB) | Figma AI (`generate_image`, cropped from 1536 × 1024) | the title: the city canal before the bridge (three piers and a bare deck, steel stacked on the far quay, a crane at the edge), an open quay terrace on the left for the crew |
+| `assets/images/ui/title-logo-v3.webp` | 1479 × 655, transparent, lossless | Figma AI on green, keyed (Pillow) | the title sign: "BRIDGE BUILDER" in steel-plate slab letters on a riveted navy girder with a hazard band, under a camelback truss; dropped onto the deck by js/screens/title-sign.js |
+| `assets/images/ui/play-button-v3.webp` | 572 × 586, transparent, lossless | Figma AI on green, keyed (Pillow) | Play: a simple safety-yellow disc with a navy play triangle, a thin navy edge and a pressable lip; icon only, no text, no ring, no bolts |
 | `assets/images/crew/title/{wrench,radio,builder}.webp` | ~430-500 × ~910, transparent, lossless | one Figma AI sheet of the trio on magenta, keyed and cut | the title crew on the terrace, facing the viewer, with soft contact shadows (CSS) |
 | `assets/images/workshop/worktable.webp` | 1376 × 768, opaque, lossless | Gemini via Figma AI | the worktable under the blueprint (props at the edges, centre clear) |
 

@@ -48,13 +48,32 @@ function anglesDeg(vertices) {
   });
 }
 
-const nearlyEqualCm = (a, b) => Math.abs(a - b) <= EQUAL_CM_TOLERANCE;
+/** A length as the labels show it, in tenths of a cm (formatCm rounds the same way). */
+const shownTenths = (cm) => Math.round(cm * 10);
+/**
+ * Two sides are equal when their labels read the same (bug sheet L-06: 5, 5.04 and 7 cm read 5 / 5 / 7 cm, so the
+ * triangle IS isosceles), or when they differ by float noise only (a snap makes them equal to the pixel).
+ */
+const nearlyEqualCm = (a, b) => Math.abs(a - b) <= EQUAL_CM_TOLERANCE || shownTenths(a) === shownTenths(b);
+/**
+ * The sides in groups of equal ones: group[i] names side i's group. A side equal to one that is equal to a third is
+ * in their group too, so the number of groups is the number of different lengths on the labels.
+ */
+function sideGroups(cm) {
+  const group = [0, 1, 2];
+  for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
+    if (!nearlyEqualCm(cm[i], cm[j]) || group[i] === group[j]) continue;
+    const from = group[j];
+    for (let k = 0; k < 3; k += 1) if (group[k] === from) group[k] = group[i];
+  }
+  return group;
+}
 
-/** 'equilateral' | 'isosceles' (exactly two equal sides) | 'scalene', from side lengths in cm. */
+/** 'equilateral' | 'isosceles' (exactly two equal sides) | 'scalene', from side lengths in cm: as the labels read. */
 export function classifyBySides(cm) {
-  const pairs = [nearlyEqualCm(cm[0], cm[1]), nearlyEqualCm(cm[1], cm[2]), nearlyEqualCm(cm[2], cm[0])].filter(Boolean).length;
-  if (pairs >= 2) return 'equilateral';
-  if (pairs === 1) return 'isosceles';
+  const lengths = new Set(sideGroups(cm)).size;
+  if (lengths === 1) return 'equilateral';
+  if (lengths === 2) return 'isosceles';
   return 'scalene';
 }
 
@@ -67,16 +86,18 @@ export function classifyByAngles(deg) {
 }
 
 const EQUAL_DEG_TOLERANCE = 0.05;
+const SAME_CORNER_DEG = 1.2;       // two corners facing equal-reading sides read alike if this close (each stays within 1.6°)
 
 /**
  * The angles as shown, in whole degrees, as a learner checks them: they always add up to 180, equal angles
  * (an isosceles triangle's base angles) always show the same number, a right angle is 90 and nothing else
  * is. Of the whole-degree sets that keep those rules, the one closest to the true angles is shown.
+ * `same`: more pairs of corners to show equal (the corners facing sides that read equal).
  */
-export function displayDegrees(deg) {
+export function displayDegrees(deg, same = []) {
   const near = (d) => [Math.floor(d) - 1, Math.floor(d), Math.ceil(d), Math.ceil(d) + 1];
   const options = deg.map((d) => (Math.abs(d - 90) <= RIGHT_DEG_TOLERANCE ? [90] : [...new Set(near(d))].filter((v) => v > 0 && v !== 90)));
-  const pairs = [[0, 1], [1, 2], [0, 2]].filter(([i, j]) => Math.abs(deg[i] - deg[j]) < EQUAL_DEG_TOLERANCE);
+  const pairs = [...[[0, 1], [1, 2], [0, 2]].filter(([i, j]) => Math.abs(deg[i] - deg[j]) < EQUAL_DEG_TOLERANCE), ...same];
   let best = null;
   for (const a of options[0]) for (const b of options[1]) for (const c of options[2]) {
     const shown = [a, b, c];
@@ -93,17 +114,20 @@ export function measure(vertices, pxPerCm = PX_PER_CM) {
   const px = sideLengthsPx(vertices);
   const cm = px.map((value) => value / pxPerCm);
   const deg = anglesDeg(vertices);
-  const equalSides = cm.map((value, i) => others(i).some((j) => nearlyEqualCm(value, cm[j])));
+  const group = sideGroups(cm);
+  const sameAs = (i) => [0, 1, 2].filter((k) => group[k] === group[i]);
+  const equalSides = cm.map((value, i) => sameAs(i).length > 1);
+  // Side i joins corners i and i + 1, so it faces corner i + 2: corners facing sides that read equal show equal
+  // angles, when that is honest (a narrow shape's corners can differ by degrees while its sides round alike).
+  const sameCorners = [[0, 1], [1, 2], [0, 2]].filter(([i, j]) => group[i] === group[j])
+    .map(([i, j]) => [(i + 2) % 3, (j + 2) % 3]).filter(([i, j]) => Math.abs(deg[i] - deg[j]) < SAME_CORNER_DEG);
   const rightAt = deg.findIndex((value) => Math.abs(value - 90) <= RIGHT_DEG_TOLERANCE);
   const obtuseAt = deg.findIndex((value) => value > 90 + RIGHT_DEG_TOLERANCE);
   return {
     px, cm, deg, equalSides, rightAt, obtuseAt,
     // Lengths as shown: sides the lesson counts as equal (and ticks) always read the same number.
-    shownCm: cm.map((value, i) => {
-      const group = [i, ...others(i).filter((j) => nearlyEqualCm(value, cm[j]))];
-      return formatCm(group.reduce((sum, k) => sum + cm[k], 0) / group.length);
-    }),
-    shownDeg: displayDegrees(deg),
+    shownCm: cm.map((value, i) => formatCm(sameAs(i).reduce((sum, k) => sum + cm[k], 0) / sameAs(i).length)),
+    shownDeg: displayDegrees(deg, sameCorners),
     bySides: classifyBySides(cm),
     byAngles: classifyByAngles(deg),
   };
@@ -111,7 +135,7 @@ export function measure(vertices, pxPerCm = PX_PER_CM) {
 
 /** "5 cm" or "4.9 cm": one decimal, dropped when it is zero. */
 export function formatCm(cm) {
-  const rounded = Math.round(cm * 10) / 10;
+  const rounded = shownTenths(cm) / 10;
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} cm`;
 }
 

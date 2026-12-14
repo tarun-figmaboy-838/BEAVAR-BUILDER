@@ -1,19 +1,22 @@
 import { wait, prefersReducedMotion } from '../core/motion.js';
 import { burst } from '../learning/workshop-juice.js';
+import { createTitleSign } from './title-sign.js';
 
 const TITLE = 'Bridge Builder';
-const LOGO = 'assets/images/ui/title-logo.webp';   // Figma AI game logo: chunky gold letters, navy outline, on a navy truss girder
+/** Figma AI title sign: BRIDGE BUILDER in steel-plate slab letters on a riveted navy girder with a hazard band, under a
+ *  camelback truss. It rests on the bare deck (styles: .title-mark) and is dropped there by title-sign.js. */
+const LOGO = 'assets/images/ui/title-logo-v3.webp';
 /** The crew's art, each path written out in full (the game's dist build copies only images it finds named). */
 const CREW_ART = { wrench: 'assets/images/crew/title/wrench.webp', radio: 'assets/images/crew/title/radio.webp', builder: 'assets/images/crew/title/builder.webp' };
-export const TITLE_IMAGES = ['assets/images/background/title-site.webp', LOGO, 'assets/images/ui/play-button.webp', ...Object.values(CREW_ART)];
+export const TITLE_IMAGES = ['assets/images/background/title-site-v2.webp', LOGO, 'assets/images/ui/play-button-v3.webp', ...Object.values(CREW_ART)];
 
 /**
- * The start screen: the bridge site (Figma AI art in the game's look: a city canal under construction, navy truss
- * sections on a concrete deck with the middle slot still empty, and an open paved terrace on the near left quay). The
- * game logo sits in the sky, the round Play button at the foot of the screen; the crew stand on the terrace facing the
- * player, the builder in front waving hello. The tap unlocks sound
- * (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera pushes in on
- * the slot before the live scene (`startScreen`).
+ * The start screen: the bridge site before the bridge (Figma AI art in the game's look: a city canal under
+ * construction, three piers and a bare concrete deck with nothing on it yet, steel waiting on the far quay, and an open
+ * paved terrace on the near left quay). The title sign drops onto the deck with a clang, the round Play button sits at
+ * the foot of the screen; the crew stand on the terrace facing the player, the builder in front waving hello. The tap
+ * unlocks sound (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera
+ * pushes in on the deck before the live scene (`startScreen`).
  */
 /** The crew (Figma AI, one sheet so all three share one style), facing the player: stage px, feet on the terrace,
  *  sized to its perspective, posed like a group photo: the builder in front, the other two a step behind on either side
@@ -27,6 +30,7 @@ const CAST = [
 
 export function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
   let root = null;
+  let sign = null;
 
   function buildTitle() {
     const element = document.createElement('div');
@@ -37,7 +41,7 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
         <div class="title-scene__cast"></div>
       </div>
       <h1 class="title-mark" aria-label="${TITLE}">
-        <img class="title-mark__logo" src="${LOGO}" alt="" draggable="false">
+        <span class="title-mark__body"><img class="title-mark__logo" src="${LOGO}" alt="" draggable="false"></span>
       </h1>
       <button type="button" class="start-button" aria-label="Play"></button>`;
     const cast = element.querySelector('.title-scene__cast');
@@ -58,11 +62,16 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
       root = buildTitle();
       root.classList.add('is-entering');
       els.overlays.appendChild(root);
+      const mark = root.querySelector('.title-mark');
+      sign = createTitleSign({ markEl: mark, sceneEl: root, audio });
+      sign.drop({ delay: 300 });
+      mark.addEventListener('click', () => sign?.hop());
       const button = root.querySelector('.start-button');
       let pressed = false;
       button.addEventListener('click', async () => {
         if (pressed) return;
         pressed = true;
+        sign?.stop();
         audio.unlock();
         audio.play('playStart');
         audio.startMusic();
@@ -74,7 +83,7 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
         burst(root, at, { count: 28, spread: 200, up: 0.75, size: 1.25, duration: 1050, colors: ['#ffc83d', '#ffb000', '#ffe27a', '#ffffff', '#2d69ad'] });
         await wait(prefersReducedMotion() ? 0 : 420);
         audio.play('whoosh');
-        // The camera pushes in on the empty slot in the bridge, then the site cross-fades to the live scene.
+        // The camera pushes in on the bare deck (the sign steps aside), then the site cross-fades to the live scene.
         root.classList.remove('is-entering');
         void root.offsetWidth;
         root.classList.add('is-pushing');
@@ -84,12 +93,16 @@ export function createTitleScreen({ els, audio, voice, camera, builder, screenMa
         stopCast();
         root?.remove();
         root = null;
-        screenManager.go(startScreen ?? 'meet-builder');
+        // Where Play goes (the opening, or a saved place to carry on from): asked now, at the tap.
+        const next = typeof startScreen === 'function' ? startScreen() : { name: startScreen ?? 'intro' };
+        screenManager.go(next.name, next.payload);
       });
-      setTimeout(() => root?.classList.remove('is-entering'), 1400);
+      setTimeout(() => root?.classList.remove('is-entering'), 2000);
       button.focus({ preventScroll: true });
     },
     async exit() {
+      sign?.stop();
+      sign = null;
       if (!root) return;
       root.classList.add('is-leaving');
       await wait(400);

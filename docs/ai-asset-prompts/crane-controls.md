@@ -1,43 +1,30 @@
-# Crane controls: asset prompts
+# Crane controls: asset prompt
 
-The arrow pad art was generated with Figma AI (Figma MCP `generate_image`, file `0s4piKMIWWC06V7BAFAp3T`) on a flat
-magenta background, keyed out and cropped in code. Gemini (direct) and Magnific were **not connected**; the
-Magnific brief below is ready for when it is.
+All four control caps come from one Figma AI image (`generate_image`, gpt-image-2.5-flare, 1024 x 1024, on flat
+magenta), keyed out and cut square in code (each 336 x 336, transparent). The icons and words on them are drawn
+live in code (js/core/control-art.js), white with a navy outline.
 
-| File (assets/images/kit) | Size | Transparent | Used at (stage px) |
+| File (assets/images/ui) | Cap colour | Used for | Drawn at (stage px) |
 | --- | --- | --- | --- |
-| `dpad-plate.png` | 640 × 640 | yes | 327 × 327 |
-| `key-up.png`, `key-right.png`, `key-down.png`, `key-left.png` | 256 × 256 each (key art 90.7 % of the tile) | yes | 95 × 95 |
-| `btn-pick.png`, `btn-drop.png` (existing kit art) | 487 × 538, 463 × 535 (6 % clear margin, 12 % below) | yes | 108 px (PICK), 210 px (DROP) |
+| `ctl-key-yellow.png` | yellow | the four direction keys | 124 |
+| `ctl-action-orange.png` | orange | PICK, and DROP before the frame is on its spot | 216 |
+| `ctl-action-green.png` | green | DROP when the frame stands on the spot | 216 |
+| `ctl-action-grey.png` | grey, sunk | the action key while it can do nothing | 216 |
 
-## Arrow keys (one sheet, sliced into four files)
+On every cap the face (above the lip) is centred at 46 % of the art's height (`FACE_Y`).
 
-> 2D mobile game UI sprite sheet: exactly 4 separate square arcade control keys in ONE horizontal row, evenly
-> spaced with wide gaps, all exactly the same size, seen straight from the front (flat, no perspective). Each
-> key: a chunky rounded-square button, glossy bright warm yellow top face with a soft highlight near its top
-> edge, a thick darker amber-orange bottom lip giving it 3D thickness, a crisp dark navy outline. On each key
-> one bold rounded dark navy chevron arrow, centred: key 1 arrow points UP, key 2 RIGHT, key 3 DOWN, key 4 LEFT.
-> Same lighting from the top on all four keys. Polished cartoon construction-game style matching a yellow tower
-> crane. Isolated on a perfectly flat solid pure magenta background (#FF00FF), nothing touching the edges, no
-> text, no letters, no shadows on the background.
+## Prompt
 
-## Pad plate
-
-> 2D mobile game UI element, seen straight from the front (flat, no perspective): an empty directional-pad base
-> plate shaped like a plus sign (a cross with four equal rounded arms), made of dark navy painted steel with a
-> soft top highlight, a thin bright yellow rim around the whole outline, a dark navy outer keyline, four small
-> silver bolt heads in the four inner corners of the cross, and a round recessed dark socket in the exact
-> centre. No buttons, no arrows, no text. Polished cartoon construction-game style matching a yellow tower
-> crane, clean and simple. Isolated, centred, on a perfectly flat solid pure magenta background (#FF00FF),
-> wide empty margin, nothing touching the edges.
-
-## Magnific (not connected): upscale only, after the art is final
-
-Input: each file above. Output: 2× the input size, PNG with the alpha channel kept.
-
-> Upscale 2×, preserve the exact geometry, proportions, outline thickness, arrow shapes and colours. Sharpen
-> edges and the glossy highlight only. Do not add texture, text, glow, shadows or new elements. Keep the
-> background fully transparent.
-
-Quality check before use: same perspective (flat, front-on), no text or watermark, transparent background,
-no new glow, arrow shapes unchanged, palette matches the crane (warm yellow, amber lip, navy).
+> Mobile game UI asset sheet: a 2 by 2 grid of four separate, identical-shape, large round push buttons, each
+> centred in its own quarter of the image with wide empty space around it, on a perfectly flat solid pure magenta
+> (#FF00FF) background with no gradient, no floor, no cast shadow on the background. Stylized 3D cartoon render in
+> the style of a premium animated-film kids' game, toy-like and chunky. Each button is seen straight from the
+> front: a glossy domed circular cap with a smooth vertical gradient (lighter at the top, richer at the bottom), a
+> big soft white gloss highlight shaped like a wide pill across the upper third, a thick darker lip of the same hue
+> showing as a band under the lower edge so the button looks raised and pushable, and a thick clean deep navy
+> (#14305c) outline around the whole button including the lip. Completely blank faces: no text, no letters, no
+> icons, no symbols. No bezel, no ring, no frame, no bolts, no screws, no rim decoration. Top-left button: sunny
+> construction yellow (#FFC21A) with an orange-amber lip. Top-right button: bright tangerine orange (#FF7A1A) with
+> a deep red-orange lip. Bottom-left button: fresh bright green (#3CCB4A) with a deep green lip. Bottom-right
+> button: flat matte cool grey (#A3ACB8), pressed down low with only a very thin lip and no gloss highlight,
+> looking disabled.

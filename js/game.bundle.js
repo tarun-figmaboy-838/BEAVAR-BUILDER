@@ -170,8 +170,8 @@ const OPTION_GROUPS = Object.freeze({
 const LEVELS = Object.freeze([
   Object.freeze({
     id: 1,
-    instruction: 'Choose a triangle with exactly 2 equal sides.',
-    focus: 'exactly 2 equal sides',   // key words, shown in the highlight colour
+    instruction: 'Choose the isosceles triangle.',
+    focus: 'isosceles',   // key words, shown in the highlight colour
     optionGroup: 'sides',
     correctTriangleId: 'isosceles',
     rule: 'exactlyTwoEqualSides',
@@ -315,11 +315,12 @@ function createGameLoop() {
 __define('js/core/asset-loader.js', function () {
 /**
  * Preloads raster assets before they are needed. Optional assets may be missing (documented hooks).
- * A request that stalls (slow or flaky mobile data) never holds the game: after `timeoutMs` it is asked for once
- * more, and if it is still not here after a second wait it is let go (counted as `late`; the browser keeps
- * fetching it and the picture appears when it lands). A failed request is retried once before it counts as missing.
+ * A picture that is slow (slow or flaky mobile data) never holds the game: after `waitMs` it is let go (counted as
+ * `late`; the browser keeps fetching it and the picture appears when it lands). It is never asked for a second time
+ * while it is still coming: on Slow 4G that doubled the download (measured 19.6 MB instead of 10 MB) and the page's
+ * own <img> would not have used the copy anyway. A request that fails is asked for once more before it counts as missing.
  */
-function preloadImages(entries, onProgress, { timeoutMs = 9000 } = {}) {
+function preloadImages(entries, onProgress, { waitMs = 18000 } = {}) {
   const loaded = new Set();
   const missing = new Set();
   const late = new Set();
@@ -346,11 +347,10 @@ function preloadImages(entries, onProgress, { timeoutMs = 9000 } = {}) {
         image.decoding = 'async';
         image.onload = () => done('ok');
         image.onerror = () => (tries < 2 ? attempt() : done('missing'));
-        clearTimeout(timer);
-        timer = setTimeout(() => (tries < 2 ? attempt() : done('late')), timeoutMs);
-        // a retry asks afresh (the same address would wait on the stalled request)
+        // after a failure the second request asks afresh (the browser may hold on to the failed answer)
         image.src = tries > 1 ? `${src}${src.includes('?') ? '&' : '?'}retry=1` : src;
       };
+      timer = setTimeout(() => done('late'), waitMs);
       attempt();
     })
   );
@@ -805,6 +805,41 @@ const SOUNDS = {
       tone({ t0, type: 'square', freq: pitch, freqEnd: pitch * 0.94, duration: 0.18, gain: 0.07, release: 0.16 });
       tone({ t0, type: 'sine', freq: pitch * 2.7, duration: 0.22, gain: 0.04, release: 0.2 });
       tone({ t0, type: 'sine', freq: 140, freqEnd: 80, duration: 0.09, gain: 0.22 });
+    },
+  },
+  /* ---- The title sign set down on the deck (js/screens/title-sign.js) ---- */
+  /** A cartoon slide whistle falling (options.seconds long). */
+  signFall: {
+    minInterval: 0.3,
+    play: ({ tone, t0, options }) => {
+      const seconds = options?.seconds ?? 0.48;
+      tone({ t0, type: 'sine', freq: 1750, freqEnd: 400, duration: seconds, gain: 0.075, attack: 0.03, release: 0.07 });
+      tone({ t0, type: 'triangle', freq: 3500, freqEnd: 800, duration: seconds, gain: 0.012, attack: 0.03, release: 0.07 });   // the breathy edge
+    },
+  },
+  /** A steel girder slammed down on concrete (options.size 0..1): a heavy thud, a ringing clang, grit. */
+  signClang: {
+    loud: true,
+    minInterval: 0.08,
+    play: ({ tone, noise, t0, options }) => {
+      const size = options?.size ?? 1;
+      tone({ t0, type: 'sine', freq: 120, freqEnd: 50, duration: 0.24, gain: 0.32 * size, release: 0.2 });
+      noise({ t0, duration: 0.07, gain: 0.24 * size, filter: 'lowpass', freq: 900 });
+      // inharmonic partials ring like a struck beam; a smaller hit rings higher and shorter
+      [[300, 0.95], [518, 0.75], [842, 0.55], [1287, 0.38], [1861, 0.24]].forEach(([freq, seconds]) => {
+        tone({ t0, type: 'sine', freq: freq * (1.08 - 0.08 * size), duration: seconds * (0.55 + 0.45 * size), gain: 0.05 * size, release: seconds * 0.85 });
+      });
+      noise({ t0: t0 + 0.02, duration: 0.12 + 0.2 * size, gain: 0.05 * size, filter: 'bandpass', freq: 3200, q: 0.8, release: 0.18 });
+    },
+  },
+  /** Loose bolts rattling as the sign rocks still. */
+  signRattle: {
+    minInterval: 0.3,
+    play: ({ tone, noise, t0 }) => {
+      [0, 0.1, 0.21, 0.3, 0.38].forEach((dt, i) => {
+        noise({ t0: t0 + dt, duration: 0.025, gain: 0.06 - i * 0.009, filter: 'bandpass', freq: 3800 + (i % 2) * 900, q: 2 });
+        tone({ t0: t0 + dt, type: 'square', freq: 2100 + (i % 2) * 380, duration: 0.03, gain: 0.014 - i * 0.002 });
+      });
     },
   },
   ding: {
@@ -1381,6 +1416,10 @@ const VO_DIR = 'assets/audio/vo/';
 /** A twentieth of a second of silence: unlocks audio on tablets without ever sounding a real line. */
 const SILENT_CLIP = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 const WORDS_PER_SECOND = 2.6;
+/** How long a clip may take to start (or to go on after a stall) before its line goes on without it. */
+const CLIP_LOAD_LIMIT_MS = 5000;
+/** Slack after the end of a playing clip before it counts as stuck. */
+const CLIP_END_SLACK_MS = 1200;
 const PREFERRED_SPEECH_LANGS = ['en-IN', 'en-GB', 'en-US', 'en'];
 
 function normalize(text) {
@@ -1459,22 +1498,43 @@ function createVoiceManager({ audio }) {
         clearTimeout(watchdog);
         onStart();                 // never leave a caption waiting for a voice that did not come
         if (myToken === token) {
-          element.onplaying = element.onended = element.onerror = null;
+          element.onplaying = element.onended = element.onerror = element.onwaiting = null;
+          try {
+            element.pause();       // a clip let go (late, or stuck) must not sound later over the next line
+          } catch {
+            /* nothing to pause */
+          }
           audio.duck(false);
           settleCurrent = null;
         }
         resolve(spoke);
       };
+      // Two clocks, not one (bug sheet A-04). Loading gets its own limit, so a slow clip is never cut short at the end
+      // for the time it spent arriving; once it plays, the limit is what is left of it. Only a clip that does not
+      // come (or stops mid-way) is let go, and its line is then shown at a reading pace.
+      const waitForSound = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => finish(started), CLIP_LOAD_LIMIT_MS);
+      };
+      const untilEnd = () => {
+        clearTimeout(watchdog);
+        const left = Math.max(0, clip.seconds - (element.currentTime || 0)) / rate;
+        watchdog = setTimeout(() => finish(true), left * 1000 + CLIP_END_SLACK_MS);
+      };
       settleCurrent = () => finish(started);
       element.onplaying = () => {
         if (myToken !== token) return;
-        started = true;
-        onStart();
-        audio.duck(true);
+        if (!started) {
+          started = true;
+          onStart();
+          audio.duck(true);
+        }
+        untilEnd();
       };
+      element.onwaiting = () => myToken === token && waitForSound();
       element.onended = () => myToken === token && finish(true);
       element.onerror = () => myToken === token && finish(started);
-      watchdog = setTimeout(() => finish(started), (clip.seconds / rate) * 1000 + 900);
+      waitForSound();
       try {
         element.src = sourceFor(clip);
         element.playbackRate = rate;
@@ -1567,7 +1627,7 @@ function createVoiceManager({ audio }) {
       settleCurrent = null;
       token += 1;
       if (element) {
-        element.onplaying = element.onended = element.onerror = null;
+        element.onplaying = element.onended = element.onerror = element.onwaiting = null;
         try {
           element.pause();
         } catch {
@@ -1942,57 +2002,163 @@ function createCameraController({ worldEl, shakeEl, screenFixedEl }) {
 }
   return { createCameraController };
 });
-__define('js/core/pad-plate.js', function () {
+__define('js/data/copy.js', function () {
 /**
- * The crane controls' art: the direction pad's rendered steel panel, the keys' arrow and the action key's claw icons
- * (the icons and labels stay live vector/text over the rendered buttons).
- * Geometry (stage px): the pad is SIZE square, each arm ARM wide, so every key (KEY px) sits in its arm with an even margin, KEY_OFFSET from the centre.
+ * Every learner-facing string. All wording comes from the source deck
+ * ("Untitled presentation.pdf", pages 3-19); nothing academic is invented here.
  */
-const PAD = Object.freeze({
-  SIZE: 360,
-  ARM: 94,              // the inner well of each arm, inside the navy rim
-  KEY: 84,
-  KEY_OFFSET: 104,      // key centre from the pad centre: the cap centred in its arm's well
-  HUB: 34,              // hub radius
-  OUTER_RADIUS: 24,     // rounded outer corners
-  INNER_RADIUS: 16,     // filleted inside corners
+const COPY = Object.freeze({
+  title: {
+    eyebrow: 'TRIANGLES',
+    headline: 'BRIDGE BUILDER',
+    subline: 'Help the builder choose the right frames.',
+    start: 'Start',
+  },
+  screens: {
+    howToPlay: {
+      code: 'G0.3',
+      title: 'How to Play',
+      intro: 'Use the crane to pick the triangle we need and place it on the bridge.',
+      steps: ['Move the crane', 'Pick the triangle', 'Place it on the bridge'],
+      cta: "Let's do a practice round first!",
+    },
+  },
+  builderName: 'Builder',
+  completion: {
+    banner: 'Excellent work! Our bridge is complete.',
+    headline: 'BRIDGE BUILT!',
+    subline: 'Great work, Engineer!',
+    builderLine: 'The bridge is complete! Now the people of both towns can visit each other!',
+    badge: 'AMAZING JOB!',
+    replay: 'Build it again',
+  },
+  controls: {
+    title: 'CRANE CONTROLS',
+    pick: 'PICK',
+    drop: 'DROP',
+    /** What a screen reader says for each control: the keys by what they do to the hook, the action by its state. */
+    aria: {
+      region: 'Crane controls',
+      pad: 'Move the hook',
+      up: 'Raise the hook',
+      down: 'Lower the hook',
+      left: 'Move the hook left',
+      right: 'Move the hook right',
+      pick: 'Pick up the frame under the hook',
+      pickOff: 'Pick up a frame: first move the hook over a frame and lower it',
+      drop: 'Drop the frame here',
+      dropReady: 'Drop the frame on the glowing spot',
+      keyboard: 'Keyboard: the arrow keys or W, A, S, D move the hook. Space picks up or drops.',
+    },
+  },
+  /** One short line for the step the learner is on. It appears on the task strip only when they have stayed on a
+   *  step for a while, or pressed the action button before it could do anything. */
+  hints: {
+    position: 'Move the hook over a frame.',
+    lower: 'Lower the hook onto the frame.',
+    raise: 'Raise the hook above the frame.',
+    pick: 'Press PICK to lift this frame.',
+    align: 'Move the frame over the glowing spot.',
+    lowerFrame: 'Lower the frame onto the deck.',
+    drop: 'Press DROP to place the frame.',
+    missed: 'That was not on the spot. Line the frame up with the glowing spot, then press DROP.',
+  },
+  feedback: {
+    correct: 'Great choice!',
+    incorrect: 'That frame does not fit.',
+    /** Why a frame is not the one asked for, from its own measurements: what this frame shows (by its kind)… */
+    observe: {
+      equilateral: ([a]) => `All three sides are ${a}.`,
+      isosceles: (labels) => {
+        const equal = labels.find((label, i) => labels.indexOf(label) !== i);
+        const other = labels.find((label) => label !== equal);
+        return `Two sides are ${equal} and one is ${other}.`;
+      },
+      scalene: ([a, b, c]) => `The sides are ${a}, ${b} and ${c}: all different.`,
+      acute: ([a, b, c]) => `The angles are ${a}, ${b} and ${c}: all smaller than 90°.`,
+      right: () => 'This triangle has a 90° angle.',
+      obtuse: (labels) => `This triangle has an angle of ${labels.reduce((big, label) => (parseFloat(label) > parseFloat(big) ? label : big))}: greater than 90°.`,
+    },
+    /** …and what the task needs (by the kind it asks for). */
+    need: {
+      isosceles: 'We need exactly two equal sides.',
+      equilateral: 'We need three equal sides.',
+      scalene: 'We need three different sides.',
+      acute: 'We need every angle smaller than 90°.',
+      right: 'We need one 90° angle.',
+      obtuse: 'We need one angle greater than 90°.',
+    },
+  },
+  frames: {
+    /** A frame's accessible description: its place in the row and the measurements written on it. */
+    describe: (number, evidence) => `Frame ${number}: ${evidence.property === 'sides' ? 'sides' : 'angles'} ${evidence.labels.slice(0, 2).join(', ')} and ${evidence.labels[2]}`,
+  },
+  progress: (current, total) => `Task ${current} of ${total}`,
 });
+  return { COPY };
+});
+__define('js/core/control-art.js', function () {
+/**
+ * The crane controls' art: one family of chunky glossy round push buttons (Figma AI, assets/images/ui/ctl-*.png:
+ * a domed cap lit from the top, a darker lip under it, a navy outline), with the icons drawn live on top as white
+ * shapes with a navy outline, so they read on every cap colour and in every state.
+ *   ctl-key-yellow     the four direction keys
+ *   ctl-action-orange  PICK, and DROP while the frame is not yet on its spot
+ *   ctl-action-green   DROP when the frame stands on the spot (ready)
+ *   ctl-action-grey    the action key while there is nothing it can do
+ * On every cap the face (the part above the lip) is centred at FACE_Y of the art's height: icons sit there.
+ */
+const CONTROL_ART = Object.freeze({
+  key: 'assets/images/ui/ctl-key-yellow.png',
+  action: 'assets/images/ui/ctl-action-orange.png',
+  ready: 'assets/images/ui/ctl-action-green.png',
+  off: 'assets/images/ui/ctl-action-grey.png',
+});
+const FACE_Y = 0.46;
 
-/** The direction pad's panel: a rendered graphite steel cross with a navy bevelled rim (assets/images/ui). Its arms
- *  hold the keys with an even margin; its shadow is a CSS drop-shadow on the element that holds it. */
-const PAD_PLATE_SRC = 'assets/images/ui/dpad-plate.png';
-function padPlateArt() {
-  return `<img src="${PAD_PLATE_SRC}" alt="" draggable="false" aria-hidden="true">`;
+/** An outlined icon: each shape twice, a wide navy edge under the white face. */
+function outlined(viewBox, shapes) {
+  return `<svg viewBox="${viewBox}" aria-hidden="true" focusable="false">
+    <g class="ctl-icon__edge">${shapes}</g><g class="ctl-icon__face">${shapes}</g></svg>`;
 }
 
 /** A key's arrow (points up; CSS turns it for the other keys). */
-const ARROW_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 6 33 20H25V33H15V20H7Z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+const ARROW_ICON = outlined('0 0 40 40', '<path d="M20 5 34 19.5H26V34H14V19.5H6Z"/>');
 
-/** The action key's icons: PICK, the claw closed on a frame; DROP, the claw open and the frame going down. */
-const CLAW_HEAD = '<path d="M24 3v9"/><rect x="16" y="12" width="16" height="7" rx="2" fill="currentColor"/>';
-const CLAW_ICONS = Object.freeze({
-  pick: `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${CLAW_HEAD}<path d="M19 19c-7 5-7 13 0 18"/><path d="M29 19c7 5 7 13 0 18"/><path d="M24 25l5 9H19Z" stroke-width="3"/></g></svg>`,
-  drop: `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${CLAW_HEAD}<path d="M19 19c-8 2-11 8-10 14"/><path d="M29 19c8 2 11 8 10 14"/><path d="M24 32l6 10H18Z" stroke-width="3"/></g></svg>`,
+/**
+ * The action key's icons. PICK: the crane's hook. DROP: the "put it down" arrow, a line arrow coming down onto
+ * the deck; the deck line, `.icon-deck`, is drawn only while DROP is ready, so that state is told by more than
+ * its colour. A line arrow, never the DOWN key's solid one: DOWN lowers the hook, DROP lets the frame go.
+ */
+const ACTION_ICONS = Object.freeze({
+  pick: outlined('0 0 48 48', '<circle class="ctl-icon__line" cx="27" cy="7" r="4.5"/><path class="ctl-icon__line" d="M27 11.5v19a9.5 9.5 0 0 1-19 0v-5"/>'),
+  drop: outlined('0 0 48 48', '<path class="ctl-icon__line" d="M24 5v27M13.5 22 24 32.5 34.5 22"/><path class="ctl-icon__line icon-deck" d="M8.5 42.5h31"/>'),
 });
-  return { PAD, PAD_PLATE_SRC, padPlateArt, ARROW_ICON, CLAW_ICONS };
+  return { CONTROL_ART, FACE_Y, ARROW_ICON, ACTION_ICONS };
 });
 __define('js/core/input-manager.js', function () {
 const { CONTROLS_LAYOUT } = __require('js/data/layout.js');
-const { padPlateArt, ARROW_ICON, CLAW_ICONS } = __require('js/core/pad-plate.js');
+const { COPY } = __require('js/data/copy.js');
+const { ARROW_ICON, ACTION_ICONS } = __require('js/core/control-art.js');
 /**
  * Crane controls.
- *   Pad (bottom-left): four direction keys. LEFT / RIGHT move the trolley along the jib; UP raises the claw,
- *   DOWN lowers it (it stops on whatever is below it). Each key is its own button
- *   with its own pressed state: pressing one never animates another key, the panel, or the action button.
+ *   Pad (bottom-left): four round direction keys in a cross. LEFT / RIGHT move the trolley along the jib; UP
+ *   raises the claw, DOWN lowers it (it stops on whatever is below it). Each key is its own button with its own
+ *   pressed state: pressing one never animates another key or the action button.
  *   Tap = a small nudge (the direction is held at least `tapMs`), hold = continuous travel, release = the
  *   crane brakes smoothly (its own inertia).
- *   Action button (bottom-right): reads PICK while the hook is empty (usable only with the claw lowered onto a
- *   frame) and flips over to DROP once a frame is on the hook (usable only with it lowered onto the spot).
- *   It is a real `disabled` button whenever its action is not possible.
+ *   Action button (bottom-right), four states, each told apart by more than its colour:
+ *     off            grey cap, sunk: the hook is not on a frame yet (pressing it shows what to do first)
+ *     PICK           orange cap, raised, the hook icon: the hook is on a frame
+ *     DROP           orange cap, a frame-coming-down icon: it can be let go anywhere over the bridge (it falls)
+ *     DROP, ready    green cap, lifted, a deck line under the frame: the frame stands on the spot
+ *   It flips over between PICK and DROP. While its action is not possible it stays focusable and says why
+ *   (`aria-disabled`, a label that names the missing step), instead of being a dead control.
  * Keyboard: arrows / WASD press the matching key; Space (or Enter) presses the action button.
- * Emits intent only ('axis', 'pick', 'drop'); the level engine decides what is legal.
+ * Emits intent only ('axis', 'pick', 'drop', and 'blocked' for a press that could do nothing); the level engine
+ * decides what is legal.
  */
-const ACTION_LABELS = { pick: 'Pick the triangle', drop: 'Drop the triangle on the bridge' };
+const ARIA = COPY.controls.aria;
 const KEY_TO_DIRECTION = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
@@ -2003,14 +2169,27 @@ const DIRECTIONS = ['up', 'right', 'down', 'left'];
 
 function createInputManager({ controlsEl, audio }) {
   const padEl = controlsEl.querySelector('#dpad');
-  padEl.querySelector('.dpad__plate').innerHTML = padPlateArt();          // the panel, fitted to its keys
   padEl.querySelectorAll('.dpad__cap').forEach((cap) => { cap.innerHTML = ARROW_ICON; });
   const keyEls = Object.fromEntries(DIRECTIONS.map((direction) => [direction, padEl.querySelector(`.dpad__key[data-direction="${direction}"]`)]));
   const actionButton = controlsEl.querySelector('#action-button');
-  actionButton.querySelectorAll('.action-disc').forEach((disc) => disc.insertAdjacentHTML('afterbegin', CLAW_ICONS[disc.dataset.icon]));
+  actionButton.querySelectorAll('.action-disc').forEach((disc) => {
+    disc.insertAdjacentHTML('afterbegin', ACTION_ICONS[disc.dataset.icon]);
+    disc.querySelector('.action-disc__label').textContent = COPY.controls[disc.dataset.icon];
+  });
+  // Every label comes from the copy table: the keys are named by what they do to the hook.
+  controlsEl.setAttribute('aria-label', ARIA.region);
+  padEl.setAttribute('aria-label', ARIA.pad);
+  for (const direction of DIRECTIONS) keyEls[direction].setAttribute('aria-label', ARIA[direction]);
+  const help = document.createElement('p');
+  help.id = 'controls-help';
+  help.className = 'visually-hidden';
+  help.textContent = ARIA.keyboard;
+  controlsEl.appendChild(help);
+  controlsEl.setAttribute('aria-describedby', help.id);
   const sounds = { pick: 'pickPress', drop: 'dropPress' };
   let actionMode = 'pick';
   let actionEnabled = false;
+  let actionReady = false;
   const held = Object.fromEntries(DIRECTIONS.map((direction) => [direction, null]));   // per key: { since, source } while held
   const releaseTimers = {};
   const listeners = new Map();
@@ -2089,17 +2268,26 @@ function createInputManager({ controlsEl, audio }) {
     keyEl.addEventListener('click', (event) => event.preventDefault());    // movement is press-and-hold, never a click
   }
 
+  /** One press: the action if it is possible now; otherwise a small refusal (the engine then says what to do). */
   function fireAction() {
+    if (!actionEnabled) {
+      actionButton.classList.remove('is-refusing');
+      void actionButton.offsetWidth;
+      actionButton.classList.add('is-refusing');
+      setTimeout(() => actionButton.classList.remove('is-refusing'), 320);
+      emit('blocked', actionMode);
+      return;
+    }
     audio.play(sounds[actionMode]);
     emit(actionMode);
   }
 
-  actionButton.addEventListener('pointerdown', () => { if (!actionButton.disabled) actionButton.classList.add('is-pressed'); });
+  actionButton.addEventListener('pointerdown', () => { if (actionEnabled) actionButton.classList.add('is-pressed'); });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
     actionButton.addEventListener(type, () => actionButton.classList.remove('is-pressed'));
   }
   actionButton.addEventListener('click', () => {
-    if (enabled && !actionButton.disabled) fireAction();
+    if (enabled) fireAction();
   });
 
   window.addEventListener('keydown', (event) => {
@@ -2118,9 +2306,10 @@ function createInputManager({ controlsEl, audio }) {
       if (focusedButton && (event.code === 'Enter' || focusedButton.classList.contains('cta-button'))) return;
       if (!enabled) return;
       event.preventDefault();
-      if (!actionEnabled) return;
-      actionButton.classList.add('is-pressed');
-      setTimeout(() => actionButton.classList.remove('is-pressed'), 150);
+      if (actionEnabled) {
+        actionButton.classList.add('is-pressed');
+        setTimeout(() => actionButton.classList.remove('is-pressed'), 150);
+      }
       fireAction();
     }
   });
@@ -2131,24 +2320,34 @@ function createInputManager({ controlsEl, audio }) {
   });
   window.addEventListener('blur', releaseAll);
 
-  /** mode 'pick' | 'drop' (the button flips over when it changes); `usable` enables the real button, with one
-   *  small activation pop when it becomes usable (never a loop). */
-  function setAction(mode, usable) {
+  /** One small activation pop (never a loop) when the button becomes usable, or DROP becomes ready. */
+  function pop() {
+    actionButton.classList.remove('is-ready');
+    void actionButton.offsetWidth;
+    actionButton.classList.add('is-ready');
+    setTimeout(() => actionButton.classList.remove('is-ready'), 600);
+  }
+
+  /**
+   * mode 'pick' | 'drop' (the button flips over when it changes); `usable`: pressing it does its action now;
+   * `ready` (DROP only): the frame stands on the spot, so the press places it instead of letting it fall.
+   */
+  function setAction(mode, usable, ready = false) {
     if (mode && mode !== actionMode) {
       actionMode = mode;
       actionButton.dataset.mode = mode;
-      actionButton.setAttribute('aria-label', ACTION_LABELS[mode]);
     }
-    const became = usable && actionButton.disabled;
+    const wasEnabled = actionEnabled;
+    const wasReady = actionReady;
     actionEnabled = Boolean(usable);
-    actionButton.disabled = !actionEnabled;
+    actionReady = actionEnabled && actionMode === 'drop' && Boolean(ready);
+    actionButton.setAttribute('aria-disabled', String(!actionEnabled));
+    actionButton.dataset.ready = String(actionReady);
+    actionButton.setAttribute('aria-label', actionMode === 'pick'
+      ? (actionEnabled ? ARIA.pick : ARIA.pickOff)
+      : (actionReady ? ARIA.dropReady : ARIA.drop));
     if (!actionEnabled) actionButton.classList.remove('is-pressed');
-    if (became) {
-      actionButton.classList.remove('is-ready');
-      void actionButton.offsetWidth;
-      actionButton.classList.add('is-ready');
-      setTimeout(() => actionButton.classList.remove('is-ready'), 600);
-    }
+    if ((actionEnabled && !wasEnabled) || (actionReady && !wasReady)) pop();
   }
 
   return {
@@ -2163,8 +2362,8 @@ function createInputManager({ controlsEl, audio }) {
       for (const keyEl of Object.values(keyEls)) keyEl.setAttribute('aria-disabled', String(!enabled));
       if (!enabled) releaseAll();
     },
-    setActionState({ mode, enabled: usable }) {
-      setAction(mode, usable);
+    setActionState({ mode, enabled: usable, ready = false }) {
+      setAction(mode, usable, ready);
     },
     isActionAvailable(action) {
       return actionEnabled && actionMode === action;
@@ -2182,7 +2381,7 @@ function createInputManager({ controlsEl, audio }) {
       publishAxis();
     },
     async demoPress(action) {
-      setAction(action, true);
+      setAction(action, true, action === 'drop');
       actionButton.classList.add('is-pressed');
       audio.play(sounds[action]);
       await new Promise((resolve) => setTimeout(resolve, 180));
@@ -2556,14 +2755,14 @@ const TRANSITIONS = Object.freeze({
   [S.LOWERING_TO_PICK]: [S.GRABBING, S.LOCKED],
   [S.GRABBING]: [S.LIFTING_TRIANGLE, S.LOCKED],
   [S.LIFTING_TRIANGLE]: [S.CARRYING, S.LOCKED],
-  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.LOCKED],
+  [S.CARRYING]: [S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RELEASING, S.LOCKED],
   [S.TRANSPORTING_DEPTH]: [S.CARRYING, S.LOCKED],
   [S.ALIGNING_WITH_BRIDGE]: [S.LOWERING_TO_PLACE, S.LOCKED],
   [S.LOWERING_TO_PLACE]: [S.RELEASING, S.LOCKED],
   [S.RELEASING]: [S.RETURNING, S.LOCKED],
   [S.RETURNING]: [S.IDLE, S.LOCKED],
   // Scripted sequences (and the how-to demonstration) start from a locked crane.
-  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RETURNING],
+  [S.LOCKED]: [S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING, S.LOWERING_TO_PICK, S.TRANSPORTING_DEPTH, S.ALIGNING_WITH_BRIDGE, S.RELEASING, S.RETURNING],
 });
 
 const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CARRYING]);
@@ -2571,7 +2770,6 @@ const DRIVABLE_STATES = new Set([S.IDLE, S.MOVING, S.ALIGNED_WITH_TRIANGLE, S.CA
 const MAX_SWAY_DEG = 7;
 const LIFT_CLEARANCE = 70;      // after a pick the frame hangs this far above the yard plate: clearly off it
 const DEPTH_TRAVEL_MS = 1900;   // the move from the yard (z 0) to the bridge (z 1)
-const RESTING_PX = 10;          // the claw counts as lowered onto what is below it within this distance
 /** The jib slews about the top of the tower (the mast's centre line, the jib's centre line). */
 const SLEW_PIVOT = Object.freeze({ x: 91.4, y: 56.5 });
 const RETURN_MS = 1250;
@@ -2786,7 +2984,7 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
       setState(S.CARRYING);
       return;
     }
-    const hover = hoverResolver(motion.x, carried, motion.depth) ?? {};
+    const hover = hoverResolver({ x: motion.x, y: motion.y, depth: motion.depth }) ?? {};
     const hoveredId = hover.option?.id ?? null;
     if (gameState.get().hoveredOptionId !== hoveredId) gameState.update({ hoveredOptionId: hoveredId });
     setState(hoveredId ? S.ALIGNED_WITH_TRIANGLE : isMoving ? S.MOVING : S.IDLE);
@@ -2973,14 +3171,12 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
     get isBusy() {
       return sequenceRunning || scriptedMotions > 0;
     },
-    /** The claw has been lowered onto what is below it (a frame's top in the yard, the deck at the bridge). */
-    get resting() {
-      return motion.y >= floor - RESTING_PX;
-    },
     setAxis(next) {
       axis.x = clamp(next.x, -1, 1);
       axis.y = clamp(next.y, -1, 1);
     },
+    /** resolver({ x, y (claw top), depth }) for the empty hook → { option }: the frame PICK would lift now
+     *  (placement-controller.js pickState). */
     setHoverResolver(resolver) {
       hoverResolver = resolver;
     },
@@ -3020,10 +3216,11 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
       render();
     },
 
-    /** PICK (the claw is down on the frame): open → centre on its top corner → close → squeeze → lift it clear. */
-    pickUp(option, { signal } = {}) {
+    /** PICK (the hook is over the frame's top corner, at `grab` on stage): open → centre on the corner → lower
+     *  onto it → close → squeeze → lift it clear. */
+    pickUp(option, { grab, signal } = {}) {
       return withSequence(async () => {
-        if (carried || !setState(S.LOWERING_TO_PICK)) return false;
+        if (carried || !grab || !setState(S.LOWERING_TO_PICK)) return false;
         audio.play('clawOpen');
         await claw.open();
         if (motion.depth > 0) {                                           // slew back over the yard first
@@ -3031,10 +3228,10 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
           await runScripted({ duration: 220, ease: easings.outCubic, signal, apply: (t) => { motion.depth = from * (1 - t); } });
           motion.depth = 0;
         }
-        await glideTo(option.grabStageX, { signal, duration: 220 });
+        await glideTo(grab.x, { signal, duration: 220 });
         await settleSway(signal);
         audio.play('winchDown');
-        await hoistTo(option.grabStageY - CRANE_LAYOUT.gripOffsetY + 6, { signal, ease: easings.outCubic });
+        await hoistTo(grab.y - CRANE_LAYOUT.gripOffsetY + 6, { signal, ease: easings.outCubic });
         setState(S.GRABBING);
         await wait(90, signal);
         audio.play('clawClose');
@@ -3058,7 +3255,8 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
     /**
      * After a pick: the load swings out over the bridge by itself. Lift (straight up off the yard), then the jib
      * slews into the scene (the load shrinks and recedes, its shadow crossing the water) and stops over the
-     * deck at the same x, ready for the player to line it up and lower it.
+     * deck at the same x, ready for the player to line it up and lower it. The frame keeps its size on the hook:
+     * it comes up to its panel's size only once it has been dropped on the spot (triangle-controller.js growInWorld).
      */
     carryToBridge({ signal, onPhase } = {}) {
       return withSequence(async () => {
@@ -3121,6 +3319,20 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
         const released = release();
         onPhase?.('release');
         return released;
+      });
+    },
+
+    /**
+     * DROP away from the spot: the claw opens where it is and lets the frame go (the level engine lets it fall).
+     * Resolves like placeOnSpot: { option, left, top, scale }, or null.
+     */
+    dropHere({ signal } = {}) {
+      return withSequence(async () => {
+        if (!carried || !setState(S.RELEASING)) return null;
+        await settleSway(signal, 160);
+        audio.play('clawOpen');
+        await claw.open();
+        return release();
       });
     },
 
@@ -3206,21 +3418,25 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
 __define('js/data/triangles.js', function () {
 /**
  * The option frames. Each task's correct frame is an exact small copy (a similar triangle) of the
- * bridge panel it fits (same shape, same orientation, only smaller), so after the drop it only grows
- * in place. Vertices are computed from the bridge geometry, in stage px at option size, first vertex =
+ * bridge panel it fits (same shape, same orientation, only smaller): once it has been dropped on its spot it
+ * comes up to the panel's own size where it stands, and only then is it fastened. Vertices are computed from the bridge geometry, in stage px at option size, first vertex =
  * the top corner the claw grabs. The maths tests classify these same numbers.
  *
- * `marks` are the PDF option cards' notation (pages 11-17), derived from the geometry:
- * tick marks for the side tasks, angle arcs and the right-angle square for the angle tasks.
- * They are not drawn (SHOW_PDF_MARKS = false): the frames read as plain steel girders, by request.
+ * One model for everything a frame says about itself (bug sheet C2-04): `evidence` holds the measurements
+ * written on the frame (side lengths in metres for the side tasks, angles in degrees for the angle tasks),
+ * `marks` the notation drawn with them (equal-side ticks, angle arcs, the right-angle square) and `kind` the
+ * classification the answer is checked against. All three are derived from the vertices, and the classification
+ * is read from the values as they are displayed, so a frame can never show numbers that contradict its answer.
+ * A frame never carries its type's name.
  */
 const { BRIDGE_GEOMETRY, stageById } = __require('js/data/bridge-geometry.js');
 const { LEVELS, OPTION_GROUPS } = __require('js/data/levels.js');
-const SHOW_PDF_MARKS = false;
+/** Measurements and notation on the yard frames (false: plain steel girders, as before the 14 Dec 2026 sheet). */
+const FRAME_EVIDENCE = true;
 
 const OPTION_BOX = Object.freeze({ width: 300, height: 210 });
-const EQUAL_TOLERANCE = 0.06;
-const RIGHT_TOLERANCE_DEG = 1;
+/** The bridge's scale: the big Warren triangles (bottom-chord panel B1-B2) are 8 m a side. */
+const PX_PER_METRE = Math.hypot(BRIDGE_GEOMETRY.nodes.B2[0] - BRIDGE_GEOMETRY.nodes.B1[0], BRIDGE_GEOMETRY.nodes.B2[1] - BRIDGE_GEOMETRY.nodes.B1[1]) / 8;
 
 const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -3234,9 +3450,41 @@ function cornerAngles(points) {
   });
 }
 
+/** Whole degrees that still add up to exactly 180 (the largest remainders get the spare degrees). */
+function wholeDegrees(angles) {
+  const floors = angles.map((a) => Math.floor(a + 1e-9));
+  let spare = 180 - floors.reduce((sum, a) => sum + a, 0);
+  const order = angles.map((a, i) => [a - floors[i], i]).sort((p, q) => q[0] - p[0]);
+  for (const [, i] of order) {
+    if (spare <= 0) break;
+    floors[i] += 1;
+    spare -= 1;
+  }
+  return floors;
+}
+
+/** "8 m", "7.2 m": the length as it is written on the frame. */
+const formatLength = (metres) => `${Number.isInteger(metres) ? metres : metres.toFixed(1)} m`;
+const formatAngle = (degrees) => `${degrees}°`;
+
+/** The type by sides, from the lengths as displayed (tenths of a metre). */
+function kindBySides(lengths) {
+  const [a, b, c] = lengths;
+  const pairs = [a === b, b === c, c === a].filter(Boolean).length;
+  return pairs === 3 ? 'equilateral' : pairs === 1 ? 'isosceles' : 'scalene';
+}
+
+/** The type by angles, from the angles as displayed (whole degrees). */
+function kindByAngles(degrees) {
+  const largest = Math.max(...degrees);
+  return largest === 90 ? 'right' : largest > 90 ? 'obtuse' : 'acute';
+}
+
 /**
  * Turn a panel into its option frame: the very same shape and orientation, only smaller, so after the
- * drop it can grow into place without turning or changing shape.
+ * drop it can grow into place without turning or changing shape. Returns the frame's vertices, the
+ * panel's own corners in the same order (the measurements are taken on the panel, at full precision) and
+ * `fit`: frame px per panel px (dropped on its spot, the frame grows to 1 / fit of its yard size).
  */
 function frameFromPanel(points) {
   const xs = points.map((p) => p[0]);
@@ -3245,22 +3493,35 @@ function frameFromPanel(points) {
   const placed = points.map(([x, y]) => [Math.round((x - Math.min(...xs)) * scale * 100) / 100, Math.round((y - Math.min(...ys)) * scale * 100) / 100]);
   // top corner first (ties: the leftmost), keeping the winding
   const topIndex = placed.reduce((best, p, i) => (p[1] < placed[best][1] - 0.01 || (Math.abs(p[1] - placed[best][1]) <= 0.01 && p[0] < placed[best][0]) ? i : best), 0);
-  return [0, 1, 2].map((k) => placed[(topIndex + k) % 3]);
+  const order = [0, 1, 2].map((k) => (topIndex + k) % 3);
+  return { vertices: order.map((k) => placed[k]), panel: order.map((k) => points[k]), fit: scale };
 }
 
-function marksFor(id, vertices) {
-  if (OPTION_GROUPS.sides.includes(id)) {
-    const sides = [0, 1, 2].map((i) => length(vertices[i], vertices[(i + 1) % 3]));
-    const same = (a, b) => Math.abs(a - b) / Math.max(a, b) <= EQUAL_TOLERANCE;
-    if (same(sides[0], sides[1]) && same(sides[1], sides[2])) return { ticks: [2, 2, 2] };
-    const pair = [[0, 1], [1, 2], [0, 2]].find(([i, j]) => same(sides[i], sides[j]));
-    if (pair) return { ticks: sides.map((_, i) => (pair.includes(i) ? 1 : 0)) };
-    const rank = [...sides].sort((a, b) => a - b);
-    return { ticks: sides.map((side) => rank.indexOf(side) + 1) };
+/**
+ * What a frame shows: for the side tasks its three lengths (side i runs from vertex i to vertex i + 1), for the
+ * angle tasks its three angles (angle i is at vertex i). Rounded once, to the precision that is displayed
+ * (a tenth of a metre, a whole degree); equality and 90° are judged on those displayed values.
+ */
+function evidenceFor(group, panel) {
+  if (group === 'sides') {
+    const lengths = [0, 1, 2].map((i) => Math.round((length(panel[i], panel[(i + 1) % 3]) / PX_PER_METRE) * 10) / 10);
+    return Object.freeze({ property: 'sides', lengths: Object.freeze(lengths), labels: Object.freeze(lengths.map(formatLength)), kind: kindBySides(lengths) });
   }
-  const angles = cornerAngles(vertices);
-  const square = angles.findIndex((a) => Math.abs(a - 90) <= RIGHT_TOLERANCE_DEG);
-  return square >= 0 ? { square } : { arcs: [0, 1, 2] };
+  const degrees = wholeDegrees(cornerAngles(panel));
+  return Object.freeze({ property: 'angles', degrees: Object.freeze(degrees), labels: Object.freeze(degrees.map(formatAngle)), kind: kindByAngles(degrees) });
+}
+
+/** The notation that goes with the evidence: the same ticks on sides of the same displayed length (none on a side
+ *  no other side matches), an arc in every corner, the square in the 90° corner. */
+function marksFor(evidence) {
+  if (evidence.property === 'sides') {
+    const { lengths } = evidence;
+    const shared = lengths.map((value, i) => lengths.some((other, k) => k !== i && other === value));
+    const groups = [...new Set(lengths.filter((_, i) => shared[i]))];
+    return { ticks: lengths.map((value, i) => (shared[i] ? groups.indexOf(value) + 1 : 0)) };
+  }
+  const square = evidence.degrees.indexOf(90);
+  return square >= 0 ? { square, arcs: [0, 1, 2].filter((i) => i !== square) } : { arcs: [0, 1, 2] };
 }
 
 function panelFor(id) {
@@ -3272,14 +3533,19 @@ function panelFor(id) {
 const ALL_IDS = [...OPTION_GROUPS.sides, ...OPTION_GROUPS.angles];
 
 const TRIANGLES = Object.freeze(Object.fromEntries(ALL_IDS.map((id) => {
-  const panel = panelFor(id);
-  const vertices = frameFromPanel(panel);
-  return [id, Object.freeze({ id, vertices, marks: Object.freeze(marksFor(id, vertices)) })];
+  const { vertices, panel, fit } = frameFromPanel(panelFor(id));
+  const evidence = evidenceFor(OPTION_GROUPS.sides.includes(id) ? 'sides' : 'angles', panel);
+  return [id, Object.freeze({ id, vertices, fit, evidence, kind: evidence.kind, marks: Object.freeze(marksFor(evidence)) })];
 })));
+
+/** Is frame `id` the triangle `level` asks for? Judged from the frame's own displayed evidence. */
+function frameAnswers(id, level) {
+  return TRIANGLES[id]?.kind === level.correctTriangleId;
+}
 
 /** Decorative frames lying in the yard during the intro screens (PDF p4-6 show five frames). */
 const INTRO_PILE = Object.freeze(['scalene', 'acute', 'right', 'isosceles', 'equilateral']);
-  return { SHOW_PDF_MARKS, TRIANGLES, INTRO_PILE };
+  return { FRAME_EVIDENCE, wholeDegrees, formatLength, formatAngle, kindBySides, kindByAngles, TRIANGLES, frameAnswers, INTRO_PILE };
 });
 __define('js/gameplay/svg-tubes.js', function () {
 /**
@@ -3405,21 +3671,35 @@ function createGusset(x, y, { radius = 17 } = {}) {
 }
   return { SVG_NS, STEEL_IMAGES, TUBE_PALETTES, svgElement, createTube, moveTube, gussetDefs, createGusset };
 });
-__define('js/gameplay/frame-shapes.js', function () {
-const { createTube, createGusset, svgElement, TUBE_PALETTES } = __require('js/gameplay/svg-tubes.js');
-const { SHOW_PDF_MARKS } = __require('js/data/triangles.js');
+__define('js/gameplay/frame-labels.js', function () {
 /**
- * Builds a triangle frame as SVG from exact vertices: three navy riveted girders with bolted corner
- * plates (the same parts the bridge is made of) and the PDF's notation marks.
+ * Where a frame's marks and measurements go (pure geometry, no DOM: the tests lay out the very same things).
+ *
+ * Marks stand where a mark belongs: an equal-side tick across the middle of its girder, an arc in its corner,
+ * the square in the right angle. Each number then takes its own clear place beside what it measures: a length
+ * beside the middle of its side (outside a slanted side, inside a level one), an angle beside its own arc
+ * (inside the corner when the corner is wide enough to hold it, otherwise just outside the girder, level with
+ * the arc). A number never touches steel, a corner plate, a mark or another number: every place is checked
+ * against all of them, and the nearest clear place wins.
  */
-const FRAME_PAD = 24;   // room around the vertices for tube thickness, plates and shadow
-const PAD = FRAME_PAD;
-const TUBE_WIDTH = 16;
-const INK = '#2a1a05';
-const TICK_HALF = 12;     // half-length of a tick mark across the beam
-const TICK_GAP = 8;       // spacing between multiple ticks
-const ARC_RADIUS = 26;
-const SQUARE_SIZE = 22;
+const LABEL_SIZE = 22;             // px, at the frame's own scale
+const BEAM_HALF = 10.5;            // half a girder's drawn depth (16 px tube × 1.25 art scale, and its edge)
+const PLATE_RADIUS = 15;           // the bolted corner plate
+const ARC_RADIUS = 30;
+const NARROW_ARC_RADIUS = 46;      // a narrow corner's arc is drawn further out, beyond its corner plate
+const SQUARE_SIZE = 24;
+const TICK_HALF = 13;              // half a tick's length, across its girder
+const TICK_GAP = 9;                // between the ticks of one side
+/** Free space a number keeps (px): `ideal` from steel and marks, never under `least`; `apart` from another number. */
+const CLEARANCE = Object.freeze({ ideal: 6, least: 3, apart: 8 });
+/** How far to each side of the frame's middle its numbers may reach: half a slot in the yard, so neighbours never meet. */
+const LABEL_REACH = 156;
+
+const NARROW_DEG = 40;
+const INK_HALF = 4;                       // half the drawn width of a tick, arc or square (with its navy edge)
+const HALO = 3;                           // the white edge around a number
+const CLAW = Object.freeze({ half: 84, below: 30 });   // where the crane's jaws close around the top corner
+const FOOT_ROOM = 12;                     // a number may hang this far below the line the frame stands on
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -3428,45 +3708,286 @@ const unit = (v) => {
   const length = Math.hypot(v[0], v[1]) || 1;
   return [v[0] / length, v[1] / length];
 };
+const centroidOf = (points) => [(points[0][0] + points[1][0] + points[2][0]) / 3, (points[0][1] + points[1][1] + points[2][1]) / 3];
 
-function addTicks(group, a, b, count) {
-  if (!count) return;
-  const direction = unit(sub(b, a));
-  const normal = [-direction[1], direction[0]];
-  const middle = mul(add(a, b), 0.5);
-  for (let k = 0; k < count; k += 1) {
-    const centre = add(middle, mul(direction, (k - (count - 1) / 2) * TICK_GAP));
-    const p = add(centre, mul(normal, TICK_HALF));
-    const q = sub(centre, mul(normal, TICK_HALF));
-    group.appendChild(svgElement('line', { x1: p[0].toFixed(1), y1: p[1].toFixed(1), x2: q[0].toFixed(1), y2: q[1].toFixed(1), class: 'frame__tick' }));
+/* The widest of the UI font stack (bold Avenir Next), in em: on a narrower system font the numbers only get more room. */
+const ADVANCE = { '.': 0.36, ' ': 0.25, m: 0.98, '°': 0.44 };
+const DIGIT = 0.7;
+const GLYPH_HEIGHT = 0.73;
+/** How far below a number's centre its text baseline is (the figures stand on the baseline, 0.73 em tall). */
+const BASELINE_DROP = LABEL_SIZE * 0.355;
+
+/** The box a number takes, white edge included (half sizes, px). */
+function labelBox(text, size = LABEL_SIZE) {
+  const em = [...text].reduce((sum, ch) => sum + (ADVANCE[ch] ?? DIGIT), 0);
+  return { halfW: (em * size) / 2 + HALO, halfH: (GLYPH_HEIGHT * size) / 2 + HALO };
+}
+
+/** The gap between two boxes (negative: they overlap). */
+const apart = (a, b) => Math.max(Math.abs(a.x - b.x) - a.halfW - b.halfW, Math.abs(a.y - b.y) - a.halfH - b.halfH);
+const labelGap = apart;
+
+/* ---------- distances from a box ---------- */
+function pointToSegment(p, a, b) {
+  const ab = sub(b, a);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1] || 1)));
+  return Math.hypot(p[0] - a[0] - ab[0] * t, p[1] - a[1] - ab[1] * t);
+}
+function pointToBox(p, box) {
+  return Math.hypot(Math.max(0, Math.abs(p[0] - box.x) - box.halfW), Math.max(0, Math.abs(p[1] - box.y) - box.halfH));
+}
+function segmentCrossesBox(a, b, box) {
+  // Liang-Barsky: is any part of a→b inside the box?
+  let t0 = 0;
+  let t1 = 1;
+  const d = sub(b, a);
+  const edges = [[-d[0], a[0] - (box.x - box.halfW)], [d[0], box.x + box.halfW - a[0]], [-d[1], a[1] - (box.y - box.halfH)], [d[1], box.y + box.halfH - a[1]]];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return false;
+    }
   }
+  return true;
+}
+function segmentToBox(a, b, box) {
+  if (segmentCrossesBox(a, b, box)) return 0;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [box.x + sx * box.halfW, box.y + sy * box.halfH]);
+  return Math.min(...corners.map((corner) => pointToSegment(corner, a, b)), pointToBox(a, box), pointToBox(b, box));
 }
 
-function addArc(group, vertex, toA, toB) {
-  const u = unit(sub(toA, vertex));
-  const v = unit(sub(toB, vertex));
-  const start = add(vertex, mul(u, ARC_RADIUS));
-  const end = add(vertex, mul(v, ARC_RADIUS));
-  const sweep = u[0] * v[1] - u[1] * v[0] > 0 ? 1 : 0;
-  group.appendChild(svgElement('path', {
-    d: `M ${start[0].toFixed(1)} ${start[1].toFixed(1)} A ${ARC_RADIUS} ${ARC_RADIUS} 0 0 ${sweep} ${end[0].toFixed(1)} ${end[1].toFixed(1)}`,
-    class: 'frame__arc',
-  }));
+/* ---------- the marks (what is drawn, and so what a number must keep clear of) ---------- */
+/**
+ * A frame's notation, for its `marks` (data/triangles.js) on corners `points`:
+ * { ticks: [[p, q]], arcs: [{ index, radius, from, to, sweep, path }], square: { index, path } | null }.
+ * `path` is the mark as a polyline; frame-shapes.js draws exactly these.
+ */
+function frameMarks(points, marks = {}, evidence = null) {
+  const ticks = [];
+  (marks.ticks ?? []).forEach((count, i) => {
+    const a = points[i];
+    const b = points[(i + 1) % 3];
+    const along = unit(sub(b, a));
+    const normal = [-along[1], along[0]];
+    const middle = mul(add(a, b), 0.5);
+    for (let k = 0; k < count; k += 1) {
+      const centre = add(middle, mul(along, (k - (count - 1) / 2) * TICK_GAP));
+      ticks.push([add(centre, mul(normal, TICK_HALF)), sub(centre, mul(normal, TICK_HALF))]);
+    }
+  });
+  const degrees = evidence?.degrees ?? [];
+  const arcs = (marks.arcs ?? []).map((index) => {
+    const vertex = points[index];
+    const u = unit(sub(points[(index + 1) % 3], vertex));
+    const v = unit(sub(points[(index + 2) % 3], vertex));
+    const radius = degrees[index] < NARROW_DEG ? NARROW_ARC_RADIUS : ARC_RADIUS;
+    const start = Math.atan2(u[1], u[0]);
+    const turn = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
+    const steps = Math.max(2, Math.ceil(Math.abs(turn) / 0.14));
+    const path = Array.from({ length: steps + 1 }, (_, k) => [vertex[0] + radius * Math.cos(start + (turn * k) / steps), vertex[1] + radius * Math.sin(start + (turn * k) / steps)]);
+    return { index, radius, from: add(vertex, mul(u, radius)), to: add(vertex, mul(v, radius)), sweep: turn > 0 ? 1 : 0, path };
+  });
+  let square = null;
+  if (marks.square !== undefined) {
+    const vertex = points[marks.square];
+    const u = mul(unit(sub(points[(marks.square + 1) % 3], vertex)), SQUARE_SIZE);
+    const v = mul(unit(sub(points[(marks.square + 2) % 3], vertex)), SQUARE_SIZE);
+    square = { index: marks.square, path: [add(vertex, u), add(add(vertex, u), v), add(vertex, v)] };
+  }
+  return { ticks, arcs, square };
 }
 
-function addSquare(group, vertex, toA, toB) {
-  const u = mul(unit(sub(toA, vertex)), SQUARE_SIZE);
-  const v = mul(unit(sub(toB, vertex)), SQUARE_SIZE);
-  const corner = add(add(vertex, u), v);
-  const points = [add(vertex, u), corner, add(vertex, v)].map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ');
-  group.appendChild(svgElement('polyline', { points, class: 'frame__square' }));
+/** Everything drawn on the frame, as shapes with a half width: girders, corner plates and marks. */
+function drawnShapes(points, drawn) {
+  const lines = [];
+  for (let i = 0; i < 3; i += 1) lines.push({ a: points[i], b: points[(i + 1) % 3], half: BEAM_HALF });
+  for (const [p, q] of drawn.ticks) lines.push({ a: p, b: q, half: INK_HALF });
+  for (const path of [...drawn.arcs.map((arc) => arc.path), ...(drawn.square ? [drawn.square.path] : [])]) {
+    for (let k = 0; k + 1 < path.length; k += 1) lines.push({ a: path[k], b: path[k + 1], half: INK_HALF });
+  }
+  return { lines, plates: points.map((centre) => ({ centre, radius: PLATE_RADIUS })) };
+}
+
+/** The free space around a box: its distance to the nearest girder, plate or mark (negative: it is on one). */
+function clearSpace(box, shapes) {
+  let least = Infinity;
+  for (const line of shapes.lines) least = Math.min(least, segmentToBox(line.a, line.b, box) - line.half);
+  for (const plate of shapes.plates) least = Math.min(least, pointToBox(plate.centre, box) - plate.radius);
+  return least;
+}
+
+/* ---------- the places a number may take ---------- */
+const support = (box, direction) => Math.abs(direction[0]) * box.halfW + Math.abs(direction[1]) * box.halfH;
+
+function outwardNormal(a, b, centre) {
+  const along = unit(sub(b, a));
+  const normal = [-along[1], along[0]];
+  const middle = mul(add(a, b), 0.5);
+  return (middle[0] - centre[0]) * normal[0] + (middle[1] - centre[1]) * normal[1] < 0 ? mul(normal, -1) : normal;
+}
+
+function insideTriangle(p, [a, b, c]) {
+  const cross = (o, q, r) => (q[0] - o[0]) * (r[1] - o[1]) - (q[1] - o[1]) * (r[0] - o[0]);
+  const signs = [cross(a, b, p), cross(b, c, p), cross(c, a, p)];
+  return signs.every((v) => v >= 0) || signs.every((v) => v <= 0);
+}
+
+/** A length: beside the middle of its side. Outside a slanted side, inside a level one (under a level top the
+ *  crane's jaws work, under a level base is the ground); a little further out, or along, only if it must. */
+function sidePlaces(points, texts) {
+  const centre = centroidOf(points);
+  return texts.map((text, i) => {
+    const a = points[i];
+    const b = points[(i + 1) % 3];
+    const along = unit(sub(b, a));
+    const out = outwardNormal(a, b, centre);
+    const middle = mul(add(a, b), 0.5);
+    const box = labelBox(text);
+    const level = Math.abs(out[0]) < 0.15;
+    const places = [];
+    for (const face of [1, -1]) {
+      for (const shift of [0, -14, 14, -28, 28]) {
+        for (const extra of [0, 3, 6, 9, 12, 16, 20]) {
+          const at = add(add(middle, mul(along, shift)), mul(out, face * (BEAM_HALF + CLEARANCE.ideal + support(box, out) + extra)));
+          places.push({ x: at[0], y: at[1], ...box, cost: ((face === 1) === level ? 40 : 0) + Math.abs(shift) * 1.2 + extra });
+        }
+      }
+    }
+    return { kind: 'side', index: i, text, places };
+  });
+}
+
+/** An angle: beside its own arc (or square). Inside the corner on the bisector; or just outside one of the
+ *  corner's two girders, level with the arc; or beyond the corner itself. The nearest clear place to the mark wins. */
+function anglePlaces(points, texts, degrees, drawn) {
+  const centre = centroidOf(points);
+  return texts.map((text, i) => {
+    const vertex = points[i];
+    const next = points[(i + 1) % 3];
+    const previous = points[(i + 2) % 3];
+    const u = unit(sub(next, vertex));
+    const v = unit(sub(previous, vertex));
+    const bisector = unit(add(u, v));
+    const box = labelBox(text);
+    const arc = drawn.arcs.find((mark) => mark.index === i);
+    const radius = arc ? arc.radius : SQUARE_SIZE * Math.SQRT2;
+    const mark = add(vertex, mul(bisector, radius));          // the middle of the arc, or the square's far corner
+    const places = [];
+    const place = (at, bias) => places.push({ x: at[0], y: at[1], ...box, cost: bias + pointToBox(mark, { x: at[0], y: at[1], ...box }) });
+    // inside, on the bisector (never past the far girder: a number stays in its own corner)
+    for (let d = radius + 8; d <= radius + 110; d += 2) {
+      const at = add(vertex, mul(bisector, d));
+      if (insideTriangle(at, points)) place(at, 0);
+    }
+    // outside a girder, level with the arc
+    for (const [toward, other] of [[u, next], [v, previous]]) {
+      const out = outwardNormal(vertex, other, centre);
+      for (const along of [radius - 8, radius, radius + 8, radius + 16, radius + 26]) {
+        for (const extra of [0, 3, 6, 10]) {
+          place(add(add(vertex, mul(toward, along)), mul(out, BEAM_HALF + CLEARANCE.ideal + support(box, out) + extra)), 10);
+        }
+      }
+    }
+    // beyond the corner: straight out of it, or beside its plate
+    for (const extra of [0, 4, 8]) {
+      place(sub(vertex, mul(bisector, PLATE_RADIUS + CLEARANCE.ideal + support(box, bisector) + extra)), 18);
+      for (const side of [-1, 1]) {
+        for (const rise of [-6, 0, 6]) place([vertex[0] + side * (PLATE_RADIUS + CLEARANCE.ideal + box.halfW + extra), vertex[1] + rise], 18);
+      }
+    }
+    return { kind: 'angle', index: i, text, places, degrees: degrees[i] };
+  });
 }
 
 /**
- * Returns { svg, width, height, localVertices, centroid, grabX, grabY, baseOffset } in element pixels.
- * `scale` sizes the shape; tube thickness stays constant so every frame matches the bridge beams.
+ * The labels of a frame whose corners are `points` (element px), for its `evidence` and `marks`
+ * (data/triangles.js): [{ kind: 'side' | 'angle', index, text, x, y, halfW, halfH, clear }], x / y the
+ * number's centre, `clear` its free space from the nearest steel or mark.
  */
-function buildFrameSvg(definition, { scale = 1, marks = SHOW_PDF_MARKS } = {}) {
+function layoutFrameLabels(points, evidence, marks = {}) {
+  if (!evidence) return [];
+  const drawn = frameMarks(points, marks, evidence);
+  const shapes = drawnShapes(points, drawn);
+  const wanted = evidence.property === 'sides' ? sidePlaces(points, evidence.labels) : anglePlaces(points, evidence.labels, evidence.degrees, drawn);
+
+  const xs = points.map((p) => p[0]);
+  const middleX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const foot = Math.max(...points.map((p) => p[1]));
+  const grab = points[0];                                     // the top corner, where the jaws close (data/triangles.js)
+  const allowed = (box) => Math.abs(box.x - middleX) + box.halfW <= LABEL_REACH && box.y + box.halfH <= foot + FOOT_ROOM;
+  const underJaws = (box) => Math.abs(box.x - grab[0]) - box.halfW < CLAW.half && box.y - box.halfH < grab[1] + CLAW.below;
+
+  const lists = wanted.map((label) => {
+    const rated = label.places.filter(allowed).map((box) => {
+      const clear = clearSpace(box, shapes);
+      const short = Math.max(0, CLEARANCE.ideal - clear);
+      return { ...box, clear, cost: box.cost + short * 6 + (underJaws(box) ? 60 : 0) };
+    });
+    const clean = rated.filter((box) => box.clear >= CLEARANCE.least);
+    // Never without a number: if nothing is clean (no real frame gets here; the tests check), the clearest place.
+    const usable = clean.length ? clean : rated.sort((p, q) => q.clear - p.clear).slice(0, 1);
+    return usable.sort((p, q) => p.cost - q.cost).slice(0, 48);
+  });
+
+  // The cheapest combination in which no two numbers come close to each other.
+  let best = null;
+  const pick = [];
+  const search = (k, cost) => {
+    if (best && cost >= best.cost) return;
+    if (k === lists.length) {
+      best = { cost, boxes: [...pick] };
+      return;
+    }
+    for (const box of lists[k]) {
+      const crowding = pick.reduce((sum, other) => sum + (apart(box, other) < CLEARANCE.apart ? 1000 : 0), 0);
+      pick.push(box);
+      search(k + 1, cost + box.cost + crowding);
+      pick.pop();
+    }
+  };
+  search(0, 0);
+
+  return wanted.map(({ kind, index, text }, i) => {
+    const { x, y, halfW, halfH, clear } = best.boxes[i];
+    return { kind, index, text, x, y, halfW, halfH, clear };
+  });
+}
+  return { LABEL_SIZE, BEAM_HALF, PLATE_RADIUS, ARC_RADIUS, NARROW_ARC_RADIUS, SQUARE_SIZE, TICK_HALF, TICK_GAP, CLEARANCE, LABEL_REACH, BASELINE_DROP, labelBox, labelGap, frameMarks, layoutFrameLabels };
+});
+__define('js/gameplay/frame-shapes.js', function () {
+const { createTube, createGusset, svgElement, TUBE_PALETTES } = __require('js/gameplay/svg-tubes.js');
+const { FRAME_EVIDENCE } = __require('js/data/triangles.js');
+const { layoutFrameLabels, frameMarks, BASELINE_DROP } = __require('js/gameplay/frame-labels.js');
+/**
+ * Builds a triangle frame as SVG from exact vertices: three navy riveted girders with bolted corner
+ * plates (the same parts the bridge is made of), and what the frame says about itself: its measurements
+ * (side lengths or angles) and the notation that goes with them (equal-side ticks, angle arcs, the
+ * right-angle square). Measurements and notation come from the frame's own `evidence` and `marks`
+ * (data/triangles.js), the same data its answer is checked against; where each mark and each number goes
+ * is worked out in frame-labels.js, which keeps every number clear of the steel, the marks and the others.
+ */
+const FRAME_PAD = 24;   // room around the vertices for tube thickness, plates and shadow
+const PAD = FRAME_PAD;
+const TUBE_WIDTH = 16;
+
+const fixed = (n) => n.toFixed(1);
+const pathOf = (points) => points.map((p) => p.map(fixed).join(',')).join(' ');
+
+/** Every mark is drawn twice: a navy edge under a white line, so it reads on steel, sky and water alike. */
+function inked(group, name, attributes, className) {
+  group.appendChild(svgElement(name, { ...attributes, class: `${className} frame__ink-edge` }));
+  group.appendChild(svgElement(name, { ...attributes, class: `${className} frame__ink` }));
+}
+
+/**
+ * A frame's geometry in element pixels, with no drawing (the tests measure the same numbers):
+ * { width, height, localVertices, centroid, grabX, grabY, baseOffset, bridgeScale }.
+ */
+function frameGeometry(definition, scale = 1) {
   const scaled = definition.vertices.map(([x, y]) => [x * scale, y * scale]);
   const minX = Math.min(...scaled.map((p) => p[0]));
   const minY = Math.min(...scaled.map((p) => p[1]));
@@ -3475,32 +3996,8 @@ function buildFrameSvg(definition, { scale = 1, marks = SHOW_PDF_MARKS } = {}) {
   const local = scaled.map(([x, y]) => [x - minX + PAD, y - minY + PAD]);
   const width = Math.round(maxX - minX + PAD * 2);
   const height = Math.round(maxY - minY + PAD * 2);
-
-  const svg = svgElement('svg', { class: 'frame', width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
-  for (let i = 0; i < 3; i += 1) {
-    const [x1, y1] = local[i];
-    const [x2, y2] = local[(i + 1) % 3];
-    svg.appendChild(createTube(x1, y1, x2, y2, { width: TUBE_WIDTH, palette: TUBE_PALETTES.paint, className: 'frame__beam' }).group);
-  }
-  if (marks && definition.marks) {
-    const ink = svgElement('g', { class: 'frame__marks', stroke: INK });
-    (definition.marks.ticks ?? []).forEach((count, i) => addTicks(ink, local[i], local[(i + 1) % 3], count));
-    for (const index of definition.marks.arcs ?? []) addArc(ink, local[index], local[(index + 1) % 3], local[(index + 2) % 3]);
-    if (definition.marks.square !== undefined) {
-      const index = definition.marks.square;
-      addSquare(ink, local[index], local[(index + 1) % 3], local[(index + 2) % 3]);
-    }
-    svg.appendChild(ink);
-  }
-  for (const [x, y] of local) {
-    const plate = createGusset(x, y, { radius: 13 });
-    plate.setAttribute('class', 'truss-node frame__plate is-built is-instant is-bolted');
-    svg.appendChild(plate);
-  }
-
   const top = local.reduce((best, p) => (p[1] < best[1] - 0.5 || (Math.abs(p[1] - best[1]) <= 0.5 && p[0] < best[0]) ? p : best), local[0]);
   return {
-    svg,
     width,
     height,
     localVertices: local,
@@ -3508,15 +4005,66 @@ function buildFrameSvg(definition, { scale = 1, marks = SHOW_PDF_MARKS } = {}) {
     grabY: top[1],
     centroid: [(local[0][0] + local[1][0] + local[2][0]) / 3, (local[0][1] + local[1][1] + local[2][1]) / 3],
     baseOffset: maxY - minY + PAD,   // element top → the line the frame stands on
+    // How large the frame is drawn on stage when it is its panel's own size (1 / fit of the yard size).
+    bridgeScale: definition.fit ? 1 / (definition.fit * scale) : 1,
   };
 }
-  return { FRAME_PAD, buildFrameSvg };
+
+/**
+ * Returns { svg, ...frameGeometry } in element pixels.
+ * `scale` sizes the shape; tube thickness stays constant so every frame matches the bridge beams.
+ * `evidence` false leaves the measurements and notation off (the frames lying in the yard before play).
+ */
+function buildFrameSvg(definition, { scale = 1, evidence = FRAME_EVIDENCE } = {}) {
+  const geometry = frameGeometry(definition, scale);
+  const { width, height, localVertices: local } = geometry;
+
+  const svg = svgElement('svg', { class: 'frame', width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
+  for (let i = 0; i < 3; i += 1) {
+    const [x1, y1] = local[i];
+    const [x2, y2] = local[(i + 1) % 3];
+    svg.appendChild(createTube(x1, y1, x2, y2, { width: TUBE_WIDTH, palette: TUBE_PALETTES.paint, className: 'frame__beam' }).group);
+  }
+  const shown = evidence && definition.evidence ? definition : null;
+  const drawn = shown ? frameMarks(local, shown.marks, shown.evidence) : null;
+  if (drawn) {
+    // Corner marks lie on the steel, under the corner plates.
+    const ink = svgElement('g', { class: 'frame__marks' });
+    for (const arc of drawn.arcs) {
+      inked(ink, 'path', { d: `M ${fixed(arc.from[0])} ${fixed(arc.from[1])} A ${arc.radius} ${arc.radius} 0 0 ${arc.sweep} ${fixed(arc.to[0])} ${fixed(arc.to[1])}` }, 'frame__arc');
+    }
+    if (drawn.square) inked(ink, 'polyline', { points: pathOf(drawn.square.path) }, 'frame__square');
+    svg.appendChild(ink);
+  }
+  for (const [x, y] of local) {
+    const plate = createGusset(x, y, { radius: 13 });
+    plate.setAttribute('class', 'truss-node frame__plate is-built is-instant is-bolted');
+    svg.appendChild(plate);
+  }
+  if (drawn) {
+    // Ticks cross the girders, so they are drawn over the steel; the numbers are the top layer.
+    const over = svgElement('g', { class: 'frame__marks' });
+    for (const [p, q] of drawn.ticks) inked(over, 'line', { x1: fixed(p[0]), y1: fixed(p[1]), x2: fixed(q[0]), y2: fixed(q[1]) }, 'frame__tick');
+    svg.appendChild(over);
+    const labels = svgElement('g', { class: 'frame__labels' });
+    for (const label of layoutFrameLabels(local, shown.evidence, shown.marks)) {
+      const text = svgElement('text', { x: fixed(label.x), y: fixed(label.y + BASELINE_DROP), class: `frame__label frame__label--${label.kind}` });
+      text.textContent = label.text;
+      labels.appendChild(text);
+    }
+    svg.appendChild(labels);
+  }
+
+  return { svg, ...geometry };
+}
+  return { FRAME_PAD, frameGeometry, buildFrameSvg };
 });
 __define('js/gameplay/triangle-controller.js', function () {
 const { TRIANGLES, INTRO_PILE } = __require('js/data/triangles.js');
+const { COPY } = __require('js/data/copy.js');
 const { buildFrameSvg } = __require('js/gameplay/frame-shapes.js');
 const { PLATFORM_LAYOUT } = __require('js/data/layout.js');
-const { wait, playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
+const { wait, tween, easings, playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
 /** Renders the option frames on the platform and tracks where each one lives. */
 function createTriangleController({ platformEl, placedLayerEl }) {
   const deck = new Image();
@@ -3534,7 +4082,7 @@ function createTriangleController({ platformEl, placedLayerEl }) {
 
   /** A frame element plus its geometry: size, corner positions, and the top corner the claw grabs. */
   function buildTriangleElement(definition, scale, { interactive }) {
-    const frame = buildFrameSvg(definition, { scale });
+    const frame = buildFrameSvg(definition, { scale, evidence: interactive });   // only the frames to choose from are measured
     const element = document.createElement('div');
     element.className = interactive ? 'triangle triangle--option' : 'triangle';
     element.style.width = `${frame.width}px`;
@@ -3582,7 +4130,9 @@ function createTriangleController({ platformEl, placedLayerEl }) {
     const built = buildTriangleElement(TRIANGLES[id], PLATFORM_LAYOUT.optionScale, { interactive: true });
     built.element.dataset.triangleId = id;
     built.element.dataset.slotIndex = String(slotIndex);
-    built.element.setAttribute('aria-label', `Frame ${slotIndex + 1}`);
+    // What a sighted learner reads on the frame, in words: its place in the row and its measurements.
+    built.element.setAttribute('role', 'img');
+    built.element.setAttribute('aria-label', COPY.frames.describe(slotIndex + 1, TRIANGLES[id].evidence));
     const option = { id, ...built, slotIndex, homeCenterX: PLATFORM_LAYOUT.slotXs[slotIndex], baseY: PLATFORM_LAYOUT.baseY };
     placeAtHome(option);
     return option;
@@ -3671,7 +4221,7 @@ function createTriangleController({ platformEl, placedLayerEl }) {
       insertInSlotOrder(option);
       return playClassAnimation(option.element, 'is-returning', 500);
     },
-    /** The frame now stands in the world at the scale its depth gave it (0.6 on the bridge). */
+    /** The frame now stands in the world at `scale` (0.6 on the bridge as the crane sets it down; then its panel's own size). */
     placeInWorld(option, left, top, scale = 1) {
       option.placedScale = scale;
       option.element.style.left = `${left}px`;
@@ -3682,6 +4232,35 @@ function createTriangleController({ platformEl, placedLayerEl }) {
       placedLayerEl.appendChild(option.element);
     },
     seat: (option) => playClassAnimation(option.element, 'is-seated', 600),
+    /**
+     * The frame, standing in the world where it was dropped, comes up to `scale` (its panel's own size) about
+     * `origin` (stage px): the one point that does not move, the spot it stands on. So its foot stays planted on
+     * the deck and it ends exactly on its panel, the same shape the whole way (a uniform scale, nothing turns).
+     * Only `transform` is animated; the final size is then written once, so the steel is drawn sharp.
+     */
+    async growInWorld(option, { origin, scale, signal, duration = 620 }) {
+      const from = option.placedScale ?? 1;
+      const factor = scale / from;
+      const left = parseFloat(option.element.style.left) || 0;
+      const top = parseFloat(option.element.style.top) || 0;
+      if (Math.abs(factor - 1) > 1e-3 && !prefersReducedMotion()) {
+        option.element.style.transformOrigin = `${(origin[0] - left).toFixed(2)}px ${(origin[1] - top).toFixed(2)}px`;
+        option.element.classList.add('is-growing');
+        try {
+          await tween({
+            duration,
+            ease: easings.outCubic,
+            signal,
+            onUpdate: (t) => { option.element.style.transform = `scale(${Math.exp(Math.log(factor) * t).toFixed(4)})`; },
+          });
+        } finally {
+          option.element.classList.remove('is-growing');
+          option.element.style.transform = '';
+          option.element.style.transformOrigin = '';
+        }
+      }
+      this.placeInWorld(option, origin[0] + (left - origin[0]) * factor, origin[1] + (top - origin[1]) * factor, scale);
+    },
     rejectShake: (option) => playClassAnimation(option.element, 'is-rejected', 720),
     /** Forget an option whose element now belongs to an animation (it flies into the bridge). */
     release(option) {
@@ -3692,7 +4271,9 @@ function createTriangleController({ platformEl, placedLayerEl }) {
       option.element.remove();
       options.delete(option.id);
     },
-    async dropIntoWater(option) {
+    /** The frame alone falls away into the canal: `fall` stage px down to the water (it fades as it goes under). */
+    async dropIntoWater(option, { fall = 460 } = {}) {
+      option.element.style.setProperty('--fall', `${Math.round(fall)}px`);
       await playClassAnimation(option.element, 'is-falling', 980);
       option.element.remove();
       options.delete(option.id);
@@ -3759,12 +4340,13 @@ function createTriangleController({ platformEl, placedLayerEl }) {
 });
 __define('js/gameplay/bridge-controller.js', function () {
 const { BRIDGE_GEOMETRY, stageById, memberId, isChord } = __require('js/data/bridge-geometry.js');
-const { WATER_LINE_Y, DECK_LAYOUT, PIER_LAYOUT } = __require('js/data/layout.js');
-const { wait, tween, easings, playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
-const { createTube, moveTube, createGusset, gussetDefs, svgElement, TUBE_PALETTES } = __require('js/gameplay/svg-tubes.js');
+const { DECK_LAYOUT, PIER_LAYOUT } = __require('js/data/layout.js');
+const { wait, playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
+const { createTube, createGusset, gussetDefs, svgElement, TUBE_PALETTES } = __require('js/gameplay/svg-tubes.js');
 const MEMBER_WIDTH = 18;          // inner bars: navy steel
 const CHORD_WIDTH = 28;           // chords (bottom chord, end posts, shoulders, flat top): chunky navy riveted girders
-const FRAME_TUBE_WIDTH = 16;   // matches the frames on the yard (frame-shapes.js)
+const FRAME_TUBE_WIDTH = 16;   // the frames' girders at yard size (frame-shapes.js); a frame on the bridge is drawn larger by its own scale
+const FRAME_PLATE_RADIUS = 13;
 const PANEL_INSET = 11;        // colour plates sit inside the beams, as on PDF p7
 const COVERED_FRACTION = 0.5;  // a plate mostly hidden behind later plates fades, so no leftover region reads as a triangle
 /** The backdrop's vanishing point (environment.js HORIZON_Y) and the far truss: it stands on the road's far edge
@@ -3821,34 +4403,6 @@ function buildDeck(bridgeEl) {
   reflection.style.transformOrigin = `0 ${PIER_LAYOUT.waterY}px`;
   bridgeEl.append(reflection, deck);
   return deck;
-}
-
-const PERMUTATIONS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-
-/**
- * Best uniform scale + translation taking triangle `from` onto `to` (no rotation: frames keep their
- * orientation). Tries every corner pairing and keeps the closest; for similar triangles it is exact.
- */
-function similarityFit(from, to) {
-  const [fx, fy] = centroid(from);
-  const [tx, ty] = centroid(to);
-  let best = null;
-  for (const order of PERMUTATIONS) {
-    const target = order.map((k) => to[k]);
-    let dot = 0;
-    let norm = 0;
-    for (let i = 0; i < 3; i += 1) {
-      const ux = from[i][0] - fx;
-      const uy = from[i][1] - fy;
-      dot += ux * (target[i][0] - tx) + uy * (target[i][1] - ty);
-      norm += ux * ux + uy * uy;
-    }
-    const scale = dot / (norm || 1);
-    if (scale <= 0) continue;
-    const residual = target.reduce((sum, [x, y], i) => sum + Math.hypot(tx + (from[i][0] - fx) * scale - x, ty + (from[i][1] - fy) * scale - y), 0);
-    if (!best || residual < best.residual) best = { scale, residual, target };
-  }
-  return { scale: best?.scale ?? 1, centre: [tx, ty], target: best?.target ?? to };
 }
 
 /** Shrink a triangle toward its incentre so its colour plate sits inside the beams. */
@@ -3908,13 +4462,10 @@ function panelEdgeContains(triangle, p, q) {
   });
 }
 
-function centroid(points) {
-  return [points.reduce((sum, p) => sum + p[0], 0) / points.length, points.reduce((sum, p) => sum + p[1], 0) / points.length];
-}
-
 /**
  * Pillars, deck, truss (3D steel tubes on the camelback geometry), triangle panels and the hotspot.
- * Construction and collapse are authored sequences, not physics.
+ * Construction is an authored sequence, not physics. What is built stays built: a wrong frame never
+ * takes any of the bridge down (bug sheet C2-11).
  */
 function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   const { nodes, stages } = BRIDGE_GEOMETRY;
@@ -4031,36 +4582,22 @@ function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
     refreshCoverage();
   }
 
-  /** Flight overlay: the frame's own three beams and corner plates, re-drawn each frame. */
-  function createFlightFrame(vertices) {
+  /** A loose frame standing in the bridge (not yet fastened): three girders and corner plates on `vertices`,
+   *  drawn `scale` times the yard frames' steel, so it matches the frame the crane has just set down. */
+  function createStandingFrame(vertices, scale) {
     const group = svgElement('g', { class: 'flight-frame' });
-    const tubes = [0, 1, 2].map((i) => {
+    for (let i = 0; i < 3; i += 1) {
       const [x1, y1] = vertices[i];
       const [x2, y2] = vertices[(i + 1) % 3];
-      const tube = createTube(x1, y1, x2, y2, { width: FRAME_TUBE_WIDTH, palette: TUBE_PALETTES.paint });
-      group.appendChild(tube.group);
-      return tube;
-    });
-    const plates = vertices.map(([x, y]) => {
-      const plate = svgElement('g', { class: 'flight-frame__plate' });
-      plate.appendChild(createGusset(0, 0, { radius: 13 }));
-      plate.firstChild.setAttribute('class', 'truss-node is-built is-instant');
-      plate.setAttribute('transform', `translate(${x} ${y})`);
+      group.appendChild(createTube(x1, y1, x2, y2, { width: FRAME_TUBE_WIDTH * scale, palette: TUBE_PALETTES.paint }).group);
+    }
+    for (const [x, y] of vertices) {
+      const plate = createGusset(x, y, { radius: FRAME_PLATE_RADIUS * scale });
+      plate.setAttribute('class', 'truss-node is-built is-instant');
       group.appendChild(plate);
-      return plate;
-    });
+    }
     flightLayer.appendChild(group);
-    return {
-      group,
-      set(points) {
-        tubes.forEach((tube, i) => {
-          const [x1, y1] = points[i];
-          const [x2, y2] = points[(i + 1) % 3];
-          moveTube(tube, x1, y1, x2, y2);
-        });
-        plates.forEach((plate, i) => plate.setAttribute('transform', `translate(${points[i][0].toFixed(1)} ${points[i][1].toFixed(1)})`));
-      },
-    };
+    return group;
   }
 
   /** The fit: each corner is welded in turn (white-hot flash, shockwave ring, flying sparks) with a hammer clank. */
@@ -4073,70 +4610,52 @@ function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
     audio.play('bolt');
   }
 
+  const standing = new Map();   // panel → the loose frame standing in it, until the crew have fastened it
+
   /**
-   * Grow a frame into place. `from` and `to` are the same shape (similar triangles, same orientation),
-   * so only the size and the centre change: the shape never does. Corners are paired by the best
-   * similarity fit, and every in-between frame is an exact scaled copy.
+   * The frame the crane set down has come up to its panel's size on panel 0 of its stage. Every other place
+   * that triangle appears in the bridge gets its own frame of the same size: each is lowered into its place
+   * (one after another) and stands there loose, until the crew have fastened it (lockPanel). Resolves once
+   * they all stand. `scale`: the dropped frame's drawn scale, so the copies' steel matches it.
    */
-  async function growInPlace(from, to, { delay = 0, signal } = {}) {
-    const fit = similarityFit(from, to);
-    const frame = createFlightFrame(from);
-    if (delay) await wait(delay, signal);
-    const [fx0, fy0] = centroid(from);
-    // Grow about the similarity's fixed point: the one place that does not move between the dropped
-    // frame and its panel. A frame standing on the deck keeps its base planted on the deck the whole
-    // time (centre-and-scale interpolation lifted it off mid-growth).
-    const S = fit.scale;
-    const fixed = Math.abs(1 - S) > 1e-3
-      ? [(fit.centre[0] - S * fx0) / (1 - S), (fit.centre[1] - S * fy0) / (1 - S)]
-      : null;
-    await tween({
-      duration: 760,
-      ease: easings.inOutCubic,
-      signal,
-      onUpdate: (t) => {
-        const scale = Math.exp(Math.log(S) * t);
-        if (fixed) {
-          frame.set(from.map(([x, y]) => [fixed[0] + (x - fixed[0]) * scale, fixed[1] + (y - fixed[1]) * scale]));
-          return;
-        }
-        const cx = fx0 + (fit.centre[0] - fx0) * t;
-        const cy = fy0 + (fit.centre[1] - fy0) * t;
-        frame.set(from.map(([x, y]) => [cx + (x - fx0) * scale, cy + (y - fy0) * scale]));
-      },
-    });
-    frame.set(fit.target);
-    return frame;
+  async function standCopies(stageId, { scale = 1, signal } = {}) {
+    const panels = (panelEls.get(stageId) ?? []).slice(1);
+    await Promise.all(panels.map(async (panel, k) => {
+      if (!reduced()) await wait(k * 140, signal);
+      const group = createStandingFrame(panel.points, scale);
+      standing.set(panel, group);
+      if (reduced()) return;
+      audio.play('whoosh');
+      // transform and opacity only: it comes down the last stretch onto the deck and settles
+      await group.animate([
+        { transform: 'translateY(-90px)', opacity: 0 },
+        { transform: 'translateY(0)', opacity: 1 },
+      ], { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).finished.catch(() => {});
+      const foot = panel.points.reduce((low, point) => (point[1] > low[1] ? point : low), panel.points[0]);
+      fx.dust(foot[0], foot[1]);
+      audio.play('thud');
+    }));
   }
 
   /**
-   * The dropped frame becomes the bridge (PDF p10). It is already the exact shape of its place, so it
-   * stays where it was dropped and only grows to fit; every other place the same triangle appears gets
-   * a copy of that place's own shape that grows there. Each then locks in with a hammer hit per corner.
+   * Panel `index` of the stage has been fastened by the crew: its loose frame (`element`: the one the crane set
+   * down, for panel 0; a lowered copy for the others) becomes part of the bridge, in the very same place and at
+   * the very same size, with a weld flash and a hammer blow at each corner. Nothing moves or grows any more: the
+   * frame took its size before the crew touched it.
    */
-  async function absorbFrame(option, stageId, signal) {
-    const panels = panelEls.get(stageId) ?? [];
-    const left = parseFloat(option.element.style.left) || 0;
-    const top = parseFloat(option.element.style.top) || 0;
-    const scale = option.placedScale ?? 1;                 // frames placed in depth stand at the bridge's scale
-    const dropped = option.localVertices.map(([x, y]) => [left + x * scale, top + y * scale]);
-    option.element.remove();
-    if (reduced() || !panels.length) {
-      panels.forEach((panel) => installPanel(panel));
-      return;
-    }
-    const growths = panels.map(async (panel, index) => {
-      const [pcx, pcy] = centroid(panel.points);
-      const start = index === 0 ? dropped : panel.points.map(([x, y]) => [pcx + (x - pcx) * 0.3, pcy + (y - pcy) * 0.3]);
-      if (index > 0) audio.play('whoosh');
-      const frame = await growInPlace(start, panel.points, { delay: index * 160, signal });
-      installPanel(panel);
-      frame.group.remove();
-      await hammerIntoPlace(panel.points, signal);
-    });
-    await Promise.all(growths);
-    await wait(260, signal);
-    for (const panel of panels) panel.polygon.classList.remove('is-lit');
+  async function lockPanel(stageId, index, { element = null, signal } = {}) {
+    const panel = panelEls.get(stageId)?.[index];
+    if (!panel) return;
+    element?.remove();
+    standing.get(panel)?.remove();
+    standing.delete(panel);
+    installPanel(panel);
+    if (!reduced()) await hammerIntoPlace(panel.points, signal);
+  }
+
+  /** The fresh panels stop glowing (the stage is in). */
+  function settlePanels(stageId) {
+    for (const panel of panelEls.get(stageId) ?? []) panel.polygon.classList.remove('is-lit');
   }
 
   async function constructStage(stageId, { signal, instant = false } = {}) {
@@ -4187,69 +4706,28 @@ function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   }
 
   function reset() {
-    root.classList.remove('is-collapsing', 'is-swaying', 'is-warning', 'is-settling', 'is-proud');
+    root.classList.remove('is-settling', 'is-proud');
     for (const element of [...memberEls.values(), ...nodeEls.values()]) {
       element.classList.remove('is-built', 'is-fresh', 'is-instant', 'is-bolted');
-      for (const name of ['--fall-delay', '--fall-rot', '--fall-dx']) element.style.removeProperty(name);
     }
     for (const panels of panelEls.values()) panels.forEach(({ polygon }) => polygon.classList.remove('is-lit', 'is-installed', 'is-covered'));
     installed.length = 0;
+    standing.clear();
     flightLayer.replaceChildren();
     builtStages.length = 0;
     socket.classList.remove('is-visible', 'is-aligned', 'is-armed');
   }
 
-  /** warning wobble → growing sway → sections fall → splash → reset (PDF p10). */
-  async function collapse({ signal } = {}) {
-    audio.stopLoop('construction');
-    const builtMembers = [...memberEls.values()].filter((element) => element.classList.contains('is-built'));
-    const builtNodes = [...nodeEls.values()].filter((element) => element.classList.contains('is-built'));
-    if (reduced()) {
-      bridgeEl.classList.add('is-shaking');
-      audio.play('collapse');
-      await wait(300, signal);
-      bridgeEl.classList.remove('is-shaking');
-      reset();
-      return;
-    }
-    if (builtMembers.length) {
-      audio.play('creak');
-      await playClassAnimation(root, 'is-warning', 820);
-      audio.play('creak');
-      await playClassAnimation(root, 'is-swaying', 1620);
-      builtMembers.forEach((element, index) => {
-        element.style.setProperty('--fall-delay', `${(index % 5) * 70 + Math.floor(index / 5) * 45}ms`);
-        element.style.setProperty('--fall-rot', `${(index % 2 ? -1 : 1) * (14 + ((index * 7) % 22))}deg`);
-        element.style.setProperty('--fall-dx', `${((index * 13) % 40) - 20}px`);
-      });
-      builtNodes.forEach((element, index) => {
-        element.style.setProperty('--fall-delay', `${(index % 5) * 70}ms`);
-        element.style.setProperty('--fall-dx', `${((index * 11) % 30) - 15}px`);
-      });
-      installed.forEach(({ polygon }, index) => {
-        polygon.style.setProperty('--fall-delay', `${(index % 4) * 80}ms`);
-        polygon.style.setProperty('--fall-dx', `${((index * 17) % 50) - 25}px`);
-      });
-      root.classList.add('is-collapsing');
-    }
-    bridgeEl.classList.add('is-shaking');
-    audio.play('collapse');
-    await wait(560, signal);
-    [BRIDGE_GEOMETRY.spanLeft + 160, 960, BRIDGE_GEOMETRY.spanRight - 160].forEach((x, index) => {
-      setTimeout(() => fx.splash(x, WATER_LINE_Y + 10), index * 90);
-    });
-    audio.play('splash');
-    await wait(760, signal);
-    bridgeEl.classList.remove('is-shaking');
-    await wait(420, signal);
-    reset();
-  }
-
   return {
-    absorbFrame,
+    standCopies,
+    lockPanel,
+    settlePanels,
     constructStage,
-    collapse,
     reset,
+    /** The corners of every panel of a stage (stage px): panel 0 is where the frame is dropped. */
+    panelsOf(stageId) {
+      return (panelEls.get(stageId) ?? []).map((panel) => panel.points.map(([x, y]) => [x, y]));
+    },
     get builtCount() {
       return builtStages.length;
     },
@@ -4305,25 +4783,47 @@ __define('js/gameplay/placement-controller.js', function () {
 const { CRANE_LAYOUT } = __require('js/data/layout.js');
 const { BRIDGE_GEOMETRY, stageById } = __require('js/data/bridge-geometry.js');
 const { frontToScreen } = __require('js/gameplay/depth-projection.js');
-const OVER_SPOT_DEPTH = 0.8;      // the load is out over the bridge
-const OVER_SPOT_PX = 42;          // its centre is this close to the spot (stage px)
+/** The load counts as out over the bridge from this depth (0 = over the yard, 1 = over the deck). */
+const BRIDGE_DEPTH = 0.95;
+
+/**
+ * Tolerances in stage px, each with a floor in CSS px so a small screen is never fussier than a large one
+ * (`cssScale` = CSS px per stage px: on a phone 60 stage px are only about 20 px of glass).
+ *   pick: the hook is over a frame's top corner (x) and inside the corridor above it (y)
+ *   place: the carried frame's centre is over the spot (x) and its foot is on the deck (y)
+ */
+const PICK = Object.freeze({ x: 60, minCssX: 22, above: 110, minCssAbove: 34, below: 30, margin: 24 });
+const PLACE = Object.freeze({ x: 40, minCssX: 14, y: 16, minCssY: 6 });
+
+const reach = (stagePx, minCss, cssScale) => Math.max(stagePx, minCss / Math.max(cssScale, 0.05));
 
 /**
  * Where the crane must be to seat `carried` with its centroid over stage x `spotX`, when the load is
- * drawn at `scale`: the trolley x, and the claw-top y that stands the frame's base on the road.
+ * drawn at `scale`: the trolley x, and the claw-top y that stands the frame's foot on the road.
  */
 function bridgeSeatTarget(carried, spotX, scale) {
   const centroidFromGrab = (carried.centroid[0] - carried.grabX * carried.width) * scale;
-  const baseBelowClawTop = (CRANE_LAYOUT.gripOffsetY - carried.grabY + 2 + carried.baseOffset) * scale;
-  return { x: spotX - centroidFromGrab, y: BRIDGE_GEOMETRY.deckY - baseBelowClawTop };
+  const footBelowClawTop = (CRANE_LAYOUT.gripOffsetY - carried.grabY + 2 + carried.baseOffset) * scale;
+  return { x: spotX - centroidFromGrab, y: BRIDGE_GEOMETRY.deckY - footBelowClawTop };
+}
+
+/** Where the carried frame is on stage: its centre x, the line it would stand on, and its drawn scale. */
+function loadOnStage(carried, { x, y, depth }) {
+  const claw = frontToScreen({ x, y, z: depth });
+  return {
+    centreX: claw.x + (carried.centroid[0] - carried.grabX * carried.width) * claw.scale,
+    footY: claw.y + (CRANE_LAYOUT.gripOffsetY - carried.grabY + 2 + carried.baseOffset) * claw.scale,
+    scale: claw.scale,
+  };
 }
 
 /**
- * Alignment between the claw, the option frames in the yard, and the active spot on the bridge.
- * Every target is computed from the frame's own geometry (grab corner, centroid, base) and the bridge
- * geometry, never from fixed screen positions.
+ * The one place that decides whether the hook can pick a frame and whether a carried frame can be placed.
+ * The highlight, the green spot and the action button all read these two predicates, so they can never
+ * disagree. Every target is computed from the frame's own geometry (grab corner, centroid, foot) and the
+ * bridge geometry, never from fixed screen positions.
  */
-function createPlacementController({ triangles }) {
+function createPlacementController({ triangles, cssScale = () => 1 }) {
   let activeStage = null;
 
   return {
@@ -4337,29 +4837,55 @@ function createPlacementController({ triangles }) {
     bridgeTarget(carried, scale) {
       return bridgeSeatTarget(carried, activeStage.socket.x, scale);
     },
-    /** With no frame on the hook: the yard frame whose grab corner is within reach of the claw (the hook must
-     *  be back at the front, over the yard, to reach one). */
-    resolveHover(craneX, carried, depth = 0) {
-      if (carried || depth > CRANE_LAYOUT.pickDepthReach) return { option: null };
-      let best = null;
-      for (const option of triangles.allOptions()) {
-        const distance = Math.abs(craneX - triangles.grabPointOf(option).x);
-        if (distance <= CRANE_LAYOUT.optionTolerance && (!best || distance < best.distance)) best = { option, distance };
-      }
-      return { option: best?.option ?? null };
+    /**
+     * With an empty hook at `position` { x, y (claw top), depth }:
+     *   option  the frame PICK would lift now, or null. It is the frame whose top corner is nearest the hook,
+     *           within reach sideways, with the hook's grip inside the corridor above that corner; when a
+     *           second frame is almost as near, none is chosen (never the wrong neighbour), and a tie goes
+     *           to the lower slot, so the result never depends on timing.
+     *   over    the frame the hook is over sideways (even when it is still too high or too low), or null
+     *   gap     how far the hook's grip is above that frame's top corner (stage px; negative: below it)
+     */
+    pickState({ x, y, depth = 0 }) {
+      if (depth > CRANE_LAYOUT.pickDepthReach) return { option: null, over: null, gap: 0 };
+      const scale = cssScale();
+      const reachX = reach(PICK.x, PICK.minCssX, scale);
+      const ranked = triangles.allOptions()
+        .map((option) => ({ option, grab: triangles.grabPointOf(option) }))
+        .map((entry) => ({ ...entry, distance: Math.abs(x - entry.grab.x) }))
+        .sort((a, b) => a.distance - b.distance || a.option.slotIndex - b.option.slotIndex);
+      const [best, second] = ranked;
+      if (!best || best.distance > reachX) return { option: null, over: null, gap: 0 };
+      if (second && second.distance - best.distance < PICK.margin) return { option: null, over: null, gap: 0 };
+      const gap = best.grab.y - (y + CRANE_LAYOUT.gripOffsetY);
+      const inCorridor = gap <= reach(PICK.above, PICK.minCssAbove, scale) && gap >= -PICK.below;
+      return { option: inCorridor ? best.option : null, over: best.option, gap };
     },
-    /** The carried frame is right over the active spot: out over the bridge, its centre above the spot. */
-    isOverSpot(carried, craneX, depth) {
-      if (!carried || !activeStage || depth < OVER_SPOT_DEPTH) return false;
-      const centreX = frontToScreen({ x: craneX + carried.centroid[0] - carried.grabX * carried.width, y: 0, z: depth }).x;
-      return Math.abs(centreX - activeStage.socket.x) <= OVER_SPOT_PX;
-    },
-    isCorrect(triangleId, level) {
-      return triangleId === level.correctTriangleId;
+    /**
+     * With `carried` on the hook at `position`:
+     *   overBridge  the load is out over the deck (it can be let go)
+     *   overSpot    its centre is over the active spot
+     *   onDeck      its foot is down on the road
+     *   ready       all three: this is the only thing that turns the spot and DROP green. It says the frame
+     *               can physically be set down here, never whether it is the right triangle.
+     *   dx, dy      how far the centre is from the spot and the foot above the deck (stage px)
+     */
+    placeState(carried, position) {
+      const none = { overBridge: false, overSpot: false, onDeck: false, ready: false, dx: 0, dy: 0 };
+      if (!carried || !activeStage) return none;
+      const overBridge = position.depth >= BRIDGE_DEPTH;
+      if (!overBridge) return none;
+      const scale = cssScale();
+      const load = loadOnStage(carried, position);
+      const dx = load.centreX - activeStage.socket.x;
+      const dy = BRIDGE_GEOMETRY.deckY - load.footY;
+      const overSpot = Math.abs(dx) <= reach(PLACE.x, PLACE.minCssX, scale);
+      const onDeck = Math.abs(dy) <= reach(PLACE.y, PLACE.minCssY, scale);
+      return { overBridge, overSpot, onDeck, ready: overSpot && onDeck, dx, dy };
     },
   };
 }
-  return { bridgeSeatTarget, createPlacementController };
+  return { BRIDGE_DEPTH, bridgeSeatTarget, loadOnStage, createPlacementController };
 });
 __define('js/gameplay/bubble-shape.js', function () {
 /**
@@ -5603,9 +6129,11 @@ function createFeedbackController({ hudEl, overlaysEl, voice, builder }) {
     return spoken.finished;
   }
 
-  // The task plate's words (the plate itself is styled in components.css).
-  instructionEl.innerHTML = '<p class="instruction__text"></p>';
+  // The task plate's words (the plate itself is styled in components.css), and under them one short line
+  // for the step the learner is on, shown only when it is needed (level-engine.js).
+  instructionEl.innerHTML = '<p class="instruction__text"></p><p class="instruction__hint" hidden></p>';
   const signText = instructionEl.querySelector('.instruction__text');
+  const hintText = instructionEl.querySelector('.instruction__hint');
 
   return {
     /** Shows the task line; the narrator reads it and the words appear at the voice's pace. */
@@ -5631,6 +6159,23 @@ function createFeedbackController({ hudEl, overlaysEl, voice, builder }) {
     hideInstruction() {
       instructionEl.hidden = true;
       signText.textContent = '';
+      this.setHint(null);
+    },
+    /** The step's hint under the task (null hides it). The strip is a live region, so it is also announced. */
+    setHint(text) {
+      const next = text ?? '';
+      if (hintText.textContent === next && hintText.hidden === !next) return;
+      hintText.textContent = next;
+      hintText.hidden = !next;
+      if (next) playClassAnimation(hintText, 'is-entering', 420);
+    },
+    /** Shows `lines` on the task strip one after another, each for as long as it takes to say or read. */
+    async explain(lines, signal) {
+      this.setHint(null);
+      for (const line of lines) {
+        await this.setInstruction(line, { swap: true });
+        await wait(prefersReducedMotion() ? 120 : 280, signal);
+      }
     },
 
     /**
@@ -5835,108 +6380,59 @@ function createConstructionFx({ fxLayer }) {
 }
   return { createConstructionFx };
 });
-__define('js/data/copy.js', function () {
-/**
- * Every learner-facing string. All wording comes from the source deck
- * ("Untitled presentation.pdf", pages 3-19); nothing academic is invented here.
- */
-const COPY = Object.freeze({
-  title: {
-    eyebrow: 'TRIANGLES',
-    headline: 'BRIDGE BUILDER',
-    subline: 'Help the builder choose the right frames.',
-    start: 'Start',
-  },
-  screens: {
-    meetBuilder: {
-      code: 'G0.1',
-      title: 'Meet the Builder',
-      line: "I have all these triangular frames, but I can't remember which ones go where!",
-      cta: 'Next',
-    },
-    helpNeeded: {
-      code: 'G0.2',
-      title: 'Your Help Is Needed',
-      line: 'Can you help me choose the right frames?',
-      cta: 'Next',
-    },
-    howToPlay: {
-      code: 'G0.3',
-      title: 'How to Play',
-      intro: 'Use the crane to pick the triangle we need and place it on the bridge.',
-      steps: ['Move the crane', 'Pick the triangle', 'Place it on the bridge'],
-      cta: "Let's do a practice round first!",
-    },
-  },
-  builderName: 'Builder',
-  completion: {
-    banner: 'Excellent work! Our bridge is complete.',
-    headline: 'BRIDGE BUILT!',
-    subline: 'Great work, Engineer!',
-    builderLine: 'The bridge is complete! Now the people of both towns can visit each other!',
-    badge: 'AMAZING JOB!',
-    replay: 'Build it again',
-  },
-  controls: {
-    title: 'CRANE CONTROLS',
-    pick: 'PICK',
-    drop: 'DROP',
-  },
-  hints: {
-    moveToFrame: 'Move the crane over a frame.',
-    pressPick: 'Press PICK to lift this frame.',
-    carryToMark: 'Carry the frame to the glowing spot on the bridge.',
-    pressDrop: 'Press DROP to place it.',
-    returnFrame: 'Press DROP to put the frame back.',
-    building: 'The crew is building…',
-    collapsing: 'Hold on…',
-    rebuild: "Let's rebuild from the start.",
-  },
-  feedback: {
-    correct: 'Great choice!',
-    incorrect: 'That frame does not fit.',
-  },
-  progress: (current, total) => `Task ${current} of ${total}`,
-});
-  return { COPY };
-});
 __define('js/gameplay/level-engine.js', function () {
 const { LEVELS, LEVEL_COUNT, OPTION_GROUPS } = __require('js/data/levels.js');
+const { TRIANGLES, frameAnswers } = __require('js/data/triangles.js');
 const { COPY } = __require('js/data/copy.js');
-const { CRANE_LAYOUT, PLATFORM_LAYOUT } = __require('js/data/layout.js');
+const { CRANE_LAYOUT, PLATFORM_LAYOUT, WATER_LINE_Y } = __require('js/data/layout.js');
+const { BRIDGE_GEOMETRY } = __require('js/data/bridge-geometry.js');
 const { CRANE_STATES } = __require('js/gameplay/crane-controller.js');
-const { depthScale, screenToFront } = __require('js/gameplay/depth-projection.js');
-const { createSequenceScope, wait, isAbortError } = __require('js/core/motion.js');
+const { BRIDGE_DEPTH } = __require('js/gameplay/placement-controller.js');
+const { depthScale, frontToScreen, screenToFront } = __require('js/gameplay/depth-projection.js');
+const { createSequenceScope, wait, isAbortError, prefersReducedMotion } = __require('js/core/motion.js');
 const { debugLog } = __require('js/core/debug-overlay.js');
 const INVITE_AFTER_MS = 3500;
+const HINT_AFTER_MS = 5000;          // a step's hint appears once the learner has stayed on that step this long
 const CLAW_HALF_WIDTH = 26;          // the open jaws reach this far either side of the cable
-/** The close-up on the bridge once a frame is on the hook (the yard view before it is the wide shot). */
-const LOAD_SHOT = Object.freeze({ y: 570, scale: 1.55 });
-const FIT_SHOT = Object.freeze({ y: 600, scale: 1.6 });          // the deck at the frame, the welder and fitter at work
+/** The close-up on the bridge once a frame is on the hook (the yard view before it is the wide shot): placed so
+ *  that the raised hook, the frame, the spot and (after the drop) the whole grown frame stay clear of the task
+ *  strip, which is fixed at the top of the screen. */
+const LOAD_SHOT = Object.freeze({ y: 465, scale: 1.45 });
+/** The fit: every frame being fastened in view. One frame: the same shot it was dropped in; several: the camera pulls back. */
+const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room: 520 });
 
 /**
- * One engine runs all six levels from data:
- *   question → LEFT / RIGHT over a frame, DOWN until the claw is on its top corner → PICK (grip, lift)
+ * One engine runs all six tasks from data:
+ *   question → LEFT / RIGHT over a frame, DOWN toward its top corner → PICK (the claw closes on it and lifts)
  *   → the yard clears away, the camera frames the bridge and the crane swings the load out over the deck
- *   → LEFT / RIGHT over the glowing spot, DOWN until the frame stands on the deck → DROP (seat, release)
- *   → consequence.
- * The action button reads PICK while the hook is empty (live only with the claw lowered onto a frame) and
- * flips to DROP once a frame is on the hook (live only with it lowered onto the spot).
+ *   → LEFT / RIGHT over the glowing spot, DOWN until the frame stands on the deck → DROP
+ *   → the right frame: it comes up to its panel's size where it stands, then the crew fasten it (and every other
+ *     frame of that triangle), and the stage is built;
+ *     a wrong frame: it alone goes into the canal, the reason is given, and the same task is asked again.
+ *     Nothing that has been built is ever taken down.
+ *
+ * Two predicates decide everything the player can do (placement-controller.js): `pickState` lights a frame and
+ * enables PICK together; `placeState` turns the spot and DROP green together. DROP is live the whole time a
+ * frame hangs over the bridge: pressed away from the spot, the frame is let go where it is, falls into the canal,
+ * and the task starts again from its checkpoint (the bridge as it was).
  */
-function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
+function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
-  let nextStart = 0;                 // ?dev=1 jumps: the task the next begin() opens on
+  let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
   let currentGroup = null;
   let busy = false;
   let active = false;
   let inviteTimer = 0;
+  let hintTimer = 0;
+  let phase = null;                       // the step the learner is on (a key of COPY.hints), or null
   let homeTrip = Promise.resolve();       // the empty hook's flight back to the yard after a placement
-  let overSpot = false;                   // the carried frame is right over the target spot
+  let placeReady = false;                 // the carried frame can be set down on the spot (spot and DROP are green)
   let followingLoad = false;              // the camera is framing the load on its way to the spot
 
   const currentLevel = () => LEVELS[currentLevelIndex];
   const inputLocked = () => gameState.get().isInputLocked;
+  const reduced = () => prefersReducedMotion();
 
   /* ---- Camera shots (the world layer moves; the page never scrolls) ---- */
   const cameraShots = {
@@ -5949,16 +6445,21 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
      * and follows the load along it (leaning a little toward the spot), so hook, frame and spot stay in view.
      */
     followLoad(socket, smooth = 0.35) {
-      camera.track({ x: crane.position.x * 0.7 + socket.x * 0.3, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, smooth });
+      const { x, depth } = crane.position;
+      const loadX = frontToScreen({ x, y: 0, z: depth }).x;
+      camera.track({ x: loadX * 0.6 + socket.x * 0.4, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, smooth });
     },
-    /** DROP: a touch closer on the spot as the frame is seated. */
+    /** DROP on the spot: the camera centres on it at the same distance, so the only thing that grows is the frame. */
     focusBridgeTarget(socket, { duration = 700 } = {}) {
-      return camera.focus({ x: socket.x, y: LOAD_SHOT.y + 20, scale: LOAD_SHOT.scale + 0.12, duration, signal: scope.signal });
+      return camera.focus({ x: socket.x, y: LOAD_SHOT.y, scale: LOAD_SHOT.scale, duration, signal: scope.signal });
     },
-    /** FIT: the camera stays close on the frame while the crew weld and bolt it (deck and both of them in view). */
-    watchFit(corners) {
-      const x = corners.reduce((sum, [cx]) => sum + cx, 0) / corners.length;
-      camera.track({ x, y: FIT_SHOT.y, scale: FIT_SHOT.scale, smooth: 0.45 });
+    /** FIT: every frame of the stage in view while the crew fasten them, as close as that allows. */
+    watchFit(frames) {
+      const xs = frames.flat().map(([x]) => x);
+      const left = Math.min(...xs);
+      const right = Math.max(...xs);
+      const scale = Math.max(1, Math.min(FIT_SHOT.maxScale, 1920 / (right - left + FIT_SHOT.room)));
+      camera.track({ x: (left + right) / 2, y: scale > 1.1 ? FIT_SHOT.y : 500, scale, smooth: 0.45 });
     },
     resetCamera(duration = 700) {
       return camera.reset(duration, scope.signal);
@@ -5966,12 +6467,32 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
   };
   const fireAndForget = (promise) => promise.catch(() => {});
 
+  /* ---- The step the learner is on, and its hint ---- */
+  function setPhase(next) {
+    if (next === phase) return;
+    phase = next;
+    clearTimeout(hintTimer);
+    feedback.setHint(null);
+    if (next && COPY.hints[next]) {
+      hintTimer = setTimeout(() => {
+        if (phase === next && active && !busy) feedback.setHint(COPY.hints[next]);
+      }, HINT_AFTER_MS);
+    }
+  }
+  /** The action button was pressed before it could do anything: say what to do first, at once. */
+  function hintNow() {
+    if (!active || busy || !phase || !COPY.hints[phase]) return;
+    clearTimeout(hintTimer);
+    feedback.setHint(COPY.hints[phase]);
+  }
+
   function lockInput() {
     gameState.update({ isInputLocked: true });
     input.setEnabled(false);
     input.setActionState({ mode: crane.carried ? 'drop' : 'pick', enabled: false });
     input.invite(false);
     clearTimeout(inviteTimer);
+    setPhase(null);
     crane.lock();
   }
 
@@ -5991,35 +6512,52 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     }, INVITE_AFTER_MS);
   }
 
-  /** The action button follows the claw: PICK once it is lowered onto a frame, DROP once the frame on it is
-   *  lowered onto the glowing spot. */
-  function syncUi() {
+  /** The frame PICK would lift now, or null: the one predicate behind the highlight and the PICK button. */
+  function pickable() {
+    const state = gameState.get();
+    if (!active || busy || state.isInputLocked || crane.isBusy || crane.carried) return null;
+    return placement.pickState(crane.position);
+  }
+
+  /** What DROP would do now, or null when the frame cannot be let go: the one predicate behind the green spot
+   *  and the DROP button. `ready`: it would be set down on the spot; otherwise it would fall where it hangs. */
+  function releasable() {
     const state = gameState.get();
     const carried = crane.carried;
-    const canAct = active && !busy && !state.isInputLocked && !crane.isBusy;
-    const pickReady = canAct && !carried && state.craneState === CRANE_STATES.ALIGNED_WITH_TRIANGLE && crane.resting;
-    const dropReady = canAct && Boolean(carried) && state.craneState === CRANE_STATES.CARRYING && crane.resting
-      && placement.isOverSpot(carried, crane.position.x, crane.position.depth);
-    input.setActionState({ mode: carried ? 'drop' : 'pick', enabled: pickReady || dropReady });
-    if (triangles.setHovered(carried ? null : state.hoveredOptionId)) audio.play('bloop');
+    if (!active || busy || state.isInputLocked || crane.isBusy || !carried || state.craneState !== CRANE_STATES.CARRYING) return null;
+    const place = placement.placeState(carried, crane.position);
+    return place.overBridge ? place : null;
+  }
+
+  /** Everything the player sees about what the crane can do follows the two predicates, every time it moves. */
+  function syncUi() {
+    const carried = crane.carried;
+    const pick = pickable();
+    const place = releasable();
+    const pickReady = Boolean(pick?.option) && gameState.get().craneState === CRANE_STATES.ALIGNED_WITH_TRIANGLE;
+    const ready = Boolean(place?.ready);
+    input.setActionState({ mode: carried ? 'drop' : 'pick', enabled: pickReady || Boolean(place), ready });
+    if (triangles.setHovered(pickReady ? pick.option.id : null)) audio.play('bloop');
     bridge.setSocketArmed(Boolean(carried));
-    // Like a real target: the spot turns green (with a chime) the moment the carried frame is right over it.
-    if (!busy && !state.isInputLocked) {
-      const over = placement.isOverSpot(carried, crane.position.x, crane.position.depth);
-      if (over !== overSpot) {
-        overSpot = over;
-        bridge.setSocketAligned(over);
-        if (over) audio.play('ding');
+    if (!busy && !gameState.get().isInputLocked) {
+      // Like a real target: the spot turns green (with a chime) the moment the frame can be set down on it.
+      if (ready !== placeReady) {
+        placeReady = ready;
+        bridge.setSocketAligned(ready);
+        if (ready) audio.play('ding');
       }
-      bridge.setSocketLanding(over && crane.resting);
+      bridge.setSocketLanding(ready);
     }
+    if (pick) setPhase(pickReady ? 'pick' : pick.over ? (pick.gap < 0 ? 'raise' : 'lower') : 'position');
+    else if (place) setPhase(place.ready ? 'drop' : place.overSpot ? 'lowerFrame' : 'align');
+    else setPhase(null);
   }
 
   /** What is below the claw (world claw-top y): in the yard, the top edge of a frame or the plate; out over the
    *  bridge with a frame, the deck it would stand on. */
   function floorAt(x, carried, depth) {
     if (carried) {
-      if (depth < 0.95 || !placement.activeStage) return CRANE_LAYOUT.maxY;   // (the crane keeps a lifted load clear of the yard)
+      if (depth < BRIDGE_DEPTH || !placement.activeStage) return CRANE_LAYOUT.maxY;   // (the crane keeps a lifted load clear of the yard)
       const seat = placement.bridgeTarget(carried, depthScale(depth));
       return screenToFront({ x: seat.x, y: seat.y, z: depth }).y;
     }
@@ -6034,10 +6572,10 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
   }
 
   gameState.subscribe((state, patch) => {
-    if (followingLoad && 'craneX' in patch && placement.activeStage) cameraShots.followLoad(placement.activeStage.socket);
+    if (followingLoad && ('craneX' in patch || 'craneDepth' in patch) && placement.activeStage) cameraShots.followLoad(placement.activeStage.socket);
     if ('craneState' in patch || 'hoveredOptionId' in patch || 'craneX' in patch || 'hoistY' in patch || 'craneDepth' in patch || 'craneBusy' in patch) syncUi();
   });
-  crane.setHoverResolver((x, carried, depth) => placement.resolveHover(x, carried, depth));
+  crane.setHoverResolver((position) => ({ option: active && !busy ? placement.pickState(position).option : null }));
   crane.setFloorResolver(floorAt);
   input.on('axis', (axis) => {
     if (inputLocked()) return;
@@ -6048,7 +6586,8 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     }
   });
   input.on('pick', () => beginPickupSequence());
-  input.on('drop', () => transportTriangleToBridge());
+  input.on('drop', () => releaseLoad());
+  input.on('blocked', () => hintNow());
 
   async function startLevel(index, { firstEntry = false } = {}) {
     const level = LEVELS[index];
@@ -6059,6 +6598,7 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     const groupChanged = currentGroup !== level.optionGroup;
     currentGroup = level.optionGroup;
     followingLoad = false;
+    placeReady = false;
     fireAndForget(cameraShots.resetCamera(900));
     await triangles.showPlatform();
     feedback.setInstruction(level.instruction, { swap: !firstEntry, focus: level.focus });
@@ -6072,17 +6612,17 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     debugLog('level', `task ${level.id} started; correct = ${level.correctTriangleId}`);
   }
 
-  /** PICK: grip and lift the frame; the yard clears away, the camera frames the bridge and the crane swings the
-   *  load out over the deck; then the player lines it up and lowers it (DROP goes live on the spot). */
+  /** PICK: the claw closes on the frame and lifts it; the yard clears away, the camera frames the bridge and the
+   *  crane swings the load out over the deck; then the player lines it up and lowers it. */
   async function beginPickupSequence() {
-    if (!active || busy || inputLocked() || crane.isBusy || crane.carried || crane.state !== CRANE_STATES.ALIGNED_WITH_TRIANGLE || !crane.resting) return;
-    const { option } = placement.resolveHover(crane.position.x, null);
-    if (!option) return;
+    const option = pickable()?.option;
+    if (!option || crane.state !== CRANE_STATES.ALIGNED_WITH_TRIANGLE) return;
     busy = true;
     input.setEnabled(false);                              // arrows rest while the claw works
     input.setActionState({ mode: 'pick', enabled: false });
     input.invite(false);
     clearTimeout(inviteTimer);
+    setPhase(null);
     try {
       const grab = triangles.grabPointOf(option);
       triangles.lift(option);
@@ -6090,7 +6630,7 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
       triangles.focusOn(option);
       fireAndForget(cameraShots.focusTrianglePlatform(grab));
       try {
-        await crane.pickUp({ ...option, grabStageX: grab.x, grabStageY: grab.y }, { signal: scope.signal });
+        await crane.pickUp(option, { grab, signal: scope.signal });
       } finally {
         triangles.clearFocus();
       }
@@ -6109,16 +6649,18 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     syncUi();
   }
 
-  /** DROP: the frame is lowered onto the spot: it is seated and released, then the result plays. */
-  async function transportTriangleToBridge() {
+  /** DROP: on the spot, the frame is set down and judged; anywhere else, it is let go and falls. One press does
+   *  one thing: the controls are locked until the result has played. */
+  async function releaseLoad() {
+    const place = releasable();
+    if (!place) return;
     const carried = crane.carried;
-    if (!active || busy || inputLocked() || crane.isBusy || !carried || crane.state !== CRANE_STATES.CARRYING
-      || !crane.resting || !placement.isOverSpot(carried, crane.position.x, crane.position.depth)) return;
     busy = true;
     followingLoad = false;
     lockInput();
     try {
-      await placeOnBridge(carried);
+      if (place.ready) await placeOnBridge(carried);
+      else await dropOutside(carried);
     } catch (error) {
       if (!isAbortError(error)) await recover(error);
     } finally {
@@ -6132,66 +6674,84 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     const socket = placement.activeStage.socket;
     const released = await crane.placeOnSpot((scale) => placement.bridgeTarget(option, scale), {
       signal: scope.signal,
-      onPhase(phase) {
-        if (phase === 'align') bridge.setSocketAligned(true);
-        if (phase === 'lower') {
+      onPhase(step) {
+        if (step === 'align') bridge.setSocketAligned(true);
+        if (step === 'lower') {
           bridge.setSocketLanding(true);
           fireAndForget(cameraShots.focusBridgeTarget(socket));
         }
-        if (phase === 'place') {
+        if (step === 'place') {
           bridge.lockSocket();                                // green lock-in burst under the frame
           audio.play('bolt');
         }
       },
     });
-    if (!released) throw new Error('the crane could not carry the frame to the bridge');
+    if (!released) throw new Error('the crane could not set the frame down');
     triangles.placeInWorld(option, released.left, released.top, released.scale);
     await triangles.seat(option);
     bridge.hideSocket();
-    overSpot = false;
-    const corners = droppedCorners(option);
-    if (placement.isCorrect(option.id, level)) await handleCorrect(option, level, corners);
-    else await handleIncorrect(option, corners);
+    placeReady = false;
+    if (frameAnswers(option.id, level)) await handleCorrect(option, level);
+    else await handleIncorrect(option, level);
   }
 
-  /** The frame's corners where it stands on the deck (stage px), as the bridge reads them (absorbFrame). */
-  function droppedCorners(option) {
+  /** The frame alone goes into the canal, with a splash where it meets the water. */
+  async function sinkFrame(option) {
     const left = parseFloat(option.element.style.left) || 0;
     const top = parseFloat(option.element.style.top) || 0;
     const scale = option.placedScale ?? 1;
-    return option.localVertices.map(([x, y]) => [left + x * scale, top + y * scale]);
+    const x = left + option.centroid[0] * scale;
+    const falling = triangles.dropIntoWater(option, { fall: Math.max(260, WATER_LINE_Y + 40 - top) });
+    await wait(reduced() ? 0 : 430, scope.signal);
+    fx?.splash(x, WATER_LINE_Y + 10);
+    audio.play('splash');
+    await falling;
   }
 
-  /** Correct: relief → the hook flies home while the site crew fits the frame → it becomes the bridge →
-   *  the crew walks back to their posts as the stage is built → settle → next task. */
-  async function handleCorrect(option, level, corners) {
-    gameState.update({ transition: 'level:construct' });
-    // The right frame: confetti pops out of it on the deck, and the chime climbs a step with every task done.
+  /**
+   * The right frame, in the order of the bug sheet (C2-10): it is seated → it comes up to its panel's size where
+   * it stands (one uniform scale about the spot, foot on the deck) → every other place this triangle appears in
+   * the bridge gets its own frame of that size → the crew, who only come out now, fasten every one (their places
+   * are worked out from the frames' final corners), each becoming part of the bridge as it is done → the success,
+   * once → the rest of the stage → the checkpoint → the next task.
+   */
+  async function handleCorrect(option, level) {
+    gameState.update({ transition: 'level:install' });
+    const stageId = level.bridgeStage;
+    const signal = scope.signal;
+    const frames = bridge.panelsOf(stageId);
+    const spot = placement.activeStage.socket;
+    // It is in: the chime climbs a step with every task done.
     audio.play('correct', { pitch: 2 ** ((2 * currentLevelIndex) / 12) });
+    builder.cheer();
+    claw.relief();
+    cameraShots.watchFit(frames);
+    // The hook lets go, rises and swings away first, so the frame never grows into it.
+    await crane.liftAway({ signal });
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await triangles.growInWorld(option, { origin: [spot.x, BRIDGE_GEOMETRY.deckY], scale: option.bridgeScale ?? option.placedScale ?? 1, signal });
+    await bridge.standCopies(stageId, { scale: option.placedScale ?? 1, signal });
+    triangles.release(option);
+    const lock = (index) => bridge.lockPanel(stageId, index, { element: index === 0 ? option.element : null, signal });
+    if (crew) await crew.fasten(frames, { signal, onFastened: lock });
+    else await Promise.all(frames.map((_, index) => lock(index)));
+    // The work is done and checked: the success, once.
+    voice.say(COPY.feedback.correct, { speaker: 'narrator' });
     audio.play('pop');
-    if (fx && corners?.length) {
-      const cx = corners.reduce((sum, [x]) => sum + x, 0) / corners.length;
-      const cy = corners.reduce((sum, [, y]) => sum + y, 0) / corners.length;
+    if (fx && frames.length) {
+      const [cx, cy] = [0, 1].map((k) => frames[0].reduce((sum, point) => sum + point[k], 0) / frames[0].length);
       fx.burst(cx, cy);
       setTimeout(() => audio.play('sparkle'), 380);
     }
-    builder.cheer();
-    voice.say(COPY.feedback.correct, { speaker: 'narrator' });
-    claw.relief();
-    // (a cancelled fit is not an error here: the next await on the same signal stops the sequence)
-    const fitting = crew ? crew.fit(corners, { hits: 2, signal: scope.signal }).catch(() => {}) : Promise.resolve();
-    cameraShots.watchFit(corners);
-    await crane.liftAway({ signal: scope.signal });
-    homeTrip = crane.returnHome({ signal: scope.signal }).catch(() => {});
-    await fitting;                                         // the weld and the bolts, seen up close
-    await camera.focus({ x: 960, y: 540, scale: 1.1, pull: 0.55, duration: 800, signal: scope.signal });
-    triangles.release(option);
-    await bridge.absorbFrame(option, level.bridgeStage, scope.signal);
-    if (crew) fireAndForget(crew.toPosts({ signal: scope.signal }));
-    await bridge.constructStage(level.bridgeStage, { signal: scope.signal });
+    if (crew) fireAndForget(crew.toPosts({ signal }));
+    await camera.focus({ x: 960, y: 540, scale: 1.08, pull: 0.55, duration: 700, signal });
+    await bridge.constructStage(stageId, { signal });
+    bridge.settlePanels(stageId);
     audio.play('tada');
+    // The checkpoint: this task is built, and stays built whatever happens next.
     gameState.update({ bridgeProgress: currentLevelIndex + 1 });
-    await wait(380, scope.signal);
+    onCheckpoint?.(currentLevelIndex + 1);
+    await wait(380, signal);
     if (currentLevelIndex === LEVEL_COUNT - 1) {
       active = false;
       await homeTrip;
@@ -6203,45 +6763,75 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     await startLevel(currentLevelIndex + 1);
   }
 
-  /** PDF rule: a wrong frame makes the whole bridge sway, collapse, and construction restarts. The crew try
-   *  to fit it first (one blow: it will not take), then get off the bridge before it comes down. */
-  async function handleIncorrect(option, corners) {
-    gameState.update({ transition: 'level:collapse' });
-    cameraShots.watchFit(corners);                         // up close: the weld spits and will not take
-    if (crew) await crew.fit(corners, { hits: 1, signal: scope.signal });
-    if (crew) fireAndForget(crew.clearDeck({ signal: scope.signal }));
-    audio.play('incorrect');
-    setTimeout(() => audio.play('wahwah'), 350);
-    builder.worry();
-    crane.alarm(true);
-    voice.say(COPY.feedback.incorrect, { speaker: 'narrator' });
-    await triangles.rejectShake(option);
-    camera.shake(7, 340);
-    await claw.react();
-    await crane.liftAway({ signal: scope.signal });
-    homeTrip = crane.returnHome({ signal: scope.signal }).catch(() => {});
-    await camera.focus({ x: 960, y: 540, scale: 1, duration: 520, signal: scope.signal });
-    const falling = wait(bridge.builtCount ? 1900 : 300, scope.signal).then(() => triangles.dropIntoWater(option));
-    await bridge.collapse({ signal: scope.signal });
-    await falling;
-    crane.alarm(false);
-    gameState.update({ bridgeProgress: 0 });
-    if (crew) fireAndForget(crew.toPosts({ signal: scope.signal }));      // back on the deck for the rebuild
-    await cameraShots.resetCamera(500);
-    await startLevel(0);
+  /** Why this frame is not the one asked for, read from its own measurements (the same data it was judged on). */
+  function reasonFor(option, level) {
+    const frame = TRIANGLES[option.id];
+    const observe = COPY.feedback.observe[frame?.kind];
+    const need = COPY.feedback.need[level.correctTriangleId];
+    return [COPY.feedback.incorrect, observe?.(frame.evidence.labels), need].filter(Boolean);
   }
 
-  /** An unexpected failure must never leave the learner stuck: clear the hook and restart this task. */
+  /**
+   * A wrong frame. The bridge is not touched: every panel already installed stays. Only this frame is rejected
+   * (it shakes on the spot and goes into the canal), the reason is given in two short lines, and the same task
+   * is asked again from its checkpoint.
+   */
+  async function handleIncorrect(option, level) {
+    gameState.update({ transition: 'level:wrong' });
+    const signal = scope.signal;
+    audio.play('incorrect');
+    builder.worry();
+    crane.alarm(true);
+    const explained = feedback.explain(reasonFor(option, level), signal);
+    explained.catch(() => {});                              // (a cancelled explanation is reported by the awaits below)
+    await triangles.rejectShake(option);
+    camera.shake(5, 300);
+    await claw.react();
+    await crane.liftAway({ signal });
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await sinkFrame(option);
+    crane.alarm(false);
+    await explained;
+    await cameraShots.resetCamera(500);
+    await startLevel(currentLevelIndex);
+  }
+
+  /**
+   * DROP pressed away from the spot: the claw lets go where it is. Only the carried frame is lost (into the
+   * canal); the learner is told how to place it, and the task starts again from its checkpoint.
+   */
+  async function dropOutside(option) {
+    gameState.update({ transition: 'level:restore' });
+    const signal = scope.signal;
+    const released = await crane.dropHere({ signal });
+    if (!released) throw new Error('the claw could not let the frame go');
+    triangles.placeInWorld(option, released.left, released.top, released.scale);
+    bridge.setSocketAligned(false);
+    bridge.setSocketLanding(false);
+    placeReady = false;
+    builder.worry();
+    const hinted = feedback.explain([COPY.hints.missed], signal);
+    hinted.catch(() => {});
+    await sinkFrame(option);
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await hinted;
+    await cameraShots.resetCamera(500);
+    await startLevel(currentLevelIndex);
+  }
+
+  /** An unexpected failure must never leave the learner stuck: clear the hook and restart this task. What has
+   *  been built stays built. */
   async function recover(error) {
     console.error('[level] recovering from an unexpected error:', error);
     try {
       followingLoad = false;
       lockInput();
+      crane.alarm(false);
       crane.discardCargo();
       crane.teleport(CRANE_LAYOUT.homeX);
       triangles.clearFocus();
       bridge.setSocketAligned(false);
-      crew?.hide();                                        // back at their posts
+      crew?.hide();                                        // off the bridge
       crew?.show();
       currentGroup = null;                                 // rebuild the yard's frames
       homeTrip = Promise.resolve();
@@ -6259,7 +6849,12 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     get isBusy() {
       return busy;
     },
-    /** ?dev=1: the next begin() opens on task `index` (0-based), with the tasks before it already built. */
+    /** The step the learner is on (a key of COPY.hints), or null while a sequence plays. */
+    get phase() {
+      return phase;
+    },
+    /** The next begin() opens on task `index` (0-based), with the tasks before it already built: a saved game
+     *  (Continue), or ?dev=1. */
     startFrom(index) {
       nextStart = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index) || 0));
     },
@@ -6289,9 +6884,11 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
       await triangles.clearOptions();
       await triangles.showPlatform();      // back for the next build (the ending rolls it away)
       bridge.reset();
+      bridge.hideSocket();
       crew?.hide();
       currentGroup = null;
       currentLevelIndex = 0;
+      placeReady = false;
       gameState.update({ bridgeProgress: 0, currentLevelIndex: 0, carriedTriangleId: null, hoveredOptionId: null, completed: false, transition: null });
     },
   };
@@ -7042,22 +7639,188 @@ function createStreak() {
 }
   return { burst, burstOn, rain, squash, createStreak };
 });
+__define('js/screens/title-sign.js', function () {
+const { prefersReducedMotion } = __require('js/core/motion.js');
+const { burst } = __require('js/learning/workshop-juice.js');
+/**
+ * The title sign (Figma AI: BRIDGE BUILDER on a riveted navy girder under a camelback truss) is set down on the bare
+ * bridge deck like a steel section lowered far too fast. A slide-whistle fall; the left end hits the deck first (clang),
+ * the sign tips and the right end slams down (a bigger clang, dust off the deck, sparks, the view shakes); it squashes,
+ * hops and rocks still with a rattle of bolts. A tap on it makes it hop and land again: that tap is also the gesture
+ * browsers wait for before any sound, so the clang is heard even where the first drop had to be silent.
+ *
+ * Only transform and opacity move, timed in ms (Web Animations); `stop()` cancels every animation and timer.
+ * With reduced motion the sign simply fades in, and a tap does nothing.
+ *
+ * Markup: <h1 class="title-mark"> (falls and tips about its bottom-left corner) > .title-mark__body (squashes and rocks
+ * about its foot) > img. The scene element hosts the dust puffs and takes the shake.
+ */
+const FALL_MS = 480;              // from out of view until the left end touches the deck
+const TIP_MS = 220;               // the right end coming down after it
+const LANDED_MS = FALL_MS + TIP_MS;
+const SETTLE_MS = 1500;           // squash, hop, rock, still
+const DROP_PX = 640;
+const TILT_DEG = -5;              // right end up while it falls
+const SPARKS = ['#ffd34d', '#ffe9a6', '#ffffff', '#ffb000'];
+
+/** One transform list for every keyframe, so each step interpolates cleanly. */
+const pose = (y = 0, turn = 0, sx = 1, sy = 1) => `translateY(${y}px) rotate(${turn}deg) scale(${sx}, ${sy})`;
+
+function createTitleSign({ markEl, sceneEl, audio }) {
+  const body = markEl.querySelector('.title-mark__body');
+  const running = new Set();
+  const timers = new Set();
+  let busy = false;
+
+  const track = (animation) => {
+    running.add(animation);
+    const forget = () => running.delete(animation);
+    animation.finished.then(forget, forget);
+    return animation;
+  };
+  const later = (ms, run) => {
+    const id = setTimeout(() => { timers.delete(id); run(); }, ms);
+    timers.add(id);
+  };
+  const sound = (name, options) => audio?.play?.(name, options);
+
+  /** Where the sign meets the deck (scene px): its two ends and its middle. */
+  function feet() {
+    const x = markEl.offsetLeft;
+    const y = markEl.offsetTop + markEl.offsetHeight - 4;
+    const w = markEl.offsetWidth;
+    return { left: [x + w * 0.05, y], right: [x + w * 0.95, y], middle: [x + w * 0.5, y] };
+  }
+
+  /** Concrete dust kicked off the deck: soft puffs rolling out sideways and up, then gone. */
+  function dust([x, y], { count = 6, reach = 120, size = 1 } = {}) {
+    for (let i = 0; i < count; i += 1) {
+      const puff = document.createElement('span');
+      puff.className = 'title-dust';
+      puff.style.left = `${x}px`;
+      puff.style.top = `${y}px`;
+      sceneEl.appendChild(puff);
+      const side = i % 2 ? 1 : -1;
+      const dx = side * reach * (0.35 + Math.random() * 0.75);
+      const dy = -reach * (0.12 + Math.random() * 0.35);
+      const grow = size * (1.3 + Math.random() * 1.1);
+      const ms = 620 + Math.random() * 380;
+      track(puff.animate([
+        { transform: 'translate(0, 0) scale(0.35)', opacity: 0.95 },
+        { transform: `translate(${dx * 0.7}px, ${dy * 0.6}px) scale(${grow * 0.8})`, opacity: 0.75, offset: 0.4 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${grow})`, opacity: 0 },
+      ], { duration: ms, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)', fill: 'forwards' })).finished.then(() => puff.remove(), () => puff.remove());
+    }
+  }
+
+  /** The view jolts with the impact and settles (scaled a touch so its edges never show). */
+  function shake(px) {
+    track(sceneEl.animate([
+      { transform: 'translate(0, 0) scale(1.012)' },
+      { transform: `translate(${-px * 0.6}px, ${px}px) scale(1.012)` },
+      { transform: `translate(${px * 0.5}px, ${-px * 0.55}px) scale(1.012)` },
+      { transform: `translate(${-px * 0.3}px, ${px * 0.3}px) scale(1.012)` },
+      { transform: 'translate(0, 0) scale(1.012)' },
+      { transform: 'none' },
+    ], { duration: 300, easing: 'ease-out' }));
+  }
+
+  /** The landing of the right end: the big clang and everything that comes with it. */
+  function slam(strength = 1) {
+    const at = feet();
+    sound('signClang', { size: strength });
+    dust(at.right, { count: 7, reach: 150 * strength, size: strength });
+    dust(at.middle, { count: 4, reach: 110 * strength, size: 0.8 * strength });
+    burst(sceneEl, at.right, { count: Math.round(9 * strength), spread: 110, up: 0.85, size: 0.55, duration: 650, colors: SPARKS });
+    shake(9 * strength);
+  }
+
+  return {
+    /** The entrance, `delay` ms after the title appears. Resolves when the sign is still. */
+    drop({ delay = 300 } = {}) {
+      if (prefersReducedMotion()) {
+        track(markEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay, fill: 'backwards' }));
+        return;
+      }
+      busy = true;
+      track(markEl.animate([
+        { transform: `translateY(${-DROP_PX}px) rotate(${TILT_DEG}deg)`, easing: 'cubic-bezier(0.55, 0, 0.9, 0.45)' },   // gravity
+        { transform: `translateY(0) rotate(${TILT_DEG}deg)`, offset: FALL_MS / LANDED_MS, easing: 'cubic-bezier(0.6, 0, 1, 0.6)' },
+        { transform: 'translateY(0) rotate(0deg)' },
+      ], { duration: LANDED_MS, delay, fill: 'backwards' }));
+      const k = (ms) => ms / SETTLE_MS;
+      track(body.animate([
+        { transform: pose(0, 0, 0.97, 1.05) },                                                      // stretched by the fall
+        { transform: pose(0, 0, 0.97, 1.05), offset: k(FALL_MS) },
+        { transform: pose(0, 0, 1.01, 0.97), offset: k(FALL_MS + 50) },                              // first knock
+        { transform: pose(0, 0, 1, 1), offset: k(LANDED_MS) },
+        { transform: pose(0, 0, 1.06, 0.86), offset: k(LANDED_MS + 60), easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },   // squash
+        { transform: pose(-30, 0, 0.98, 1.04), offset: k(LANDED_MS + 200), easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' }, // hop
+        { transform: pose(0, 0, 1.03, 0.95), offset: k(LANDED_MS + 320), easing: 'ease-out' },                         // down again
+        { transform: pose(0, 1.4, 1, 1), offset: k(LANDED_MS + 420), easing: 'ease-in-out' },                          // rocks
+        { transform: pose(0, -1, 1, 1), offset: k(LANDED_MS + 530), easing: 'ease-in-out' },
+        { transform: pose(0, 0.5, 1, 1), offset: k(LANDED_MS + 630), easing: 'ease-in-out' },
+        { transform: pose(0, -0.2, 1, 1), offset: k(LANDED_MS + 720), easing: 'ease-in-out' },
+        { transform: pose(0, 0, 1, 1) },
+      ], { duration: SETTLE_MS, delay, fill: 'backwards' }));
+      later(delay, () => sound('signFall', { seconds: FALL_MS / 1000 }));
+      later(delay + FALL_MS, () => {
+        sound('signClang', { size: 0.55 });
+        dust(feet().left, { count: 5, reach: 95, size: 0.8 });
+        shake(3);
+      });
+      later(delay + LANDED_MS, () => slam(1));
+      later(delay + LANDED_MS + 320, () => sound('signRattle'));
+      later(delay + SETTLE_MS, () => { busy = false; });
+    },
+    /** A tap: the sign hops and lands again, with its clang. */
+    hop() {
+      if (busy || prefersReducedMotion()) return;
+      busy = true;
+      audio?.unlock?.();
+      track(body.animate([
+        { transform: pose(0, 0, 1, 1) },
+        { transform: pose(0, 0, 1.05, 0.9), offset: 0.14, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },      // crouch
+        { transform: pose(-70, -2, 0.97, 1.05), offset: 0.46, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' },  // up
+        { transform: pose(0, 0, 1.06, 0.88), offset: 0.7, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },      // down
+        { transform: pose(-10, 0.6, 0.99, 1.02), offset: 0.84, easing: 'ease-in-out' },
+        { transform: pose(0, 0, 1, 1) },
+      ], { duration: 720 }));
+      later(504, () => slam(0.7));
+      later(720, () => { busy = false; });
+    },
+    /** Cancels every animation and timer (Play, or leaving the title). */
+    stop() {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      for (const animation of [...running]) animation.cancel();
+      running.clear();
+      for (const puff of sceneEl.querySelectorAll('.title-dust')) puff.remove();
+      busy = true;
+    },
+  };
+}
+  return { createTitleSign };
+});
 __define('js/screens/title-screen.js', function () {
 const { wait, prefersReducedMotion } = __require('js/core/motion.js');
 const { burst } = __require('js/learning/workshop-juice.js');
+const { createTitleSign } = __require('js/screens/title-sign.js');
 const TITLE = 'Bridge Builder';
-const LOGO = 'assets/images/ui/title-logo.webp';   // Figma AI game logo: chunky gold letters, navy outline, on a navy truss girder
+/** Figma AI title sign: BRIDGE BUILDER in steel-plate slab letters on a riveted navy girder with a hazard band, under a
+ *  camelback truss. It rests on the bare deck (styles: .title-mark) and is dropped there by title-sign.js. */
+const LOGO = 'assets/images/ui/title-logo-v3.webp';
 /** The crew's art, each path written out in full (the game's dist build copies only images it finds named). */
 const CREW_ART = { wrench: 'assets/images/crew/title/wrench.webp', radio: 'assets/images/crew/title/radio.webp', builder: 'assets/images/crew/title/builder.webp' };
-const TITLE_IMAGES = ['assets/images/background/title-site.webp', LOGO, 'assets/images/ui/play-button.webp', ...Object.values(CREW_ART)];
+const TITLE_IMAGES = ['assets/images/background/title-site-v2.webp', LOGO, 'assets/images/ui/play-button-v3.webp', ...Object.values(CREW_ART)];
 
 /**
- * The start screen: the bridge site (Figma AI art in the game's look: a city canal under construction, navy truss
- * sections on a concrete deck with the middle slot still empty, and an open paved terrace on the near left quay). The
- * game logo sits in the sky, the round Play button at the foot of the screen; the crew stand on the terrace facing the
- * player, the builder in front waving hello. The tap unlocks sound
- * (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera pushes in on
- * the slot before the live scene (`startScreen`).
+ * The start screen: the bridge site before the bridge (Figma AI art in the game's look: a city canal under
+ * construction, three piers and a bare concrete deck with nothing on it yet, steel waiting on the far quay, and an open
+ * paved terrace on the near left quay). The title sign drops onto the deck with a clang, the round Play button sits at
+ * the foot of the screen; the crew stand on the terrace facing the player, the builder in front waving hello. The tap
+ * unlocks sound (browsers need a gesture before audio), starts the music, prefetches the narration, and the camera
+ * pushes in on the deck before the live scene (`startScreen`).
  */
 /** The crew (Figma AI, one sheet so all three share one style), facing the player: stage px, feet on the terrace,
  *  sized to its perspective, posed like a group photo: the builder in front, the other two a step behind on either side
@@ -7071,6 +7834,7 @@ const CAST = [
 
 function createTitleScreen({ els, audio, voice, camera, builder, screenManager, startScreen = null }) {
   let root = null;
+  let sign = null;
 
   function buildTitle() {
     const element = document.createElement('div');
@@ -7081,7 +7845,7 @@ function createTitleScreen({ els, audio, voice, camera, builder, screenManager, 
         <div class="title-scene__cast"></div>
       </div>
       <h1 class="title-mark" aria-label="${TITLE}">
-        <img class="title-mark__logo" src="${LOGO}" alt="" draggable="false">
+        <span class="title-mark__body"><img class="title-mark__logo" src="${LOGO}" alt="" draggable="false"></span>
       </h1>
       <button type="button" class="start-button" aria-label="Play"></button>`;
     const cast = element.querySelector('.title-scene__cast');
@@ -7102,11 +7866,16 @@ function createTitleScreen({ els, audio, voice, camera, builder, screenManager, 
       root = buildTitle();
       root.classList.add('is-entering');
       els.overlays.appendChild(root);
+      const mark = root.querySelector('.title-mark');
+      sign = createTitleSign({ markEl: mark, sceneEl: root, audio });
+      sign.drop({ delay: 300 });
+      mark.addEventListener('click', () => sign?.hop());
       const button = root.querySelector('.start-button');
       let pressed = false;
       button.addEventListener('click', async () => {
         if (pressed) return;
         pressed = true;
+        sign?.stop();
         audio.unlock();
         audio.play('playStart');
         audio.startMusic();
@@ -7118,7 +7887,7 @@ function createTitleScreen({ els, audio, voice, camera, builder, screenManager, 
         burst(root, at, { count: 28, spread: 200, up: 0.75, size: 1.25, duration: 1050, colors: ['#ffc83d', '#ffb000', '#ffe27a', '#ffffff', '#2d69ad'] });
         await wait(prefersReducedMotion() ? 0 : 420);
         audio.play('whoosh');
-        // The camera pushes in on the empty slot in the bridge, then the site cross-fades to the live scene.
+        // The camera pushes in on the bare deck (the sign steps aside), then the site cross-fades to the live scene.
         root.classList.remove('is-entering');
         void root.offsetWidth;
         root.classList.add('is-pushing');
@@ -7128,12 +7897,16 @@ function createTitleScreen({ els, audio, voice, camera, builder, screenManager, 
         stopCast();
         root?.remove();
         root = null;
-        screenManager.go(startScreen ?? 'meet-builder');
+        // Where Play goes (the opening, or a saved place to carry on from): asked now, at the tap.
+        const next = typeof startScreen === 'function' ? startScreen() : { name: startScreen ?? 'intro' };
+        screenManager.go(next.name, next.payload);
       });
-      setTimeout(() => root?.classList.remove('is-entering'), 1400);
+      setTimeout(() => root?.classList.remove('is-entering'), 2000);
       button.focus({ preventScroll: true });
     },
     async exit() {
+      sign?.stop();
+      sign = null;
       if (!root) return;
       root.classList.add('is-leaving');
       await wait(400);
@@ -7147,10 +7920,10 @@ function createTitleScreen({ els, audio, voice, camera, builder, screenManager, 
 });
 __define('js/gameplay/town-life.js', function () {
 const { BRIDGE_GEOMETRY } = __require('js/data/bridge-geometry.js');
-const { prefersReducedMotion, wait } = __require('js/core/motion.js');
+const { prefersReducedMotion } = __require('js/core/motion.js');
 /**
- * The ending (PDF p19), side view: once the bridge is opened, the animal town uses it: a car, a scooter,
- * a bicycle and walkers crossing both ways on the deck road. Everything moves on the
+ * The ending (bug sheet C2-12), side view: a car crosses the finished bridge first, then the animal town uses it:
+ * a car, a scooter, a bicycle and walkers crossing both ways on the deck road. Everything moves on the
  * road between the deck and the truss, so the truss bars pass in front of it, as on a real through-truss.
  * Sprites: assets/images/celebration (the 3D cast, generated in Figma for this game; cut by their alpha).
  */
@@ -7227,6 +8000,15 @@ function createTownLife({ bridgeEl, fx, audio }) {
   }
 
   return {
+    /** One car drives across the finished bridge, left to right on the near lane, with a toot halfway (the ending,
+     *  bug sheet C2-12). Resolves when it has crossed; at once with reduced motion. */
+    crossCar() {
+      if (prefersReducedMotion()) return Promise.resolve();
+      const car = TRAVELLERS.car;
+      const { el, moveTo } = sprite(car, ENTER_X, 1, 0);
+      const toot = setTimeout(() => audio.play('horn'), 2400);
+      return moveTo(EXIT_X, car.speed).then(() => { clearTimeout(toot); el.remove(); });
+    },
     /** The town crosses the new bridge, both ways, until stop(). */
     startTraffic() {
       if (running || prefersReducedMotion()) return;
@@ -7240,256 +8022,7 @@ function createTownLife({ bridgeEl, fx, audio }) {
     },
   };
 }
-
-/* ---------- The bridge from the road: three shots like PDF p19 (entrance, inside, far end) ----------
-   Painted backgrounds (generated in Figma for this game) with the townsfolk moving along each road in
-   true perspective: every shot knows its vanishing point and how fast the road widens either side of
-   it, so a traveller's place, size and speed follow from its distance down the road. */
-// Head-on and from behind no wheel shows turning, so these are single pictures with the shot's bob (ride, pedal, walk).
-// Each picture is its content plus 1/36 headroom, wheels / feet on its bottom edge: `size` is that box's height
-// in road half-widths, `ratio` its width / height.
-const SHOT_SPRITES = Object.freeze({
-  carFront: { src: 'assets/images/celebration/car-front.png', ratio: 394 / 361, size: 0.617 },
-  cyclistBack: { src: 'assets/images/celebration/cyclist-back.png', ratio: 189 / 421, size: 0.72 },
-  scooterBack: { src: 'assets/images/celebration/scooter-back.png', ratio: 230 / 400, size: 0.699 },
-  walkersFront: { src: 'assets/images/celebration/hedgehogs-front.png', ratio: 370 / 403, size: 0.514 },
-});
-/**
- * vp: vanishing point; slopeL/slopeR: road half-width per px below it, on each side.
- * Each traveller: sprite, side offset (in road half-widths: -0.5 left lane, 0.5 right lane, 1.3 footpath),
- * distance from z0 to z1 (1 = the bottom of the picture, larger = further away), bob style.
- */
-const SHOTS = Object.freeze([
-  {
-    // The entrance: the beaver cuts the ribbon tied between the two posts, then the town drives in.
-    src: 'assets/images/celebration/shot-front-v2.png', ms: 4200, vp: [957, 614], slopeL: 2.33, slopeR: 2.29, ceremony: true, sfx: [['bell', 300], ['horn', 1100], ['scooter', 1700]],
-    travellers: [
-      { sprite: 'cyclistBack', side: -0.5, z0: 1.15, z1: 7, delay: 0, bob: 'pedal' },
-      { sprite: 'carFront', side: 0.52, z0: 9, z1: 1.2, delay: 400, bob: 'ride' },
-      { sprite: 'scooterBack', side: -0.45, z0: 1.1, z1: 8, delay: 1500, bob: 'ride' },
-    ],
-  },
-  {
-    // Inside: the road runs on through the far portal into the city, so the town comes from (and goes into) the distance.
-    src: 'assets/images/celebration/shot-inside-v2.png', ms: 4000, vp: [945, 614], slopeL: 2.48, slopeR: 2.51, sfx: [['scooter', 300], ['horn', 1500], ['bell', 2300]],
-    travellers: [
-      { sprite: 'walkersFront', side: 1.22, z0: 4, z1: 1.12, delay: 0, bob: 'walk' },
-      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 200, bob: 'ride' },
-      { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.05, delay: 1200, bob: 'ride' },
-      { sprite: 'cyclistBack', side: -0.45, z0: 1.05, z1: 6, delay: 2000, bob: 'pedal' },
-    ],
-  },
-  {
-    // The far end looking back along the bridge to the crane on the first bank: the road runs back to that bank.
-    src: 'assets/images/celebration/shot-back-v2.png', ms: 3600, vp: [949, 609], slopeL: 2.43, slopeR: 2.55, sfx: [['scooter', 100], ['bell', 1200]],
-    travellers: [
-      { sprite: 'scooterBack', side: -0.5, z0: 1.05, z1: 7, delay: 0, bob: 'ride' },
-      { sprite: 'carFront', side: 0.5, z0: 8, z1: 1.1, delay: 300, bob: 'ride' },
-      { sprite: 'cyclistBack', side: -0.42, z0: 1.05, z1: 6, delay: 1100, bob: 'pedal' },
-    ],
-  },
-]);
-/** The entrance ceremony: the ribbon between the posts (measured on shot-front), the beaver who cuts it. */
-const CEREMONY = Object.freeze({
-  // Tied at the bows' knots on the two portal posts, at his chest height (the camera's eye line), so the open blades
-  // close right on it.
-  ribbon: { x1: 517, x2: 1396, y: 620, sag: 12 },
-  // He walks on the entrance shot's road (vanishing point 957, 614; half-width 2.31 px per px below it):
-  // his box is his body (hat to boots), `size` x the road's half-width at his row, so he is the right size at
-  // every distance. Every strip below is drawn at one scale (body ~300 px of a 440 px frame, feet 6 px above
-  // the frame's bottom, each frame centred on his hard hat), so they swap seamlessly.
-  // Size 0.47: the snip pose holds the closed blades 255-262 px up his 300 px body (63 px right of centre), and
-  // the ribbon hangs just below the camera's eye line, so at the posts' depth only a beaver this tall cuts it
-  // at his raised hand (a taller one would cut the air above it).
-  beaver: { size: 0.47, frameH: 440, bodyH: 300, foot: 6,
-    away: { src: 'assets/images/celebration/beaver-walk-back-v2.png', cell: 208 },     // back view: walking up to the ribbon
-    toward: { src: 'assets/images/celebration/beaver-walk-front-v2.png', cell: 200 },  // front view: walking back to the camera
-    poses: { src: 'assets/images/celebration/beaver-snip-v2.png', cell: 238 },         // raise, open, snip (back view), cheer (front)
-    road: { vx: 957, vy: 614, slope: 2.31 },
-    // At the ribbon: depth 2.25 (feet at y 821, just in front of the posts), left of the centre line so the
-    // closed blades land on the bow (956, 628).
-    stand: { z: 2.25, side: -0.10 },
-    // Off-camera, near-left: he enters from (and leaves to) behind the camera, never from the canal.
-    offstage: { z: 0.9, side: -1.32 } },
-  walkMs: 2100,
-});
-const SHOT_FADE_MS = 850;      // cross-dissolves between shots, eased, with the camera still drifting
-
-const BRIDGE_SHOT_IMAGES = [...SHOTS.map((shot) => shot.src), ...Object.values(SHOT_SPRITES).map((sprite) => sprite.src), CEREMONY.beaver.away.src, CEREMONY.beaver.toward.src, CEREMONY.beaver.poses.src];
-
-/**
- * Plays the opening and the three road-level shots over `host` (cross-fading, each with a slow push-in).
- * `onLastShot` fires as the last shot starts (so the side view can already show the open bridge).
- */
-async function playBridgeShots(host, { signal, audio, onLastShot, onEnding } = {}) {
-  // (audio: snip, steps, horn, bell, scooter and cheer cues; see audio-manager.js)
-  if (prefersReducedMotion()) return;
-  const layer = document.createElement('div');
-  layer.className = 'bridge-shots';
-  layer.setAttribute('aria-hidden', 'true');
-  host.appendChild(layer);
-  const frames = [];
-  let alive = true;
-  signal?.addEventListener('abort', () => { alive = false; }, { once: true });
-
-  function runTraveller(shotEl, shot, t) {
-    const sprite = SHOT_SPRITES[t.sprite];
-    const el = document.createElement('div');
-    el.className = `shot-townie townie--${sprite.frames ? 'cycle' : t.bob}`;
-    el.style.opacity = '0';
-    el.innerHTML = sprite.frames
-      ? `<span class="walk-strip" style="background-image:url('${sprite.src}');--cycle:${sprite.cycleMs}ms"></span>`
-      : `<img src="${sprite.src}" alt="" draggable="false">`;
-    shotEl.appendChild(el);
-    const [vx, vy] = shot.vp;
-    const slope = t.side < 0 ? shot.slopeL : shot.slopeR;
-    const yNear = 1080;
-    const duration = shot.ms - t.delay;
-    const start = performance.now() + t.delay;   // `t.delay` counts from when the road opens
-    const place = (now) => {
-      const p = Math.max(0, Math.min(1, (now - start) / duration));
-      const z = t.z0 + (t.z1 - t.z0) * p;               // steady speed along the road
-      const d = 1 / z;                                   // perspective: depth 1 at the bottom of the picture
-      const y = vy + (yNear - vy) * d;
-      const halfWidth = slope * (y - vy);
-      const x = vx + t.side * halfWidth;
-      const h = sprite.size * halfWidth;
-      el.style.transform = `translate(${(x - (h * sprite.ratio) / 2).toFixed(1)}px, ${(y - h).toFixed(1)}px)`;
-      el.style.height = `${h.toFixed(1)}px`;
-      el.style.width = `${(h * sprite.ratio).toFixed(1)}px`;
-      el.style.zIndex = String(Math.round(d * 1000) + 10); // nearer in front, always over the ribbon
-      // Seamless: whoever is at the far end of the road fades in (arriving) or out (leaving); nobody pops.
-      const farEnd = Math.max(t.z0, t.z1);
-      const nearFar = 1 - Math.min(1, (farEnd - z) / (farEnd * 0.18));
-      el.style.opacity = now < start ? '0' : String(Math.max(0, Math.min(1, 1 - nearFar)).toFixed(3));
-      if (alive && p < 1) requestAnimationFrame(place);
-    };
-    requestAnimationFrame(place);
-  }
-
-  try {
-    for (const [index, shot] of SHOTS.entries()) {
-      const shotEl = document.createElement('div');
-      shotEl.className = 'bridge-shot';
-      shotEl.innerHTML = `<img class="bridge-shot__bg" src="${shot.src}" alt="" draggable="false">`;
-      layer.appendChild(shotEl);
-      frames.push(shotEl);
-      shotEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: index ? SHOT_FADE_MS : 1000, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' });
-      shotEl.querySelector('.bridge-shot__bg').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }], { duration: shot.ms + SHOT_FADE_MS + (shot.ceremony ? 5200 : 0), easing: 'linear', fill: 'forwards' });
-      if (index === SHOTS.length - 1) onLastShot?.();
-      if (shot.ceremony) await openRibbon(shotEl, { signal, audio });
-      shot.travellers.forEach((t) => runTraveller(shotEl, shot, t));
-      (shot.sfx ?? []).forEach(([name, at]) => setTimeout(() => alive && audio?.play(name), at));
-      await wait(shot.ms, signal);
-      if (index) frames[index - 1].remove();
-    }
-    onEnding?.();                                                  // the side view pulls back as the last shot dissolves
-    await layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' }).finished;
-  } catch {
-    /* skipped */
-  } finally {
-    alive = false;
-    layer.remove();
-  }
-}
-
-/** At the entrance: the ribbon is up; the beaver walks in, snips, the halves drop to the posts, confetti, cheers. */
-async function openRibbon(shotEl, { signal, audio } = {}) {
-  const { ribbon: r, beaver: b, walkMs } = CEREMONY;
-  const ribbon = document.createElement('div');
-  ribbon.className = 'shot-ribbon';
-  const mid = (r.x1 + r.x2) / 2;
-  ribbon.innerHTML = `
-    <svg viewBox="0 0 1920 1080" aria-hidden="true">
-      <path class="shot-ribbon__half shot-ribbon__half--l" d="M ${r.x1} ${r.y} Q ${(r.x1 + mid) / 2} ${r.y + r.sag} ${mid} ${r.y + r.sag * 0.7}"/>
-      <path class="shot-ribbon__half shot-ribbon__half--r" d="M ${mid} ${r.y + r.sag * 0.7} Q ${(mid + r.x2) / 2} ${r.y + r.sag} ${r.x2} ${r.y}"/>
-    </svg>
-    <span class="shot-ribbon__bow" style="left:${mid}px;top:${r.y + r.sag * 0.7}px"><i></i><i></i><b></b></span>`;
-  shotEl.appendChild(ribbon);
-  const beaver = document.createElement('div');
-  beaver.className = 'shot-beaver';
-  // Each strip: as tall as frameH / bodyH of his body, its feet line on his feet, centred on his body.
-  const strip = (cls, art) => `<span class="${cls}" style="background-image:url('${art.src}');`
-    + `height:${((b.frameH / b.bodyH) * 100).toFixed(2)}%;width:${((art.cell / b.bodyH) * 100).toFixed(2)}%;`
-    + `bottom:${((-b.foot / b.bodyH) * 100).toFixed(2)}%"></span>`;
-  beaver.innerHTML = strip('walk-strip walk-strip--away', b.away) + strip('walk-strip walk-strip--toward', b.toward) + strip('pose-strip', b.poses);
-  const pose = (i) => beaver.style.setProperty('--pose', String(i));
-  pose(0);
-  shotEl.appendChild(beaver);
-  /** Place him on the road at depth z (1 = bottom of the picture) and lateral position `side` (road half-widths). */
-  const place = (z, side) => {
-    const { vx, vy, slope } = b.road;
-    const y = vy + (1080 - vy) / z;
-    const halfWidth = slope * (y - vy);
-    const h = b.size * halfWidth;
-    const w = h;
-    const x = vx + side * halfWidth;
-    beaver.style.width = `${w.toFixed(1)}px`;
-    beaver.style.height = `${h.toFixed(1)}px`;
-    beaver.style.transform = `translate(${(x - w / 2).toFixed(1)}px, ${(y - h).toFixed(1)}px)`;
-  };
-  place(b.offstage.z, b.offstage.side);
-  // A beaver waddles: each step lifts and rocks the body (CSS), and every step lands with a soft footstep.
-  const STEP_MS = 300;
-  // Walks in perspective: steady through depth, and he reaches the road's middle early in the walk (and
-  // leaves it late), so his feet are always on the road, never over the canal or the railing.
-  const walk = (from, to, ms) => new Promise((resolve) => {
-    const away = to.z > from.z;
-    beaver.classList.add('is-walking', away ? 'is-away' : 'is-toward');
-    let n = 0;
-    const steps = setInterval(() => audio?.play('step', { variant: n++ }), STEP_MS);
-    const start = performance.now();
-    const frame = (now) => {
-      const t = Math.min(1, (now - start) / ms);
-      const zt = t * t * (3 - 2 * t);                                  // eases off at both ends
-      const st = away ? 1 - Math.pow(1 - t, 2.2) : Math.pow(t, 2.2);
-      place(from.z + (to.z - from.z) * zt, from.side + (to.side - from.side) * st);
-      if (t < 1 && !signal?.aborted) requestAnimationFrame(frame);
-      else {
-        clearInterval(steps);
-        beaver.classList.remove('is-walking', 'is-away', 'is-toward');
-        resolve();
-      }
-    };
-    requestAnimationFrame(frame);
-  });
-  await walk(b.offstage, b.stand, walkMs);
-  await wait(300, signal);
-  // The cut: he raises the scissors, the blades close on the ribbon (snip, a glint), the halves spring apart.
-  pose(0);                                   // raises the scissors
-  await wait(360, signal);
-  pose(1);                                   // blades open at the ribbon
-  await wait(300, signal);
-  pose(2);                                   // snip!
-  audio?.play('snip');
-  await wait(110, signal);
-  const glint = document.createElement('span');
-  glint.className = 'shot-glint';
-  glint.style.left = `${mid}px`;
-  glint.style.top = `${r.y + r.sag * 0.7}px`;
-  shotEl.appendChild(glint);
-  setTimeout(() => glint.remove(), 700);
-  ribbon.classList.add('is-cut');
-  audio?.play('cheer');
-  for (let i = 0; i < 46; i += 1) {
-    const c = document.createElement('i');
-    c.className = 'shot-confetti';
-    c.style.left = `${mid + (Math.random() - 0.5) * 900}px`;
-    c.style.background = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'][i % 6];
-    c.style.setProperty('--dur', `${1600 + Math.random() * 1400}ms`);
-    c.style.setProperty('--delay', `${Math.random() * 500}ms`);
-    c.style.setProperty('--drift', `${(Math.random() - 0.5) * 160}px`);
-    shotEl.appendChild(c);
-  }
-  await wait(320, signal);
-  pose(3);                                   // cheers, scissors held high
-  beaver.classList.add('is-cheering');
-  await wait(1100, signal);
-  beaver.classList.remove('is-cheering');
-  walk(b.stand, b.offstage, 1500).then(() => beaver.remove());    // heads back the way he came, toward the camera
-  await wait(500, signal);
-}
-  return { TOWN_LIFE_IMAGES, createTownLife, BRIDGE_SHOT_IMAGES, playBridgeShots };
+  return { TOWN_LIFE_IMAGES, createTownLife };
 });
 __define('js/core/sprite-actor.js', function () {
 const { prefersReducedMotion } = __require('js/core/motion.js');
@@ -7566,12 +8099,15 @@ const { createSpriteActor } = __require('js/core/sprite-actor.js');
 const { wait, prefersReducedMotion } = __require('js/core/motion.js');
 const { BRIDGE_GEOMETRY } = __require('js/data/bridge-geometry.js');
 /**
- * The site crew on the bridge deck: two workers who fit every frame the crane sets down, the way a real
- * steel crew does. They stay off the bridge until a frame lands, then step on from the quays and hurry over to it. The welder
- * kneels at its left foot, drops his visor and welds the rising girder to its gusset plate (a flickering arc,
- * sparks spraying, the bead glowing as it cools); the fitter tightens the bolts on its right foot with a big
- * wrench; then the welder gives a thumbs-up and they walk back to their posts. A frame that does not fit: the
- * weld spits and will not take, and they get off the bridge (onto the quays) before it sways and falls.
+ * The site crew on the bridge deck: two workers who fasten every frame that goes into the bridge, the way a
+ * real steel crew does. They stay off the bridge until the right frame has been set down (the installation
+ * phase), then step on from the quays and hurry over. The welder kneels where a frame's left girder comes down
+ * to the deck, drops his visor and welds it (a flickering arc, sparks spraying, the bead glowing as it cools);
+ * the fitter tightens the bolts where its right girder comes down, with a big wrench. A task that puts the
+ * same triangle in several places has a frame in each of them, and every one is fastened before it becomes
+ * part of the bridge: with one or two frames both of them work on each; with more they share the frames out
+ * (the welder takes the left half of the span, the fitter the right). Then a thumbs-up and back to the quays.
+ * A wrong frame is never fitted: it goes into the canal and the crew stay where they are.
  *
  * They walk on the road plates, a step behind the slab's front edge where the frames stand, with a soft contact
  * shadow under their boots. Scale: a worker stands about 76 stage px, a truss panel is about four of them (a
@@ -7582,7 +8118,9 @@ const { BRIDGE_GEOMETRY } = __require('js/data/bridge-geometry.js');
 const CELL = 88;                                   // sprite cell on stage (px)
 const FEET = 0.973;                                // the boots' line in a cell
 const GROUND = BRIDGE_GEOMETRY.deckY - 7;          // on the road plates, a step behind the frames' feet
-const SPEED = 300;                                 // stage px per second: they hurry over
+const SPEED = 380;                                 // stage px per second: they hurry over
+const WORK_BUDGET_MS = 4800;                       // the time one worker has for all his frames in a task
+const WORK_MS = Object.freeze({ min: 760, max: 1300 });
 const POSTS = Object.freeze({ welder: 380, wrench: 1540 });                       // waiting on the deck
 const QUAYS = Object.freeze({ welder: BRIDGE_GEOMETRY.spanLeft - 80, wrench: BRIDGE_GEOMETRY.spanRight + 80 });   // off the bridge
 const TORCH = Object.freeze([0.793, 0.77]);       // the torch tip while he welds (cell share, facing right)
@@ -7693,45 +8231,58 @@ function createSiteCrew({ layerEl, fx, audio }) {
     await wait(ms, signal);
   }
 
-  /**
-   * The welder: kneels left of the frame's left foot, where the girder rising from it meets the torch's height,
-   * and welds it to the plate. `passes` 2: a good weld and a thumbs-up; 1: it spits and will not take.
-   */
-  async function weld(worker, [fx0, fy0], [ax, ay], passes, signal) {
-    const tipY = GROUND - (FEET - TORCH[1]) * CELL;
-    const t = Math.max(0, Math.min(1, (fy0 - tipY) / Math.max(1, fy0 - ay)));
-    const seamX = fx0 + (ax - fx0) * t;
-    await walkTo(worker, seamX + 1 - TORCH[0] * CELL, signal);
-    pose(worker, 'kneel', { left: false });
-    await wait(380, signal);
-    const good = passes > 1;
-    for (let i = 0; i < passes; i += 1) {
-      const ms = good ? 1150 : 720;
-      pose(worker, 'weld', { left: false });
-      fx.arc?.(seamX, tipY, { ms, sputter: !good });
-      audio.play('weld', { duration: ms / 1000, sputter: !good });
-      await wait(ms, signal);
-      pose(worker, 'kneel', { left: false });
-      await wait(good ? 240 : 420, signal);
+  const TORCH_Y = GROUND - (FEET - TORCH[1]) * CELL;    // the height the torch works at
+  const JAW_Y = GROUND - (FEET - JAW[1]) * CELL;        // the height the wrench jaw closes at
+
+  /** Where a frame's girders cross height `y` (stage x of each crossing; a level girder is never crossed). */
+  function crossings(points, y) {
+    const xs = [];
+    for (let i = 0; i < 3; i += 1) {
+      const [ax, ay] = points[i];
+      const [bx, by] = points[(i + 1) % 3];
+      if (Math.abs(ay - by) < 0.5) continue;
+      const t = (y - ay) / (by - ay);
+      if (t >= 0 && t <= 1) xs.push(ax + (bx - ax) * t);
     }
-    if (good) {
-      pose(worker, 'done', { left: false });
-      await wait(650, signal);
-    }
+    return xs;
   }
 
-  /** The wrench hand: stands right of the frame's right foot and tightens the bolt on its rising beam. */
-  async function tighten(worker, [rx, ry], [ax, ay], turns, signal) {
-    const jawY = GROUND - (FEET - JAW[1]) * CELL;
-    const t = Math.max(0, Math.min(1, (ry - jawY) / Math.max(1, ry - ay)));
-    const beamX = rx + (ax - rx) * t;                 // the beam rising from the right foot, at the jaw's height
-    const left = beamX + 3 - JAW[0] * CELL;
-    await walkTo(worker, left, signal);
+  /**
+   * Where the two of them work on a frame standing at `points`: on its own steel, at the height of their tools.
+   * The seam is where its leftmost girder passes the torch, the bolt where its rightmost girder passes the
+   * wrench, so the tools always touch the frame whatever its shape (standing on a side or on a corner).
+   */
+  function anchorsFor(points) {
+    const foot = points.reduce((low, point) => (point[1] > low[1] ? point : low), points[0]);
+    const seam = crossings(points, TORCH_Y);
+    const bolt = crossings(points, JAW_Y);
+    return {
+      centre: (points[0][0] + points[1][0] + points[2][0]) / 3,
+      seamX: seam.length ? Math.min(...seam) : foot[0],
+      boltX: bolt.length ? Math.max(...bolt) : foot[0],
+    };
+  }
+
+  /** The welder kneels left of the seam, torch tip on it, and runs one bead along it. */
+  async function weld(worker, seamX, ms, signal) {
+    await walkTo(worker, seamX + 1 - TORCH[0] * CELL, signal);
+    pose(worker, 'kneel', { left: false });
+    await wait(200, signal);
+    pose(worker, 'weld', { left: false });
+    fx.arc?.(seamX, TORCH_Y, { ms });
+    audio.play('weld', { duration: ms / 1000 });
+    await wait(ms, signal);
+    pose(worker, 'kneel', { left: false });
+    await wait(140, signal);
+  }
+
+  /** The fitter stands right of the girder, jaw on its bolt, and pulls the wrench. */
+  async function tighten(worker, boltX, ms, signal) {
+    await walkTo(worker, boltX + 3 - JAW[0] * CELL, signal);
     pose(worker, 'turn', { left: true });
-    await wait(turns * 840, signal);
-    pose(worker, 'done', { left: true });
+    await wait(ms, signal);
     audio.play('bolt');
-    await wait(260, signal);
+    await wait(140, signal);
   }
 
   return {
@@ -7748,463 +8299,60 @@ function createSiteCrew({ layerEl, fx, audio }) {
       }
     },
     /**
-     * A frame stands on the deck at `corners` (stage px): they come and fit it. `hits`: 2 for a frame that fits
-     * (two weld passes, a thumbs-up), 1 for one that will not (the weld spits). Resolves when both have finished.
+     * Frames stand in the bridge at `frames` (each: three corners in stage px; the first is the one the crane
+     * set down). The crew come and fasten every one of them. `onFastened(index)` is called the moment a frame
+     * is done (the bridge locks it in then); what it returns is awaited before this resolves.
      */
-    async fit(corners, { hits = 2, signal } = {}) {
+    async fasten(frames, { signal, onFastened } = {}) {
       arrive();
-      if (!crew.welder || !crew.wrench) return;
-      const feet = [...corners].sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => a[0] - b[0]);
-      const apex = corners.find((p) => !feet.includes(p)) ?? corners[0];
+      const { welder, wrench } = crew;
+      const jobs = frames.map((points, index) => ({ index, ...anchorsFor(points) }));
+      if (!welder || !wrench || prefersReducedMotion()) {
+        await Promise.all(jobs.map((job) => onFastened?.(job.index)));
+        return;
+      }
+      const leftToRight = [...jobs].sort((a, b) => a.centre - b.centre);
+      const together = jobs.length <= 2;
+      // One or two frames: both of them work on each (they start at opposite ends and cross over).
+      // More: they share the frames out by the half of the span each comes from, so no frame is left out.
+      let forWelder = together ? leftToRight : leftToRight.filter((job) => job.centre < 960);
+      let forWrench = together ? [...leftToRight].reverse() : leftToRight.filter((job) => job.centre >= 960).reverse();
+      if (!forWelder.length) forWelder = [forWrench.pop()];
+      if (!forWrench.length) forWrench = [forWelder.pop()];
+      const needed = together ? 2 : 1;
+      const done = new Map();
+      const locks = [];
+      const finish = (job) => {
+        done.set(job.index, (done.get(job.index) ?? 0) + 1);
+        if (done.get(job.index) === needed) locks.push(Promise.resolve(onFastened?.(job.index)));
+      };
+      const share = (list) => Math.max(WORK_MS.min, Math.min(WORK_MS.max, WORK_BUDGET_MS / list.length));
       await Promise.all([
-        weld(crew.welder, feet[0], apex, hits, signal),
-        tighten(crew.wrench, feet[1], apex, Math.max(1, hits - 1), signal),
+        (async () => {
+          for (const job of forWelder) {
+            await weld(welder, job.seamX, share(forWelder), signal);
+            finish(job);
+          }
+          pose(welder, 'done', { left: false });
+        })(),
+        (async () => {
+          for (const job of forWrench) {
+            await tighten(wrench, job.boltX, share(forWrench), signal);
+            finish(job);
+          }
+          pose(wrench, 'done', { left: true });
+        })(),
       ]);
+      await Promise.all(locks);
+      await wait(420, signal);                 // the thumbs-up, seen
     },
     /** The work is done: back to their quays and off the bridge until the next frame lands. */
     async toPosts({ signal } = {}) {
       await Promise.all(Object.values(crew).map((worker) => leave(worker, signal)));
     },
-    /** Off the bridge onto the quays (before a wrong frame brings the truss down). */
-    async clearDeck({ signal } = {}) {
-      await Promise.all(Object.values(crew).map(async (worker) => {
-        worker.trip += 1;
-        await walkTo(worker, QUAYS[worker.who] - CELL / 2, signal);
-        pose(worker, 'stand', { left: worker.who === 'wrench' });
-      }));
-    },
   };
 }
   return { CREW_IMAGES, createSiteCrew };
-});
-__define('js/screens/story-screens.js', function () {
-const { COPY } = __require('js/data/copy.js');
-const { LEARNING_SECTION } = __require('js/config.js');
-const { createSequenceScope, wait } = __require('js/core/motion.js');
-const CAB_ZOOM = 2.1;
-
-/** Zoom into the crane cab, where the beaver operator sits, and return where his bubble should go. */
-async function zoomToCab({ camera, builder, signal, duration = 1300 }) {
-  const { x, y } = builder.cabCenter;
-  await camera.focus({ x, y, scale: CAB_ZOOM, duration, signal });
-  const anchor = camera.project(builder.bubbleAnchor.x, builder.bubbleAnchor.y);
-  // Where the bubble's tail tip goes: just outside the cab glass, level with the operator's mouth.
-  return { x: anchor.x + 16, y: anchor.y };
-}
-
-/** G0.1 Meet the Builder: the crane rolls in, then we meet its operator in the cab. */
-function createMeetBuilderScreen({ camera, crane, claw, triangles, feedback, builder, screenManager }) {
-  const scope = createSequenceScope();
-  const copy = COPY.screens.meetBuilder;
-
-  /** Runs after the screen has entered, so it can move the story on by itself (no button). */
-  async function run() {
-    try {
-      camera.reset(0);
-      triangles.showIntroPile();
-      triangles.enterPlatform();
-      builder.show();
-      await crane.enterFromOffstage({ signal: scope.signal })
-        .then(() => wait(200, scope.signal))
-        .then(() => claw.fumble())  // closes a beat too early, notices, readjusts
-        .catch(() => {});
-      const anchor = await zoomToCab({ camera, builder, signal: scope.signal }).catch(() => null);
-      const bubble = feedback.showBubble(copy.line, { anchor });
-      await bubble.finished;
-      builder.worry();
-      // No button: once the line has been read, the story moves on by itself.
-      await wait(1300, scope.signal);
-      screenManager.go('help-needed');
-    } catch {
-      /* the screen was left early */
-    }
-  }
-
-  return {
-    async enter() {
-      run();
-    },
-    async exit() {
-      scope.cancel();
-    },
-  };
-}
-
-/** G0.2 Your Help Is Needed: the operator asks, then the camera shows the frames he means. */
-function createHelpNeededScreen({ camera, triangles, feedback, builder, screenManager }) {
-  const scope = createSequenceScope();
-  const copy = COPY.screens.helpNeeded;
-
-  async function run() {
-    try {
-      const anchor = await zoomToCab({ camera, builder, signal: scope.signal, duration: 600 }).catch(() => null);
-      const bubble = feedback.showBubble(copy.line, { anchor });
-      await bubble.finished;
-      builder.point();
-      await feedback.hideBubble();
-      await camera.focus({ x: 960, y: 880, scale: 1.12, pull: 0.5, duration: 1300, signal: scope.signal }).catch(() => {});
-      await triangles.focusPulseSequence(scope.signal).catch(() => {});
-      await wait(500, scope.signal);
-      screenManager.go(LEARNING_SECTION ? 'hook' : 'how-to-play');
-    } catch {
-      /* the screen was left early */
-    }
-  }
-
-  return {
-    async enter() {
-      run();
-    },
-    async exit() {
-      scope.cancel();
-      await feedback.hideBubble();
-    },
-  };
-}
-  return { zoomToCab, createMeetBuilderScreen, createHelpNeededScreen };
-});
-__define('js/screens/how-to-play-screen.js', function () {
-const { COPY } = __require('js/data/copy.js');
-const { createSequenceScope, wait, playClassAnimation, isAbortError, prefersReducedMotion } = __require('js/core/motion.js');
-const { bridgeSeatTarget } = __require('js/gameplay/placement-controller.js');
-const { depthScale, screenToFront } = __require('js/gameplay/depth-projection.js');
-const { CRANE_LAYOUT } = __require('js/data/layout.js');
-const { padPlateArt, ARROW_ICON, CLAW_ICONS } = __require('js/core/pad-plate.js');
-const DEMO_PILE_INDEX = 3;              // the tall frame in the yard
-const DEMO_TARGET = { x: 960 }; // the middle hotspot (PDF p6 marks spots on the deck)
-
-/** Each step shows the real control it teaches, small: the arrow pad, the amber PICK key, the navy DROP key. */
-const STEP_CHIPS = [
-  `<span class="howto-chip howto-chip--move">
-     <span class="howto-pad__plate">${padPlateArt()}</span>
-     <span class="howto-pad__key howto-pad__key--up">${ARROW_ICON}</span>
-     <span class="howto-pad__key howto-pad__key--left">${ARROW_ICON}</span>
-     <span class="howto-pad__key howto-pad__key--right">${ARROW_ICON}</span>
-     <span class="howto-pad__key howto-pad__key--down">${ARROW_ICON}</span>
-   </span>`,
-  `<span class="howto-chip howto-chip--pick"><span class="action-disc action-disc--pick">${CLAW_ICONS.pick}</span></span>`,
-  `<span class="howto-chip howto-chip--drop"><span class="action-disc action-disc--drop">${CLAW_ICONS.drop}</span></span>`,
-];
-
-/** G0.3 How to Play: each instruction is demonstrated with the real crane and the real controls, input gated. */
-function createHowToPlayScreen({ els, voice, camera, crane, triangles, bridge, input, builder, screenManager }) {
-  const scope = createSequenceScope();
-  const copy = COPY.screens.howToPlay;
-  let card = null;
-
-  function buildCard() {
-    card = document.createElement('section');
-    card.className = 'howto-card';
-    card.setAttribute('aria-label', copy.title);
-    card.innerHTML = `
-      <header class="howto-card__header">${copy.title}</header>
-      <div class="howto-card__body">
-        <p class="howto-card__intro">${copy.intro}</p>
-        <ol class="howto-steps">
-          ${copy.steps.map((step, index) => `
-            <li class="howto-step" data-step="${index}">
-              ${STEP_CHIPS[index]}
-              <span class="howto-step__text">${step}</span>
-              <span class="howto-step__check" aria-hidden="true"></span>
-            </li>`).join('')}
-        </ol>
-      </div>`;
-    els.overlays.appendChild(card);
-    playClassAnimation(card, 'is-entering', 620);
-  }
-
-  function highlightStep(index) {
-    card.querySelectorAll('.howto-step').forEach((step, k) => {
-      step.classList.toggle('is-active', k === index);
-      step.classList.toggle('is-done', k < index);
-    });
-  }
-
-  /** The card's own controls copy what the demo is doing with the real ones. */
-  function cardJoystick(direction) {
-    card?.querySelector('.howto-chip--move')?.setAttribute('data-dir', direction ?? '');
-  }
-  function cardPress(kind) {
-    const chip = card?.querySelector(`.howto-chip--${kind}`);
-    if (chip) playClassAnimation(chip, 'is-pressed', 400);
-  }
-  function demoAxis(x, y = 0) {
-    input.showDemoAxis(x || y ? { x, y } : null);
-    cardJoystick(x < 0 ? 'left' : x > 0 ? 'right' : y < 0 ? 'up' : y > 0 ? 'down' : '');
-  }
-
-  async function sayStep(index) {
-    highlightStep(index);
-    const line = voice.say(copy.steps[index], { speaker: 'narrator' });
-    await wait(Math.min(900, line.seconds * 500), scope.signal);
-  }
-
-  function revealControls() {
-    if (!els.controls.hidden) return;
-    input.setEnabled(false);
-    input.setActionState({ mode: 'pick', enabled: false });
-    els.controls.hidden = false;
-    playClassAnimation(els.controls, 'is-entering', 700);
-  }
-
-  /** Left, then right, in the open middle of the canal (the card sits on the right); then the claw down and up. */
-  async function demoMove() {
-    demoAxis(-1);
-    await crane.glideTo(760, { signal: scope.signal });
-    demoAxis(1);
-    await crane.glideTo(1060, { signal: scope.signal });
-    demoAxis(0, 1);
-    await crane.hoistTo(CRANE_LAYOUT.restY + 160, { signal: scope.signal, duration: 560 });
-    demoAxis(0, -1);
-    await crane.hoistTo(CRANE_LAYOUT.restY, { signal: scope.signal, duration: 520 });
-    demoAxis(0);
-  }
-
-  /** The same moves the player makes: over the frame, DOWN onto its top corner, PICK; the load swings out over
-   *  the bridge; over the spot, DOWN onto the deck, DROP. */
-  async function demoPickAndPlace() {
-    const item = triangles.pileItems()[DEMO_PILE_INDEX];
-    if (!item) return;
-    const signal = scope.signal;
-    const grab = { x: item.homeCenterX - item.width / 2 + item.grabX * item.width, y: item.baseY - item.baseOffset + item.grabY };
-    await sayStep(1);
-    demoAxis(grab.x < crane.position.x ? -1 : 1);
-    await crane.glideTo(grab.x, { signal });
-    demoAxis(0, 1);
-    await crane.hoistTo(grab.y - CRANE_LAYOUT.gripOffsetY + 6, { signal, duration: 720 });
-    demoAxis(0);
-    input.setActionState({ mode: 'pick', enabled: true });            // lowered onto the frame: PICK lights up
-    await wait(380, signal);
-    cardPress('pick');
-    await input.demoPress('pick');
-    await crane.pickUp({ ...item, id: 'demo', grabStageX: grab.x, grabStageY: grab.y }, { signal });
-    input.setActionState({ mode: 'drop', enabled: false });            // the button flips to DROP
-    triangles.hidePlatform();
-    await sayStep(2);
-    await crane.carryToBridge({ signal });
-    const target = (scale) => bridgeSeatTarget(item, DEMO_TARGET.x, scale);
-    const seat = target(depthScale(crane.position.depth));
-    const spot = screenToFront({ x: seat.x, y: seat.y, z: crane.position.depth });
-    demoAxis(spot.x < crane.position.x ? -1 : 1);
-    await crane.glideTo(spot.x, { signal });
-    demoAxis(0, 1);
-    await crane.hoistTo(spot.y - 2, { signal, duration: 760 });
-    demoAxis(0);
-    input.setActionState({ mode: 'drop', enabled: true });            // lowered onto the spot: DROP lights up
-    await wait(380, signal);
-    cardPress('drop');
-    await input.demoPress('drop');
-    const released = await crane.placeOnSpot(target, { signal });
-    if (!released) return;
-    input.setActionState({ mode: 'pick', enabled: false });            // and back to PICK
-    triangles.placeInWorld(item, released.left, released.top, released.scale);
-    await triangles.seat(item);
-    await crane.liftAway({ signal });
-    const homeTrip = crane.returnHome({ signal, x: 1100 });           // parks clear of the how-to card
-    await wait(prefersReducedMotion() ? 0 : 500, signal);
-    await playClassAnimation(item.element, 'is-demo-ghost', 600);
-    await triangles.returnToSlot(item);
-    await triangles.showPlatform();
-    await homeTrip;
-  }
-
-  return {
-    async enter() {
-      camera.reset(1300).catch(() => {});
-      builder.show();
-      buildCard();
-      bridge.showDemoSpots();
-      revealControls();
-      const intro = voice.say(copy.intro, { speaker: 'narrator' });
-      await intro.finished;
-      try {
-        await sayStep(0);
-        await demoMove();
-        await demoPickAndPlace();
-      } catch (error) {
-        if (!isAbortError(error)) throw error;
-      } finally {
-        demoAxis(0);
-        input.setActionState({ mode: 'pick', enabled: false });
-      }
-      highlightStep(copy.steps.length);
-      // PDF p6: the card closes with this line; the builder says it and the practice round begins.
-      const footer = document.createElement('p');
-      footer.className = 'howto-card__footer';
-      footer.textContent = copy.cta;
-      card.querySelector('.howto-card__body').appendChild(footer);
-      playClassAnimation(footer, 'is-entering', 600);
-      // Not awaited: this screen finishes entering first, then the line plays and the round begins.
-      voice.say(copy.cta, { speaker: 'builder' }).finished
-        .then(() => wait(700))
-        .then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
-    },
-    async exit() {
-      bridge.hideDemoSpots();
-      if (card) {
-        await playClassAnimation(card, 'is-leaving', 460);
-        card.remove();
-        card = null;
-      }
-    },
-  };
-}
-  return { createHowToPlayScreen };
-});
-__define('js/screens/gameplay-screen.js', function () {
-const { playClassAnimation } = __require('js/core/motion.js');
-/** The six levels: the level engine takes over straight away (the task card is the only text). */
-function createGameplayScreen({ els, feedback, triangles, camera, builder, levelEngine }) {
-  return {
-    async enter() {
-      camera.reset(1000).catch(() => {});
-      if (els.controls.hidden) {
-        els.controls.hidden = false;
-        playClassAnimation(els.controls, 'is-entering', 700);
-      }
-      builder.show();
-      await feedback.hideBubble();
-      await triangles.clearIntroPile();
-      await levelEngine.begin();
-    },
-    async exit() {
-      await feedback.hideBubble();
-    },
-  };
-}
-  return { createGameplayScreen };
-});
-__define('js/screens/screen-helpers.js', function () {
-const { playClassAnimation } = __require('js/core/motion.js');
-const ICONS = {
-  replay: '<svg class="round-key__icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5a11 11 0 1 1-10.4 7.4" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M3.2 5.6 5.6 13l7.2-2.6" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-};
-
-/** A round key like the title's Play (no text: `label` is only its accessible name), e.g. replay on the completion screen. */
-function createCtaButton({ overlaysEl, audio, label, icon = 'replay', onPress }) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `round-key round-key--${icon}`;
-  button.setAttribute('aria-label', label);
-  button.innerHTML = ICONS[icon] ?? '';
-  let pressed = false;
-  button.addEventListener('click', () => {
-    if (pressed) return;
-    pressed = true;
-    audio.unlock();
-    audio.play('uiTap');
-    onPress();
-  });
-  overlaysEl.appendChild(button);
-  playClassAnimation(button, 'is-entering', 600);
-  button.focus({ preventScroll: true });
-  return button;
-}
-  return { createCtaButton };
-});
-__define('js/screens/completion-screen.js', function () {
-const { COPY } = __require('js/data/copy.js');
-const { wait, playClassAnimation, createSequenceScope } = __require('js/core/motion.js');
-const { createCtaButton } = __require('js/screens/screen-helpers.js');
-const { zoomToCab } = __require('js/screens/story-screens.js');
-const { createTownLife, playBridgeShots } = __require('js/gameplay/town-life.js');
-/** PDF p18 "Excellent work!" state, then the p19 celebration. */
-function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge, feedback, fx, input, triangles, builder, levelEngine, screenManager }) {
-  const scope = createSequenceScope();
-  const copy = COPY.completion;
-  let overlay = null;
-  const town = createTownLife({ bridgeEl: els.bridge, fx, audio });
-
-  /** BRIDGE BUILT! in the title's wordmark (the subline as its amber tag); the replay key in the centre. */
-  function buildOverlay() {
-    overlay = document.createElement('section');
-    overlay.className = 'completion';
-    overlay.setAttribute('aria-label', `${copy.headline} ${copy.subline}`);
-    overlay.innerHTML = `
-      <h2 class="completion__sign title-mark"><span class="title-mark__name">${copy.headline}</span><span class="title-mark__sub">${copy.subline}</span></h2>`;
-    els.overlays.appendChild(overlay);
-  }
-
-  return {
-    async enter() {
-      input.setEnabled(false);
-      bridge.hideSocket();
-      els.controls.hidden = true;
-      triangles.clearOptions();
-      triangles.hidePlatform();          // the yard platform rolls away: the ending is about the bridge
-      const banner = feedback.setInstruction(copy.banner, { swap: true, complete: true });
-      claw.relief();
-      crane.parkAway({ signal: scope.signal }).catch(() => {});
-      await camera.focus({ x: 960, y: 520, scale: 1.12, pull: 0.6, duration: 1200, signal: scope.signal });
-      await bridge.completeSettle();
-      audio.play('ding');
-      await banner;
-      await wait(400, scope.signal);
-      await camera.focus({ x: 960, y: 540, scale: 1, duration: 1600, signal: scope.signal });
-
-      feedback.hideInstruction();
-      // The operator cheers in his cab, says the PDF line, then we pull back to the finished bridge.
-      builder.cheer();
-      const anchor = await zoomToCab({ camera, builder, signal: scope.signal }).catch(() => null);
-      const builderLine = feedback.showBubble(copy.builderLine, { anchor });
-      await builderLine.finished;
-      await feedback.hideBubble();
-      builder.cheer();
-      await camera.reset(1600, scope.signal).catch(() => {});
-      // The opening (PDF p19), at road level: at the entrance the beaver cuts the ribbon and the town drives
-      // in; then inside the bridge, and the far end looking back. Meanwhile the side view gets its banners
-      // and traffic, so the bridge is open and busy when the camera comes back.
-      // Into the shots: the camera glides toward the bridge's entrance while the road-level view dissolves in.
-      camera.focus({ x: 260, y: 640, scale: 1.8, duration: 1500, signal: scope.signal }).catch(() => {});
-      await wait(450, scope.signal).catch(() => {});
-      builder.hide();
-      await playBridgeShots(els.overlays, {
-        signal: scope.signal,
-        audio,
-        onLastShot: () => {
-          town.startTraffic();
-          builder.show();
-        },
-        // Out of the shots: from the far end, the camera pulls back to the whole busy bridge as they dissolve.
-        onEnding: () => {
-          camera.focus({ x: 1660, y: 640, scale: 1.8, duration: 0 }).catch(() => {});
-          camera.reset(1700, scope.signal).catch(() => {});
-        },
-      });
-      builder.show();
-      builder.cheer();
-      buildOverlay();
-      const bannerEl = overlay.querySelector('.completion__sign');
-      playClassAnimation(bannerEl, 'is-entering', 800);
-      fx.confetti();
-      audio.play('celebration');
-      const headline = voice.say(`${copy.headline} ${copy.subline}`, { speaker: 'narrator' });
-      await headline.finished;
-
-      createCtaButton({
-        overlaysEl: overlay,
-        audio,
-        icon: 'replay',
-        label: copy.replay,
-        onPress: async () => {
-          await levelEngine.resetAll();
-          screenManager.go('gameplay');
-        },
-      }).classList.add('completion__replay');
-    },
-    async exit() {
-      scope.cancel();
-      town.stop();
-      builder.show();
-      await feedback.hideBubble();
-      fx.clear();
-      feedback.hideInstruction();
-      overlay?.remove();
-      overlay = null;
-    },
-  };
-}
-  return { createCompletionScreen };
 });
 __define('js/learning/learning-content.js', function () {
 /**
@@ -8224,21 +8372,17 @@ __define('js/learning/learning-content.js', function () {
  */
 const LEARNING_COPY = Object.freeze({
   workshopTitle: 'Triangles',
-  beaver: {
-    enter: "Let's explore triangles!",
-    leave: "You're ready!",
-    /** At the crew's huddle after the lesson, the blueprint rolled up: on to the bridge. */
-    wrapUp: "The plan is ready. Now let's build the bridge!",
-  },
-  /** The crew's huddle before the lesson (js/learning/workshop-intro.js): who speaks (builder, left = blue hat,
-   *  right = red hat) and what, one bubble at a time. Not in SPOKEN_LINES: the crew are not the beaver's studio voice,
-   *  so these are shown at a reading pace (no clip) until each speaker has a recorded voice. */
-  huddle: Object.freeze([
-    Object.freeze({ speaker: 'builder', text: "Here's the plan for our bridge, team." }),
-    Object.freeze({ speaker: 'left', text: "Wow, it's full of triangles!" }),
-    Object.freeze({ speaker: 'right', text: 'Are all the triangles the same?' }),
-    Object.freeze({ speaker: 'builder', text: "No! Let's study them on the blueprint." }),
+  /** The opening (bug sheet L-01), before the lesson: the operator in his cab on the site (js/screens/intro-screen.js),
+   *  then the blueprint unrolls on the worktable with the last line; the lesson's own L01 follows. */
+  intro: Object.freeze([
+    "We've got a bridge to build!",
+    "We'll use these triangular frames to build it.",
+    'Wait! These triangles look different!',
+    'How can we tell them apart?',
+    "Let's take a closer look!",
   ]),
+  /** The standalone lesson's last word, back on the site (the game goes straight on to the crane instead). */
+  done: 'Great work! Now you can tell every triangle apart.',
   check: 'Check',
   continue: 'Continue',
   praise: Object.freeze(['Great job!', 'Amazing work!']),
@@ -8326,11 +8470,14 @@ const LEARNING_SCREENS = Object.freeze([
   // An inspection board: every triangle is on view at once, in an order that never lines up with the trays.
   { id: 'CFU01', kind: 'sort',
     narration: 'Sort the triangles.',
-    // Bench order: no card stands over its own tray (scalene | isosceles | equilateral below).
+    // One deck, swiped card by card into the trays below (scalene | isosceles | equilateral): two cards for each
+    // tray, dealt mixed so the next answer is never the one before it.
     cards: [
       { id: 'A', spec: { sides: [5, 7, 5] }, answer: 'isosceles' },
       { id: 'B', spec: { sides: [3, 5, 6] }, answer: 'scalene' },
       { id: 'C', spec: { sides: [6, 6, 6] }, answer: 'equilateral' },
+      { id: 'E', spec: { sides: [4, 7, 5] }, answer: 'scalene' },
+      { id: 'F', spec: { sides: [4, 4, 4] }, answer: 'equilateral' },
       { id: 'D', spec: { sides: [6, 4, 6] }, answer: 'isosceles' },
     ],
     bins: [{ id: 'scalene', label: SHAPE_TAGS.scalene }, { id: 'isosceles', label: SHAPE_TAGS.isosceles }, { id: 'equilateral', label: SHAPE_TAGS.equilateral }],
@@ -8510,10 +8657,525 @@ const SPOKEN_LINES = Object.freeze((() => {
     add((s.items ?? []).map((item) => `${item.name}. ${item.text}`)); add(s.closing);
   }
   add(Object.values(LEARNING_COPY.feedback));
-  add(LEARNING_COPY.beaver.enter); add(LEARNING_COPY.beaver.leave); add(LEARNING_COPY.beaver.wrapUp);
+  add(LEARNING_COPY.intro); add(LEARNING_COPY.done);
   return [...new Set(out)];
 })());
   return { LEARNING_COPY, SHAPE_NAMES, SHAPE_TAGS, LEARNING_SCREENS, SPOKEN_LINES };
+});
+__define('js/screens/intro-screen.js', function () {
+const { createSequenceScope, wait, isAbortError } = __require('js/core/motion.js');
+const { LEARNING_COPY } = __require('js/learning/learning-content.js');
+/**
+ * The opening (bug sheet L-01), on the live site before the lesson. The operator in his cab tells the job one line
+ * at a time, each over what it is about, and moves on by himself once a line has been said and its moment played:
+ *   I01 "We've got a bridge to build!"                    he cheers; the bridge's empty spots glow on the deck;
+ *   I02 "We'll use these triangular frames to build it."  he points; the frames in the yard lift one by one;
+ *   I03 "Wait! These triangles look different!"           he looks worried; the frames lift again, slower;
+ *   I04 "How can we tell them apart?"                     he wonders.
+ * Then the lesson opens on the worktable: the blueprint unrolls with I05 ("Let's take a closer look!") and L01 follows
+ * (js/screens/learning-screen.js). The camera stays on the whole site, so the cab, the bridge and the yard are all in
+ * view and every bubble's tail ends on the operator. Replaces the old opening, where a frame was tried on the
+ * bridge and fell into the canal.
+ */
+function createIntroScreen({ camera, triangles, bridge, feedback, builder, crew, screenManager, nextScreen = 'learning' }) {
+  const scope = createSequenceScope();
+
+  /** One line from the cab: the bubble's tail on the operator, gone once it has been said. Stops if the screen is left. */
+  async function say(text, signal) {
+    const at = camera.project(builder.bubbleAnchor.x, builder.bubbleAnchor.y);
+    const line = feedback.showBubble(text, { anchor: { x: at.x + 16, y: at.y } });
+    await line.finished;
+    if (signal.aborted) throw new DOMException('left', 'AbortError');   // (throwIfAborted is too new for older iPads)
+    await wait(300, signal);
+    await feedback.hideBubble();
+    await wait(200, signal);
+  }
+
+  async function run() {
+    const { signal } = scope;                 // this visit's: a later visit gets its own
+    try {
+      const [bridgeLine, framesLine, differentLine, apartLine] = LEARNING_COPY.intro;
+      await camera.reset(600, signal).catch(() => {});
+      builder.show();
+      crew?.show();
+      triangles.showIntroPile();
+      triangles.enterPlatform?.();
+      await wait(700, signal);
+      // I01: the job, over the bridge's empty spots.
+      bridge.showDemoSpots?.();
+      builder.cheer();
+      await say(bridgeLine, signal);
+      bridge.hideDemoSpots?.();
+      // I02: what it is built from: the frames waiting in the yard.
+      builder.point();
+      const frames = triangles.focusPulseSequence(signal).catch(() => {});
+      await say(framesLine, signal);
+      await frames;
+      // I03: they are not all the same.
+      builder.worry();
+      const again = triangles.focusPulseSequence(signal).catch(() => {});
+      await say(differentLine, signal);
+      await again;
+      // I04: the question the lesson answers.
+      builder.worry();
+      await say(apartLine, signal);
+      if (screenManager.currentName === 'intro') screenManager.go(nextScreen);
+    } catch (error) {
+      if (!isAbortError(error)) console.error('[intro]', error);
+    }
+  }
+
+  return {
+    async enter() { run(); },
+    async exit() {
+      scope.cancel();
+      bridge.hideDemoSpots?.();
+      await feedback.hideBubble();
+    },
+  };
+}
+  return { createIntroScreen };
+});
+__define('js/screens/how-to-play-screen.js', function () {
+const { COPY } = __require('js/data/copy.js');
+const { createSequenceScope, wait, playClassAnimation, isAbortError, prefersReducedMotion } = __require('js/core/motion.js');
+const { bridgeSeatTarget } = __require('js/gameplay/placement-controller.js');
+const { depthScale, screenToFront } = __require('js/gameplay/depth-projection.js');
+const { CRANE_LAYOUT } = __require('js/data/layout.js');
+const { ARROW_ICON, ACTION_ICONS } = __require('js/core/control-art.js');
+const DEMO_PILE_INDEX = 3;              // the tall frame in the yard
+const DEMO_TARGET = { x: 960 }; // the middle hotspot (PDF p6 marks spots on the deck)
+
+/** Each step shows the real control it teaches, small: the four arrow keys, the PICK key, the DROP key. */
+const STEP_CHIPS = [
+  `<span class="howto-chip howto-chip--move">
+     <span class="howto-pad__key howto-pad__key--up">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--left">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--right">${ARROW_ICON}</span>
+     <span class="howto-pad__key howto-pad__key--down">${ARROW_ICON}</span>
+   </span>`,
+  `<span class="howto-chip howto-chip--pick"><span class="action-disc action-disc--pick">${ACTION_ICONS.pick}</span></span>`,
+  `<span class="howto-chip howto-chip--drop"><span class="action-disc action-disc--drop">${ACTION_ICONS.drop}</span></span>`,
+];
+
+/** G0.3 How to Play: each instruction is demonstrated with the real crane and the real controls, input gated. */
+function createHowToPlayScreen({ els, voice, camera, crane, triangles, bridge, input, builder, screenManager }) {
+  const scope = createSequenceScope();
+  const copy = COPY.screens.howToPlay;
+  let card = null;
+
+  function buildCard() {
+    card = document.createElement('section');
+    card.className = 'howto-card';
+    card.setAttribute('aria-label', copy.title);
+    card.innerHTML = `
+      <header class="howto-card__header">${copy.title}</header>
+      <div class="howto-card__body">
+        <p class="howto-card__intro">${copy.intro}</p>
+        <ol class="howto-steps">
+          ${copy.steps.map((step, index) => `
+            <li class="howto-step" data-step="${index}">
+              ${STEP_CHIPS[index]}
+              <span class="howto-step__text">${step}</span>
+              <span class="howto-step__check" aria-hidden="true"></span>
+            </li>`).join('')}
+        </ol>
+      </div>`;
+    els.overlays.appendChild(card);
+    playClassAnimation(card, 'is-entering', 620);
+  }
+
+  function highlightStep(index) {
+    card.querySelectorAll('.howto-step').forEach((step, k) => {
+      step.classList.toggle('is-active', k === index);
+      step.classList.toggle('is-done', k < index);
+    });
+  }
+
+  /** The card's own controls copy what the demo is doing with the real ones. */
+  function cardJoystick(direction) {
+    card?.querySelector('.howto-chip--move')?.setAttribute('data-dir', direction ?? '');
+  }
+  function cardPress(kind) {
+    const chip = card?.querySelector(`.howto-chip--${kind}`);
+    if (chip) playClassAnimation(chip, 'is-pressed', 400);
+  }
+  function demoAxis(x, y = 0) {
+    input.showDemoAxis(x || y ? { x, y } : null);
+    cardJoystick(x < 0 ? 'left' : x > 0 ? 'right' : y < 0 ? 'up' : y > 0 ? 'down' : '');
+  }
+
+  async function sayStep(index) {
+    highlightStep(index);
+    const line = voice.say(copy.steps[index], { speaker: 'narrator' });
+    await wait(Math.min(900, line.seconds * 500), scope.signal);
+  }
+
+  function revealControls() {
+    if (!els.controls.hidden) return;
+    input.setEnabled(false);
+    input.setActionState({ mode: 'pick', enabled: false });
+    els.controls.hidden = false;
+    playClassAnimation(els.controls, 'is-entering', 700);
+  }
+
+  /** Left, then right, in the open middle of the canal (the card sits on the right); then the claw down and up. */
+  async function demoMove() {
+    demoAxis(-1);
+    await crane.glideTo(760, { signal: scope.signal });
+    demoAxis(1);
+    await crane.glideTo(1060, { signal: scope.signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(CRANE_LAYOUT.restY + 160, { signal: scope.signal, duration: 560 });
+    demoAxis(0, -1);
+    await crane.hoistTo(CRANE_LAYOUT.restY, { signal: scope.signal, duration: 520 });
+    demoAxis(0);
+  }
+
+  /** The same moves the player makes: over the frame, DOWN onto its top corner, PICK; the load swings out over
+   *  the bridge; over the spot, DOWN onto the deck, DROP. */
+  async function demoPickAndPlace() {
+    const item = triangles.pileItems()[DEMO_PILE_INDEX];
+    if (!item) return;
+    const signal = scope.signal;
+    const grab = { x: item.homeCenterX - item.width / 2 + item.grabX * item.width, y: item.baseY - item.baseOffset + item.grabY };
+    await sayStep(1);
+    demoAxis(grab.x < crane.position.x ? -1 : 1);
+    await crane.glideTo(grab.x, { signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(grab.y - CRANE_LAYOUT.gripOffsetY + 6, { signal, duration: 720 });
+    demoAxis(0);
+    input.setActionState({ mode: 'pick', enabled: true });            // lowered onto the frame: PICK lights up
+    await wait(380, signal);
+    cardPress('pick');
+    await input.demoPress('pick');
+    await crane.pickUp(item, { grab, signal });
+    input.setActionState({ mode: 'drop', enabled: false });            // the button flips to DROP
+    triangles.hidePlatform();
+    await sayStep(2);
+    await crane.carryToBridge({ signal });
+    const target = (scale) => bridgeSeatTarget(item, DEMO_TARGET.x, scale);
+    const seat = target(depthScale(crane.position.depth));
+    const spot = screenToFront({ x: seat.x, y: seat.y, z: crane.position.depth });
+    demoAxis(spot.x < crane.position.x ? -1 : 1);
+    await crane.glideTo(spot.x, { signal });
+    demoAxis(0, 1);
+    await crane.hoistTo(spot.y - 2, { signal, duration: 760 });
+    demoAxis(0);
+    input.setActionState({ mode: 'drop', enabled: true });            // lowered onto the spot: DROP lights up
+    await wait(380, signal);
+    cardPress('drop');
+    await input.demoPress('drop');
+    const released = await crane.placeOnSpot(target, { signal });
+    if (!released) return;
+    input.setActionState({ mode: 'pick', enabled: false });            // and back to PICK
+    triangles.placeInWorld(item, released.left, released.top, released.scale);
+    await triangles.seat(item);
+    await crane.liftAway({ signal });
+    const homeTrip = crane.returnHome({ signal, x: 1100 });           // parks clear of the how-to card
+    await wait(prefersReducedMotion() ? 0 : 500, signal);
+    await playClassAnimation(item.element, 'is-demo-ghost', 600);
+    await triangles.returnToSlot(item);
+    await triangles.showPlatform();
+    await homeTrip;
+  }
+
+  return {
+    async enter() {
+      camera.reset(1300).catch(() => {});
+      builder.show();
+      buildCard();
+      bridge.showDemoSpots();
+      revealControls();
+      const intro = voice.say(copy.intro, { speaker: 'narrator' });
+      await intro.finished;
+      try {
+        await sayStep(0);
+        await demoMove();
+        await demoPickAndPlace();
+      } catch (error) {
+        if (!isAbortError(error)) throw error;
+      } finally {
+        demoAxis(0);
+        input.setActionState({ mode: 'pick', enabled: false });
+      }
+      highlightStep(copy.steps.length);
+      // PDF p6: the card closes with this line; the builder says it and the practice round begins.
+      const footer = document.createElement('p');
+      footer.className = 'howto-card__footer';
+      footer.textContent = copy.cta;
+      card.querySelector('.howto-card__body').appendChild(footer);
+      playClassAnimation(footer, 'is-entering', 600);
+      // Not awaited: this screen finishes entering first, then the line plays and the round begins.
+      voice.say(copy.cta, { speaker: 'builder' }).finished
+        .then(() => wait(700))
+        .then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
+    },
+    async exit() {
+      bridge.hideDemoSpots();
+      if (card) {
+        await playClassAnimation(card, 'is-leaving', 460);
+        card.remove();
+        card = null;
+      }
+    },
+  };
+}
+  return { createHowToPlayScreen };
+});
+__define('js/screens/gameplay-screen.js', function () {
+const { playClassAnimation } = __require('js/core/motion.js');
+/** The six levels: the level engine takes over straight away (the task card is the only text). */
+function createGameplayScreen({ els, feedback, triangles, camera, builder, levelEngine }) {
+  return {
+    async enter() {
+      camera.reset(1000).catch(() => {});
+      if (els.controls.hidden) {
+        els.controls.hidden = false;
+        playClassAnimation(els.controls, 'is-entering', 700);
+      }
+      builder.show();
+      await feedback.hideBubble();
+      await triangles.clearIntroPile();
+      await levelEngine.begin();
+    },
+    async exit() {
+      await feedback.hideBubble();
+    },
+  };
+}
+  return { createGameplayScreen };
+});
+__define('js/screens/screen-helpers.js', function () {
+const { playClassAnimation } = __require('js/core/motion.js');
+const ICONS = {
+  replay: '<svg class="round-key__icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5a11 11 0 1 1-10.4 7.4" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M3.2 5.6 5.6 13l7.2-2.6" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+/** A round key like the title's Play (no text: `label` is only its accessible name), e.g. replay on the completion screen. */
+function createCtaButton({ overlaysEl, audio, label, icon = 'replay', onPress }) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `round-key round-key--${icon}`;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = ICONS[icon] ?? '';
+  let pressed = false;
+  button.addEventListener('click', () => {
+    if (pressed) return;
+    pressed = true;
+    audio.unlock();
+    audio.play('uiTap');
+    onPress();
+  });
+  overlaysEl.appendChild(button);
+  playClassAnimation(button, 'is-entering', 600);
+  button.focus({ preventScroll: true });
+  return button;
+}
+  return { createCtaButton };
+});
+__define('js/screens/story-screens.js', function () {
+
+const CAB_ZOOM = 2.1;
+
+/** Zoom into the crane cab, where the beaver operator sits, and return where his bubble should go. */
+async function zoomToCab({ camera, builder, signal, duration = 1300 }) {
+  const { x, y } = builder.cabCenter;
+  await camera.focus({ x, y, scale: CAB_ZOOM, duration, signal });
+  const anchor = camera.project(builder.bubbleAnchor.x, builder.bubbleAnchor.y);
+  // Where the bubble's tail tip goes: just outside the cab glass, level with the operator's mouth.
+  return { x: anchor.x + 16, y: anchor.y };
+}
+  return { zoomToCab };
+});
+__define('js/screens/completion-screen.js', function () {
+const { COPY } = __require('js/data/copy.js');
+const { wait, playClassAnimation, createSequenceScope } = __require('js/core/motion.js');
+const { createCtaButton } = __require('js/screens/screen-helpers.js');
+const { zoomToCab } = __require('js/screens/story-screens.js');
+const { createTownLife } = __require('js/gameplay/town-life.js');
+/** PDF p18 "Excellent work!" state, then the side-view celebration (bug sheet C2-12: no road-level shots). */
+function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge, feedback, fx, input, triangles, builder, levelEngine, screenManager }) {
+  const scope = createSequenceScope();
+  const copy = COPY.completion;
+  let overlay = null;
+  const town = createTownLife({ bridgeEl: els.bridge, fx, audio });
+
+  /** BRIDGE BUILT! in the title's wordmark (the subline as its amber tag); the replay key in the centre. */
+  function buildOverlay() {
+    overlay = document.createElement('section');
+    overlay.className = 'completion';
+    overlay.setAttribute('aria-label', `${copy.headline} ${copy.subline}`);
+    overlay.innerHTML = `
+      <h2 class="completion__sign title-mark"><span class="title-mark__name">${copy.headline}</span><span class="title-mark__sub">${copy.subline}</span></h2>`;
+    els.overlays.appendChild(overlay);
+  }
+
+  return {
+    async enter() {
+      const visit = scope.signal;          // this visit's (the scope hands out a fresh one after cancel)
+      input.setEnabled(false);
+      bridge.hideSocket();
+      els.controls.hidden = true;
+      triangles.clearOptions();
+      triangles.hidePlatform();          // the yard platform rolls away: the ending is about the bridge
+      const banner = feedback.setInstruction(copy.banner, { swap: true, complete: true });
+      claw.relief();
+      crane.parkAway({ signal: scope.signal }).catch(() => {});
+      await camera.focus({ x: 960, y: 520, scale: 1.12, pull: 0.6, duration: 1200, signal: scope.signal });
+      await bridge.completeSettle();
+      audio.play('ding');
+      await banner;
+      await wait(400, scope.signal);
+      await camera.focus({ x: 960, y: 540, scale: 1, duration: 1600, signal: scope.signal });
+
+      feedback.hideInstruction();
+      // The operator cheers in his cab, says the PDF line, then we pull back to the finished bridge.
+      builder.cheer();
+      const anchor = await zoomToCab({ camera, builder, signal: scope.signal }).catch(() => null);
+      const builderLine = feedback.showBubble(copy.builderLine, { anchor });
+      await builderLine.finished;
+      await feedback.hideBubble();
+      builder.cheer();
+      await camera.reset(1600, scope.signal).catch(() => {});
+      // The ending (bug sheet C2-12), all in the side view: BRIDGE BUILT! and GREAT WORK, ENGINEER! go up, a light
+      // shower of confetti, and a car drives across the finished bridge; then the town keeps using it.
+      buildOverlay();
+      const bannerEl = overlay.querySelector('.completion__sign');
+      playClassAnimation(bannerEl, 'is-entering', 800);
+      fx.confetti(40);
+      audio.play('celebration');
+      const crossing = town.crossCar();
+      const headline = voice.say(`${copy.headline} ${copy.subline}`, { speaker: 'narrator' });
+      await headline.finished;
+      crossing.then(() => { if (!visit.aborted) town.startTraffic(); });
+
+      createCtaButton({
+        overlaysEl: overlay,
+        audio,
+        icon: 'replay',
+        label: copy.replay,
+        onPress: async () => {
+          await levelEngine.resetAll();
+          screenManager.go('gameplay');
+        },
+      }).classList.add('completion__replay');
+    },
+    async exit() {
+      scope.cancel();
+      town.stop();
+      builder.show();
+      await feedback.hideBubble();
+      fx.clear();
+      feedback.hideInstruction();
+      overlay?.remove();
+      overlay = null;
+    },
+  };
+}
+  return { createCompletionScreen };
+});
+__define('js/learning/blueprint-sheet.js', function () {
+/**
+ * The blueprint's own drawing, under everything on the sheet: an engineer's double border with zone marks
+ * (columns 1-8, rows A-D, as on any construction drawing), and a few faint construction sketches in the
+ * margins (a truss elevation, a bolted gusset detail with its centre lines, a north arrow, a steel I-beam
+ * section, a title block and a scale bar). White line work on the blue page, quiet enough never to compete
+ * with the lesson. Pure markup in card px; nothing here moves or takes input.
+ */
+const ZONE_COLUMNS = 8;
+const ZONE_ROWS = ['A', 'B', 'C', 'D'];
+const OUTER = 14;          // the border's outer line, in from the paper's edge
+const INNER = 26;          // its inner line: the zone marks sit in the band between the two
+
+const round = (n) => Math.round(n * 10) / 10;
+
+function zoneMarks(width, height) {
+  const marks = [];
+  const names = [];
+  const innerW = width - 2 * INNER;
+  const innerH = height - 2 * INNER;
+  const middle = (OUTER + INNER) / 2;
+  for (let c = 0; c <= ZONE_COLUMNS; c += 1) {
+    const x = round(INNER + (innerW * c) / ZONE_COLUMNS);
+    if (c > 0 && c < ZONE_COLUMNS) marks.push(`M${x} ${OUTER}V${INNER}M${x} ${height - INNER}V${height - OUTER}`);
+    if (c < ZONE_COLUMNS) {
+      const cx = round(INNER + (innerW * (c + 0.5)) / ZONE_COLUMNS);
+      for (const y of [middle, height - middle]) names.push(`<text class="ws-sheet__zone-name" x="${cx}" y="${y}">${c + 1}</text>`);
+    }
+  }
+  ZONE_ROWS.forEach((row, r) => {
+    const y = round(INNER + (innerH * (r + 1)) / ZONE_ROWS.length);
+    if (r < ZONE_ROWS.length - 1) marks.push(`M${OUTER} ${y}H${INNER}M${width - INNER} ${y}H${width - OUTER}`);
+    const cy = round(INNER + (innerH * (r + 0.5)) / ZONE_ROWS.length);
+    for (const x of [middle, width - middle]) names.push(`<text class="ws-sheet__zone-name" x="${x}" y="${cy}">${row}</text>`);
+  });
+  return `<path class="ws-sheet__zone" d="${marks.join('')}"/>${names.join('')}`;
+}
+
+/** Top left: a Warren truss elevation on its two bearings, with its overall dimension under it. */
+function trussSketch() {
+  const bottom = [44, 99, 154, 209, 264];
+  const top = [71.5, 126.5, 181.5, 236.5];
+  let zig = `M${bottom[0]} 118`;
+  top.forEach((x, i) => { zig += `L${x} 72L${bottom[i + 1]} 118`; });
+  const nodes = [...bottom.map((x) => [x, 118]), ...top.map((x) => [x, 72])]
+    .map(([x, y]) => `<circle class="is-fine" cx="${x}" cy="${y}" r="2.6"/>`).join('');
+  return `<g class="ws-sheet__sketch">
+    <path d="M44 118H264M71.5 72H236.5${zig}"/>${nodes}
+    <path class="is-fine" d="M44 118l-7 10h14zM264 118l-7 10h14z"/>
+    <path class="is-fine" d="M44 134H264M44 129v10M264 129v10M50 131l-6 3 6 3M258 131l6 3-6 3"/>
+  </g>`;
+}
+
+/** Top right: a bolted gusset plate (centre lines through it, six bolts on a pitch circle, a leader), and a north arrow. */
+function gussetSketch() {
+  const cx = 1404;
+  const cy = 86;
+  const bolts = [0, 1, 2, 3, 4, 5].map((k) => {
+    const a = (Math.PI / 3) * k + Math.PI / 6;
+    return `<circle class="is-fine" cx="${round(cx + 20 * Math.cos(a))}" cy="${round(cy + 20 * Math.sin(a))}" r="4.5"/>`;
+  }).join('');
+  return `<g class="ws-sheet__sketch">
+    <circle cx="${cx}" cy="${cy}" r="34"/><circle class="is-fine" cx="${cx}" cy="${cy}" r="20"/>${bolts}
+    <path class="is-fine is-dash" d="M${cx - 46} ${cy}H${cx + 46}M${cx} ${cy - 46}V${cy + 46}"/>
+    <path class="is-fine" d="M${cx + 24} ${cy - 24}L${cx + 58} ${cy - 50}H${cx + 92}"/>
+    <circle class="is-fine" cx="1534" cy="92" r="17"/>
+    <path class="is-solid" d="M1534 70l6.5 27-6.5-5-6.5 5z"/>
+  </g>`;
+}
+
+/** Bottom left: a steel I-beam section with its depth and width dimensioned. */
+function beamSketch() {
+  return `<g class="ws-sheet__sketch">
+    <path d="M58 708H118V716H92V768H118V776H58V768H84V716H58Z"/>
+    <path class="is-fine" d="M132 708V776M127 708h10M127 776h10M58 790H118M58 785v10M118 785v10"/>
+    <path class="is-fine is-dash" d="M88 698V786"/>
+  </g>`;
+}
+
+/** Bottom right: the drawing's title block (ruled, left blank) and a scale bar. */
+function titleBlockSketch(width, height) {
+  const x = width - INNER - 180;
+  const y = height - INNER - 56;
+  return `<g class="ws-sheet__sketch">
+    <path d="M${x} ${y}h180v56h-180z"/>
+    <path class="is-fine" d="M${x} ${y + 20}h180M${x} ${y + 38}h180M${x + 64} ${y}v56M${x + 128} ${y + 20}v36"/>
+    <path class="is-fine" d="M${x} ${y - 16}h120M${x} ${y - 21}v10M${x + 120} ${y - 21}v10"/>
+    <path class="is-solid" d="M${x} ${y - 19}h20v6h-20zM${x + 40} ${y - 19}h20v6h-20zM${x + 80} ${y - 19}h20v6h-20z"/>
+  </g>`;
+}
+
+/** The sheet's markup, for a card `width` x `height` (card px). */
+function blueprintSheetSvg(width, height) {
+  return `<svg class="workshop__sheet" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false">
+    <rect class="ws-sheet__frame" x="${OUTER}" y="${OUTER}" width="${width - 2 * OUTER}" height="${height - 2 * OUTER}"/>
+    <rect class="ws-sheet__frame ws-sheet__frame--inner" x="${INNER}" y="${INNER}" width="${width - 2 * INNER}" height="${height - 2 * INNER}"/>
+    ${zoneMarks(width, height)}
+    ${trussSketch()}${gussetSketch()}${beamSketch()}${titleBlockSketch(width, height)}
+  </svg>`;
+}
+  return { blueprintSheetSvg };
 });
 __define('js/learning/workshop-board.js', function () {
 /**
@@ -8525,6 +9187,7 @@ const { LEARNING_COPY } = __require('js/learning/learning-content.js');
 const { revealWords } = __require('js/gameplay/feedback-controller.js');
 const { playClassAnimation, wait, prefersReducedMotion } = __require('js/core/motion.js');
 const { VO_WORD_TIMES } = __require('js/data/vo-word-times.js');
+const { blueprintSheetSvg } = __require('js/learning/blueprint-sheet.js');
 /** Stage-space geometry of the card and its parts. */
 const BOARD = Object.freeze({
   left: 112, top: 104, width: 1600, height: 820,
@@ -8567,7 +9230,7 @@ function createWorkshopBoard({ hostEl, voice, audio }) {
   root.setAttribute('aria-label', LEARNING_COPY.workshopTitle);
   root.innerHTML = `
     <div class="workshop__card">
-      <div class="workshop__paper" aria-hidden="true"><span class="workshop__tape workshop__tape--tl"></span><span class="workshop__tape workshop__tape--tr"></span><span class="workshop__tape workshop__tape--bl"></span><span class="workshop__tape workshop__tape--br"></span></div>
+      <div class="workshop__paper" aria-hidden="true">${blueprintSheetSvg(BOARD.width, BOARD.height)}<span class="workshop__tape workshop__tape--tl"></span><span class="workshop__tape workshop__tape--tr"></span><span class="workshop__tape workshop__tape--bl"></span><span class="workshop__tape workshop__tape--br"></span></div>
       <div class="ws-narration" role="status" aria-live="polite" hidden>
         <p class="ws-narration__text"></p>
       </div>
@@ -8631,10 +9294,6 @@ function createWorkshopBoard({ hostEl, voice, audio }) {
       await wait(reduced() ? 0 : TAPE_MS, signal).catch(() => {});
       root.classList.remove('is-taping');
       root.classList.add('is-up');
-    },
-    /** The lesson is done: the sheet stays open on the table while the huddle comes back over it (the outro). */
-    async lower({ signal } = {}) {
-      await wait(reduced() ? 0 : 200, signal).catch(() => {});
     },
     setState(name) {
       root.dataset.state = name;
@@ -8737,13 +9396,32 @@ function anglesDeg(vertices) {
   });
 }
 
-const nearlyEqualCm = (a, b) => Math.abs(a - b) <= EQUAL_CM_TOLERANCE;
+/** A length as the labels show it, in tenths of a cm (formatCm rounds the same way). */
+const shownTenths = (cm) => Math.round(cm * 10);
+/**
+ * Two sides are equal when their labels read the same (bug sheet L-06: 5, 5.04 and 7 cm read 5 / 5 / 7 cm, so the
+ * triangle IS isosceles), or when they differ by float noise only (a snap makes them equal to the pixel).
+ */
+const nearlyEqualCm = (a, b) => Math.abs(a - b) <= EQUAL_CM_TOLERANCE || shownTenths(a) === shownTenths(b);
+/**
+ * The sides in groups of equal ones: group[i] names side i's group. A side equal to one that is equal to a third is
+ * in their group too, so the number of groups is the number of different lengths on the labels.
+ */
+function sideGroups(cm) {
+  const group = [0, 1, 2];
+  for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
+    if (!nearlyEqualCm(cm[i], cm[j]) || group[i] === group[j]) continue;
+    const from = group[j];
+    for (let k = 0; k < 3; k += 1) if (group[k] === from) group[k] = group[i];
+  }
+  return group;
+}
 
-/** 'equilateral' | 'isosceles' (exactly two equal sides) | 'scalene', from side lengths in cm. */
+/** 'equilateral' | 'isosceles' (exactly two equal sides) | 'scalene', from side lengths in cm: as the labels read. */
 function classifyBySides(cm) {
-  const pairs = [nearlyEqualCm(cm[0], cm[1]), nearlyEqualCm(cm[1], cm[2]), nearlyEqualCm(cm[2], cm[0])].filter(Boolean).length;
-  if (pairs >= 2) return 'equilateral';
-  if (pairs === 1) return 'isosceles';
+  const lengths = new Set(sideGroups(cm)).size;
+  if (lengths === 1) return 'equilateral';
+  if (lengths === 2) return 'isosceles';
   return 'scalene';
 }
 
@@ -8756,16 +9434,18 @@ function classifyByAngles(deg) {
 }
 
 const EQUAL_DEG_TOLERANCE = 0.05;
+const SAME_CORNER_DEG = 1.2;       // two corners facing equal-reading sides read alike if this close (each stays within 1.6°)
 
 /**
  * The angles as shown, in whole degrees, as a learner checks them: they always add up to 180, equal angles
  * (an isosceles triangle's base angles) always show the same number, a right angle is 90 and nothing else
  * is. Of the whole-degree sets that keep those rules, the one closest to the true angles is shown.
+ * `same`: more pairs of corners to show equal (the corners facing sides that read equal).
  */
-function displayDegrees(deg) {
+function displayDegrees(deg, same = []) {
   const near = (d) => [Math.floor(d) - 1, Math.floor(d), Math.ceil(d), Math.ceil(d) + 1];
   const options = deg.map((d) => (Math.abs(d - 90) <= RIGHT_DEG_TOLERANCE ? [90] : [...new Set(near(d))].filter((v) => v > 0 && v !== 90)));
-  const pairs = [[0, 1], [1, 2], [0, 2]].filter(([i, j]) => Math.abs(deg[i] - deg[j]) < EQUAL_DEG_TOLERANCE);
+  const pairs = [...[[0, 1], [1, 2], [0, 2]].filter(([i, j]) => Math.abs(deg[i] - deg[j]) < EQUAL_DEG_TOLERANCE), ...same];
   let best = null;
   for (const a of options[0]) for (const b of options[1]) for (const c of options[2]) {
     const shown = [a, b, c];
@@ -8782,17 +9462,20 @@ function measure(vertices, pxPerCm = PX_PER_CM) {
   const px = sideLengthsPx(vertices);
   const cm = px.map((value) => value / pxPerCm);
   const deg = anglesDeg(vertices);
-  const equalSides = cm.map((value, i) => others(i).some((j) => nearlyEqualCm(value, cm[j])));
+  const group = sideGroups(cm);
+  const sameAs = (i) => [0, 1, 2].filter((k) => group[k] === group[i]);
+  const equalSides = cm.map((value, i) => sameAs(i).length > 1);
+  // Side i joins corners i and i + 1, so it faces corner i + 2: corners facing sides that read equal show equal
+  // angles, when that is honest (a narrow shape's corners can differ by degrees while its sides round alike).
+  const sameCorners = [[0, 1], [1, 2], [0, 2]].filter(([i, j]) => group[i] === group[j])
+    .map(([i, j]) => [(i + 2) % 3, (j + 2) % 3]).filter(([i, j]) => Math.abs(deg[i] - deg[j]) < SAME_CORNER_DEG);
   const rightAt = deg.findIndex((value) => Math.abs(value - 90) <= RIGHT_DEG_TOLERANCE);
   const obtuseAt = deg.findIndex((value) => value > 90 + RIGHT_DEG_TOLERANCE);
   return {
     px, cm, deg, equalSides, rightAt, obtuseAt,
     // Lengths as shown: sides the lesson counts as equal (and ticks) always read the same number.
-    shownCm: cm.map((value, i) => {
-      const group = [i, ...others(i).filter((j) => nearlyEqualCm(value, cm[j]))];
-      return formatCm(group.reduce((sum, k) => sum + cm[k], 0) / group.length);
-    }),
-    shownDeg: displayDegrees(deg),
+    shownCm: cm.map((value, i) => formatCm(sameAs(i).reduce((sum, k) => sum + cm[k], 0) / sameAs(i).length)),
+    shownDeg: displayDegrees(deg, sameCorners),
     bySides: classifyBySides(cm),
     byAngles: classifyByAngles(deg),
   };
@@ -8800,7 +9483,7 @@ function measure(vertices, pxPerCm = PX_PER_CM) {
 
 /** "5 cm" or "4.9 cm": one decimal, dropped when it is zero. */
 function formatCm(cm) {
-  const rounded = Math.round(cm * 10) / 10;
+  const rounded = shownTenths(cm) / 10;
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} cm`;
 }
 
@@ -9472,6 +10155,10 @@ const TRACE_CORNER_MS = 800;
 /** The right-angle square: the same share of the corner as on the card figures. */
 const SQUARE = CORNER_RADIUS * 0.72;
 const ANGLE_FONT = 30;
+/** How far each side's fine construction line runs on past its corners. */
+const OVERSHOOT = 26;
+/** Dimension lines: the gap kept round the value, arrowheads, and where the extension lines start and stop. */
+const DIM = Object.freeze({ gap: 8, halfHeight: 17, head: 13, headHalf: 4.5, extFrom: 9, extPast: 9 });
 const normaliseSet = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);
 let clipCount = 0;
 
@@ -9496,30 +10183,32 @@ function createTriangleCanvas({ host, width, height, audio }) {
   const haloLayer = svgEl('g', { class: 'ws-halos' });
   const markLayer = svgEl('g', { class: 'ws-marks' });
   const sideLayer = svgEl('g', { class: 'ws-sides' });
+  const dimLayer = svgEl('g', { class: 'ws-dims' });           // dimension lines: under the values they carry
   const labelLayer = svgEl('g', { class: 'ws-labels' });
   const toolLayer = svgEl('g', { class: 'ws-tools' });
   const fxLayer = svgEl('g', { class: 'ws-fx' });
-  tri.append(haloLayer, markLayer, sideLayer, labelLayer);
+  tri.append(haloLayer, markLayer, sideLayer, dimLayer, labelLayer);
   cam.append(figLayer, tri, toolLayer, fxLayer);
   svg.appendChild(cam);
 
   const sides = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-side', 'data-index': i });
     const edge = svgEl('line', { class: 'ws-side__edge' });
+    const over = svgEl('line', { class: 'ws-side__over' });         // the draughtsman's overshoot past both corners
     const body = svgEl('line', { class: 'ws-side__body' });
     const tick = svgEl('line', { class: 'ws-tick' });
     group.append(body, tick);
     sideLayer.appendChild(group);
     // The halo's own group wears the side's classes and tone (hidden, emphasis, pulse...), whoever sets them.
     const halo = svgEl('g', { class: 'ws-side', 'data-index': i });
-    halo.appendChild(edge);
+    halo.append(edge, over);
     haloLayer.appendChild(halo);
     const mirror = () => {
       halo.setAttribute('class', group.getAttribute('class'));
       if (group.dataset.tone) halo.dataset.tone = group.dataset.tone; else delete halo.dataset.tone;
     };
     new MutationObserver(mirror).observe(group, { attributes: true, attributeFilter: ['class', 'data-tone'] });
-    return { group, edge, body, tick };
+    return { group, edge, over, body, tick };
   });
   const angles = [0, 1, 2].map((i) => {
     const mark = svgEl('g', { class: 'ws-angle ws-angle--mark', 'data-index': i });
@@ -9540,7 +10229,16 @@ function createTriangleCanvas({ host, width, height, audio }) {
     const text = svgEl('text', { class: 'ws-side-label__text' });
     group.append(text);
     labelLayer.appendChild(group);
-    return { group, text };
+    // Its dimension line, in its own layer (under every value); it wears the value's state (hidden, pop, emphasis).
+    const dim = svgEl('g', { class: 'ws-dim', 'data-index': i });
+    const ext = svgEl('path', { class: 'ws-dim__ext' });
+    const line = svgEl('path', { class: 'ws-dim__line' });
+    const heads = svgEl('path', { class: 'ws-dim__head' });
+    dim.append(ext, line, heads);
+    dimLayer.appendChild(dim);
+    const mirror = () => dim.setAttribute('class', group.getAttribute('class').replace('ws-side-label', 'ws-dim'));
+    new MutationObserver(mirror).observe(group, { attributes: true, attributeFilter: ['class'] });
+    return { group, text, dim, ext, line, heads };
   });
   const vertices = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-vertex', 'data-index': i });
@@ -9593,6 +10291,37 @@ function createTriangleCanvas({ host, width, height, audio }) {
     return `M ${fmt(v[0])} ${fmt(v[1])} L ${arcPath(pts, i, radius, fraction).slice(2)} Z`;
   }
 
+  /**
+   * A side's dimension line, the way an engineer gives a length: extension lines out from both corners, a fine
+   * line parallel to the side through the value, broken where the value is written, an arrowhead at each end.
+   */
+  function drawDimension(label, a, b, normal, centre, halfWidth) {
+    const along = vec.unit(vec.sub(b, a));
+    const length = vec.length(vec.sub(b, a));
+    const offset = vec.dot(vec.sub(centre, a), normal);              // the value's own distance from the side
+    const start = vec.add(a, vec.mul(normal, offset));
+    const at = (t) => vec.add(start, vec.mul(along, t));
+    const mid = vec.dot(vec.sub(centre, start), along);
+    const reach = Math.min(halfWidth / Math.max(1e-3, Math.abs(along[0])), DIM.halfHeight / Math.max(1e-3, Math.abs(along[1]))) + DIM.gap;
+    const pieces = [];
+    if (mid - reach > DIM.head + 4) pieces.push([at(0), at(mid - reach)]);
+    if (mid + reach < length - DIM.head - 4) pieces.push([at(mid + reach), at(length)]);
+    label.line.setAttribute('d', pieces.map(([p, q]) => `M ${fmt(p[0])} ${fmt(p[1])} L ${fmt(q[0])} ${fmt(q[1])}`).join(' '));
+    const ext = (p) => {
+      const from = vec.add(p, vec.mul(normal, DIM.extFrom));
+      const to = vec.add(p, vec.mul(normal, offset + Math.sign(offset) * DIM.extPast));
+      return `M ${fmt(from[0])} ${fmt(from[1])} L ${fmt(to[0])} ${fmt(to[1])}`;
+    };
+    label.ext.setAttribute('d', `${ext(a)} ${ext(b)}`);
+    const head = (tip, dir) => {
+      const base = vec.add(tip, vec.mul(dir, DIM.head));
+      const p = vec.add(base, vec.mul(normal, DIM.headHalf));
+      const q = vec.sub(base, vec.mul(normal, DIM.headHalf));
+      return `M ${fmt(tip[0])} ${fmt(tip[1])} L ${fmt(p[0])} ${fmt(p[1])} L ${fmt(q[0])} ${fmt(q[1])} Z`;
+    };
+    label.heads.setAttribute('d', pieces.length ? `${head(at(0), along)} ${head(at(length), vec.mul(along, -1))}` : '');
+  }
+
   /** Positions every element from the current corners; cheap enough to run on every pointer move. */
   function render() {
     measured = measure(points, pxPerCm);
@@ -9606,6 +10335,9 @@ function createTriangleCanvas({ host, width, height, audio }) {
         line.setAttribute('x1', fmt(x1)); line.setAttribute('y1', fmt(y1));
         line.setAttribute('x2', fmt(x2)); line.setAttribute('y2', fmt(y2));
       }
+      const along = vec.unit([x2 - x1, y2 - y1]);
+      s.over.setAttribute('x1', fmt(x1 - along[0] * OVERSHOOT)); s.over.setAttribute('y1', fmt(y1 - along[1] * OVERSHOOT));
+      s.over.setAttribute('x2', fmt(x2 + along[0] * OVERSHOOT)); s.over.setAttribute('y2', fmt(y2 + along[1] * OVERSHOOT));
       const tick = tickSegment(points, i, 13);
       for (const [key, value] of Object.entries(tick)) s.tick.setAttribute(key, value);
       setHidden(s.group, !visible.sides);
@@ -9655,6 +10387,7 @@ function createTriangleCanvas({ host, width, height, audio }) {
       l.group.style.setProperty('--ox', `${fmt(-normal[0] * gap * 0.75)}px`);
       l.group.style.setProperty('--oy', `${fmt(-normal[1] * gap * 0.75)}px`);
       l.text.setAttribute('x', fmt(sx)); l.text.setAttribute('y', fmt(sy));
+      drawDimension(l, points[i], points[(i + 1) % 3], normal, [sx, sy], half);
       setHidden(l.group, !inSet(visible.sideLabels, i));
     }
     tri.dataset.bySides = measured.bySides;
@@ -9755,14 +10488,21 @@ function createTriangleCanvas({ host, width, height, audio }) {
   }
   function endDrag(event) {
     if (!active || (event && event.pointerId !== active.pointerId)) return;
-    const { index, moved } = active;
+    const { index, moved, from } = active;
     vertices[index].group.classList.remove('is-dragging');
     svg.classList.remove('is-dragging');
     tri.classList.remove('is-snapped');
     active = null;
     lastSnap = null;
-    // Released by the pointer (not cancelled by the screen): one completed attempt.
-    if (event) drag.onRelease?.(measured, { moved, goalMet: goalMet(drag.goal, measured), index });
+    // A gesture the device broke off (pointercancel: a system swipe, a call, a palm; or the capture lost without a
+    // pointerup) is not the learner's try (bug sheet L-04): the corner goes back where it was and nothing is counted.
+    const cancelled = Boolean(event) && event.type !== 'pointerup';
+    if (cancelled && moved) {
+      points = points.map((p, i) => (i === index ? from : p));
+      render();
+    }
+    // Released by the pointer (not cancelled by the screen): one completed attempt, unless the device cancelled it.
+    if (event) drag.onRelease?.(measured, { moved, cancelled, goalMet: !cancelled && goalMet(drag.goal, measured), index });
   }
   vertices.forEach((v, index) => {
     v.group.addEventListener('pointerdown', (event) => onPointerDown(index, event));
@@ -10433,7 +11173,7 @@ __define('js/learning/workshop-widgets.js', function () {
  * All are CSS and SVG (no images). Before an answer every option looks the same: no colour, size or motion
  * gives the answer away.
  */
-const { buildTriangleFigure, drawTriangleGroup, CARD_ARC_RADIUS } = __require('js/learning/triangle-figure.js');
+const { buildTriangleFigure, CARD_ARC_RADIUS } = __require('js/learning/triangle-figure.js');
 const { svgEl } = __require('js/learning/triangle-draw.js');
 const { playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
 /**
@@ -10441,7 +11181,7 @@ const { playClassAnimation, prefersReducedMotion } = __require('js/core/motion.j
  * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
  * first tap (they blinked blank while they loaded).
  */
-const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-v2', 'sort-bin', 'tape-case']
+const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-navy', 'sort-bin-orange', 'tape-case']
   .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10727,22 +11467,129 @@ function createMultiGrid({ overlayEl, cards, audio, onChange }) {
   };
 }
 
-/* ---------- Sorting: every triangle on view at once, three trays below ---------- */
+/* ---------- Sorting: a dating-app deck, swiped card by card: left, down or right into the trays round it ---------- */
 
-/** Where the bench cards and the trays sit (overlay px); pure, so the tests can check what stands over what. */
+/**
+ * The deck (overlay px): a tall card in the middle, the next two fanned out behind it (each a little lower, smaller
+ * and turned the other way, like a hand of cards), the rest waiting unseen. One place for these numbers: the cards'
+ * --deck transform and the tests both read them from here.
+ */
+const DECK = Object.freeze({
+  width: 380, height: 432, top: 8, shown: 3,
+  under: Object.freeze([
+    Object.freeze({ y: 0, scale: 1, turn: 0 }),
+    Object.freeze({ y: 6, scale: 0.97, turn: -5 }),
+    Object.freeze({ y: 10, scale: 0.94, turn: 6 }),
+  ]),
+});
+/** The card `depth` down the deck (a fraction rises smoothly toward the top as the card over it is swiped away). */
+function deckPose(depth) {
+  const i = Math.max(0, Math.min(DECK.under.length - 1, Math.floor(depth)));
+  const j = Math.min(DECK.under.length - 1, i + 1);
+  const t = Math.max(0, Math.min(1, depth - i));
+  const mix = (k) => DECK.under[i][k] + (DECK.under[j][k] - DECK.under[i][k]) * t;
+  return { y: mix('y'), scale: mix('scale'), turn: mix('turn') };
+}
+const deckTransform = (pose) => `translateY(${pose.y.toFixed(1)}px) rotate(${pose.turn.toFixed(2)}deg) scale(${pose.scale.toFixed(4)})`;
+/** The box the card at `depth` covers (overlay px; turned about its own middle). */
+function deckBox(depth, width = 1560) {
+  const pose = deckPose(depth);
+  const a = (Math.abs(pose.turn) * Math.PI) / 180;
+  const hw = (DECK.width / 2) * pose.scale;
+  const hh = (DECK.height / 2) * pose.scale;
+  const cx = width / 2;
+  const cy = DECK.top + DECK.height / 2 + pose.y;
+  const rx = hw * Math.cos(a) + hh * Math.sin(a);
+  const ry = hh * Math.cos(a) + hw * Math.sin(a);
+  return { left: cx - rx, right: cx + rx, top: cy - ry, bottom: cy + ry };
+}
+
+/** Where the deck and the trays sit (overlay px); pure, so the tests can check what stands where. The trays stand
+ *  round the deck the way it is swiped: the first on the left, the second below, the third on the right. */
 function sortLayout(cardCount, binCount, width = 1560) {
-  const CARD = 318;
-  const GAP = 40;
-  const TRAY = 440;                          // the bin art's shape: 440 x 189
-  const TRAY_GAP = 56;
-  const rowLeft = Math.round((width - (cardCount * CARD + (cardCount - 1) * GAP)) / 2);
-  const traysLeft = Math.round((width - (binCount * TRAY + (binCount - 1) * TRAY_GAP)) / 2);
+  const TRAY = 400;
+  const TRAY_H = Math.round((TRAY * 189) / 440);       // the bin art's shape: 440 x 189
+  const deck = { left: Math.round((width - DECK.width) / 2), top: DECK.top };
+  const side = { top: 240, inset: 100 };
+  const spots = binCount === 3
+    ? [{ left: side.inset, top: side.top }, { left: Math.round((width - TRAY) / 2), top: 466 }, { left: width - side.inset - TRAY, top: side.top }]
+    : Array.from({ length: binCount }, (_, i) => ({ left: Math.round((width - (binCount * TRAY + (binCount - 1) * 40)) / 2) + i * (TRAY + 40), top: 466 }));
   return {
-    card: CARD,
-    tray: TRAY,
-    cards: Array.from({ length: cardCount }, (_, i) => ({ left: rowLeft + i * (CARD + GAP), top: 28 })),
-    trays: Array.from({ length: binCount }, (_, i) => ({ left: traysLeft + i * (TRAY + TRAY_GAP), top: 436 })),
+    card: { width: DECK.width, height: DECK.height },
+    tray: { width: TRAY, height: TRAY_H },
+    /** A sorted card, small, lying straight on its tray's floor: the card's own shape, tipped back `tilt` degrees in
+     *  `perspective` (so it reads as lying in the tray, not standing in it), wholly between the back and front walls
+     *  (user: "why look tilt and not look inside?": no askew turn, never over the rim). */
+    slot: { width: 80, height: Math.round((80 * DECK.height) / DECK.width), top: 34, tilt: 56, perspective: 520 },
+    deck,
+    deckCentre: { x: deck.left + DECK.width / 2, y: deck.top + DECK.height / 2 },
+    /** Every card starts in the deck. */
+    cards: Array.from({ length: cardCount }, () => ({ ...deck })),
+    trays: spots,
+    trayCentres: spots.map((t) => ({ x: t.left + TRAY / 2, y: t.top + TRAY_H / 2 })),
   };
+}
+
+/** A swipe may miss its tray by this much (radians) and still land there; past it the card comes back. */
+const AIM_TOLERANCE = (70 * Math.PI) / 180;
+/**
+ * The tray a swipe from `from` along (dx, dy) points at: the index of the one whose direction is nearest the
+ * swipe's, or -1 (a short nudge, or a swipe toward no tray, such as up). Pure, so the tests can check every
+ * direction: left goes to the left tray, straight down to the middle one, right to the right one.
+ */
+function aimTray(dx, dy, from, centres, tolerance = AIM_TOLERANCE) {
+  if (Math.hypot(dx, dy) < 24) return -1;
+  const angle = Math.atan2(dy, dx);
+  let best = -1;
+  let bestDiff = tolerance;
+  centres.forEach((c, i) => {
+    let diff = Math.abs(angle - Math.atan2(c.y - from.y, c.x - from.x));
+    if (diff > Math.PI) diff = 2 * Math.PI - diff;
+    if (diff < bestDiff) { best = i; bestDiff = diff; }
+  });
+  return best;
+}
+
+/** A swipe is a throw when it went this far (overlay px), or left the finger this fast (px per ms) after a nudge. */
+const THROW_DISTANCE = 120;
+const THROW_SPEED = 0.55;
+const THROW_NUDGE = 30;
+
+/**
+ * Follows a press on `node` (a swipe) and reports where it went and how fast it was going when let go: the speed
+ * over the last tenth of a second. A cancelled press (the browser took the gesture) is reported as such and is
+ * never counted as an answer.
+ */
+function makeSwipeable(node, { hostEl, enabled, onStart, onMove, onEnd }) {
+  let drag = null;
+  const offset = (event) => ({ dx: (event.clientX - drag.x) / drag.k, dy: (event.clientY - drag.y) / drag.k });
+  node.addEventListener('pointerdown', (event) => {
+    if (!enabled() || drag) return;
+    event.preventDefault();
+    try { node.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
+    const k = hostEl.getBoundingClientRect().width / (hostEl.offsetWidth || 1) || 1;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, k, moved: false, trail: [{ t: event.timeStamp, dx: 0, dy: 0 }] };
+    onStart?.();
+  });
+  node.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { dx, dy } = offset(event);
+    if (Math.hypot(dx, dy) > 6) drag.moved = true;
+    drag.trail.push({ t: event.timeStamp, dx, dy });
+    while (drag.trail.length > 2 && event.timeStamp - drag.trail[0].t > 100) drag.trail.shift();
+    onMove?.(dx, dy, event);
+  });
+  const end = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { dx, dy } = offset(event);
+    const first = drag.trail[0];
+    const dt = Math.max(16, event.timeStamp - first.t);
+    const swipe = { dx, dy, moved: drag.moved, cancelled: event.type === 'pointercancel', velocity: { x: (dx - first.dx) / dt, y: (dy - first.dy) / dt } };
+    drag = null;
+    onEnd?.(swipe, event);
+  };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
 }
 
 /** A drag (or a tap, then a tap on a tray) carries a card; `toHost` maps client px into the overlay. */
@@ -10774,9 +11621,14 @@ function makeDraggable(node, { hostEl, onStart, onMove, onEnd, enabled }) {
 }
 
 /**
- * Four cards on the bench, in a fixed order that never lines up with the trays (the card above a tray is never
- * its answer); a card is dragged (or tapped, then its tray tapped) into a tray. A right drop sinks in with a
- * stamp; a wrong one is shown red and goes back to its own place.
+ * The cards wait in one deck in the middle, the trays round it; the learner swipes the top card toward its tray, as
+ * cards are swiped in a dating app: left, down or right. It follows the finger, leaning as it goes, a stamp on it
+ * names the tray it is heading for, that tray lifts, and the next card rises behind it. Let go with a throw
+ * (far enough, or fast enough) and it flies to that tray; a short or aimless swipe springs it back onto the deck.
+ * A right tray takes it, small, beside the card already there (two to a tray); a wrong one shakes red and the card
+ * comes back. Without swiping: tap a tray (the top card goes there; or tap the card first, then its tray), or use
+ * the arrow keys on the card (left, down, right: the tray that way). Every card stands in the same place, so where
+ * it stands never gives its answer away.
  */
 function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted }) {
   const root = element('div', 'ws-sort');
@@ -10785,6 +11637,7 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
   const sorted = new Set();
   const layout = sortLayout(cards.length, bins.length);
   const CARD = layout.card;
+  const SLOT = layout.slot;
 
   const trays = bins.map((bin, index) => {
     const tray = element('button', 'ws-tray ws-interactive', `<span class="ws-tray__slots"></span><span class="ws-tray__label">${escapeHtml(bin.label)}</span>`);
@@ -10792,94 +11645,161 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
     tray.dataset.bin = bin.id;
     tray.style.setProperty('--i', String(index));
     tray.setAttribute('aria-label', `${bin.label} tray`);
-    place(tray, { ...layout.trays[index], width: layout.tray });
-    tray.addEventListener('click', () => { if (enabled && selected) drop(selected, bin.id); });
+    place(tray, { ...layout.trays[index], ...layout.tray });
+    tray.addEventListener('click', () => {
+      const id = selected ?? topId();
+      if (enabled && id) drop(id, bin.id);
+    });
     root.appendChild(tray);
     return tray;
   });
   const trayOf = (id) => trays.find((t) => t.dataset.bin === id);
+  /** The tray a swipe (dx, dy from the deck) points at, or null. */
+  const aimed = (dx, dy) => trays[aimTray(dx, dy, layout.deckCentre, layout.trayCentres)] ?? null;
+  /** The tray under the finger, if the card was carried right onto one. */
+  const trayAtPointer = (event) => trays.find((t) => {
+    const b = t.getBoundingClientRect();
+    return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom;
+  }) ?? null;
 
   const cardEls = cards.map((card, index) => {
-    const node = element('button', 'ws-sort-card ws-interactive');
+    const node = element('button', 'ws-sort-card ws-interactive', '<span class="ws-sort-card__stamp" aria-hidden="true"></span>');
     node.type = 'button';
     node.dataset.card = card.id;
-    node.style.setProperty('--i', String(index));
+    // Dealt bottom card first, so the top card lands last, on the top.
+    node.style.setProperty('--i', String(cards.length - 1 - index));
     node.setAttribute('aria-label', `Triangle ${card.id}`);
-    const figure = buildTriangleFigure(card.spec, { width: CARD - 52, height: CARD - 48, pad: 6, labels: 'sides', ticks: true, stroke: 5, labelSize: 23 });
+    const figure = buildTriangleFigure(card.spec, { width: CARD.width - 52, height: CARD.height - 48, pad: 6, labels: 'sides', ticks: true, stroke: 5.5, labelSize: 27 });
     node.append(figure.svg);
-    place(node, { ...layout.cards[index], width: CARD, height: CARD });
-    makeDraggable(node, {
+    place(node, { ...layout.cards[index], ...CARD });
+    const stamp = node.querySelector('.ws-sort-card__stamp');
+    const lean = (dx) => `${Math.max(-14, Math.min(14, dx * 0.06)).toFixed(2)}deg`;
+    makeSwipeable(node, {
       hostEl: overlayEl,
-      enabled: () => enabled && !sorted.has(card.id),
+      enabled: () => enabled && card.id === topId(),
       onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
       onMove: (dx, dy, event) => {
         node.style.translate = `${dx}px ${dy}px`;
-        const over = trayUnder(node, event);
+        node.style.rotate = lean(dx);
+        const distance = Math.hypot(dx, dy);
+        const over = trayAtPointer(event) ?? (distance > 40 ? aimed(dx, dy) : null);
         trays.forEach((t) => t.classList.toggle('is-over', t === over));
+        // The stamp names the tray it is heading for, on the trailing corner (as LIKE / NOPE), stronger as it goes.
+        if (over) {
+          stamp.textContent = bins.find((x) => x.id === over.dataset.bin)?.label ?? '';
+          stamp.dataset.side = dx < -40 ? 'right' : dx > 40 ? 'left' : 'top';
+        }
+        stamp.style.opacity = over ? Math.min(1, Math.max(0, (distance - 40) / 90)).toFixed(2) : '0';
+        // The next card rises toward the top as this one goes.
+        rise(Math.min(1, distance / THROW_DISTANCE));
       },
-      onEnd: (moved, event) => {
+      onEnd: (swipe, event) => {
         node.classList.remove('is-dragging');
-        const over = moved ? trayUnder(node, event) : null;
         trays.forEach((t) => t.classList.remove('is-over'));
-        if (over) { drop(card.id, over.dataset.bin); return; }
-        node.style.translate = '';
-        if (!moved) select(card.id);
+        stamp.style.opacity = '0';
+        rise(null);
+        if (!swipe.cancelled && swipe.moved) {
+          const distance = Math.hypot(swipe.dx, swipe.dy);
+          const speed = Math.hypot(swipe.velocity.x, swipe.velocity.y);
+          const thrown = distance > THROW_DISTANCE || (speed > THROW_SPEED && distance > THROW_NUDGE);
+          // Where it was going when let go: where it is, carried on a little along its speed.
+          const target = trayAtPointer(event) ?? (thrown ? aimed(swipe.dx + swipe.velocity.x * 150, swipe.dy + swipe.velocity.y * 150) : null);
+          if (target) { drop(card.id, target.dataset.bin); return; }
+        }
+        backToDeck(node);
+        if (!swipe.moved && !swipe.cancelled) select(card.id);
       },
+    });
+    // The keyboard: Enter picks the card up (then a tray), the arrows send it the way they point.
+    node.addEventListener('click', (event) => { if (event.detail === 0) select(card.id); });
+    node.addEventListener('keydown', (event) => {
+      const way = { ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }[event.key];
+      if (!way || !enabled || card.id !== topId()) return;
+      event.preventDefault();
+      const tray = aimed(way[0] * 100, way[1] * 100);
+      if (tray) drop(card.id, tray.dataset.bin);
     });
     root.appendChild(node);
     return node;
   });
   const cardEl = (id) => cardEls.find((c) => c.dataset.card === id);
+  const waiting = () => cards.filter((c) => !sorted.has(c.id));
+  function topId() { return waiting()[0]?.id ?? null; }
 
-  /**
-   * The tray a dragged card is dropped in: the one under the finger, else the one the card covers most (at least a
-   * fifth of the card over it). Not the card's centre: a big card held by its top can cover a tray while its centre
-   * is still above it, and it bounced home (user: "when i drag card bounce back?").
-   */
-  function trayUnder(node, event = null) {
-    if (event) {
-      const hit = trays.find((t) => { const b = t.getBoundingClientRect(); return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom; });
-      if (hit) return hit;
-    }
-    const r = node.getBoundingClientRect();
-    let best = null;
-    let bestArea = r.width * r.height * 0.2;
-    for (const t of trays) {
-      const b = t.getBoundingClientRect();
-      const area = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
-      if (area > bestArea) { best = t; bestArea = area; }
-    }
-    return best;
+  /** The card under the top one follows the swipe up toward the top (`p` 0-1), or settles back (null). */
+  function rise(p) {
+    const next = cardEl(waiting()[1]?.id);
+    if (!next) return;
+    if (p === null) { next.classList.remove('is-following'); next.style.setProperty('--deck', deckTransform(deckPose(1))); return; }
+    next.classList.add('is-following');
+    next.style.setProperty('--deck', deckTransform(deckPose(1 - p)));
+  }
+  /** Lays the waiting cards in the deck: the top one in full, the next two fanned out behind it, the rest unseen. */
+  function restack() {
+    waiting().forEach((card, depth) => {
+      const node = cardEl(card.id);
+      const shown = depth < DECK.shown;
+      node.classList.remove('is-following');
+      node.style.setProperty('--deck', depth ? deckTransform(deckPose(Math.min(depth, DECK.under.length - 1))) : 'none');
+      node.style.setProperty('--deck-o', shown ? '1' : '0');
+      node.style.zIndex = String(20 - depth);
+      node.classList.toggle('is-top', depth === 0);
+      node.classList.toggle('is-under', depth > 0);
+      node.tabIndex = depth === 0 ? 0 : -1;
+      if (depth === 0) node.removeAttribute('aria-hidden'); else node.setAttribute('aria-hidden', 'true');
+    });
+  }
+  /** Springs a card back onto the deck from wherever the finger left it. */
+  function backToDeck(node) {
+    node.classList.add('is-returning');
+    node.style.translate = '';
+    node.style.rotate = '';
+    setTimeout(() => node.classList.remove('is-returning'), 460);
   }
   function select(id) {
-    if (!enabled || sorted.has(id)) return;
+    if (!enabled || sorted.has(id) || id !== topId()) return;
     audio?.play('uiTap');
     selected = selected === id ? null : id;
     cardEls.forEach((c) => c.classList.toggle('is-selected', c.dataset.card === selected));
     root.classList.toggle('is-choosing', Boolean(selected));
   }
-  /** Settles card `id` into tray `binId` (its slot in the tray's row of small cards). */
+  /** Settles card `id` into tray `binId` (its slot in the tray's row of small cards); the deck moves up. */
   function settle(id, binId) {
     const node = cardEl(id);
     const tray = trayOf(binId);
+    const hadFocus = document.activeElement === node;
     sorted.add(id);
-    node.classList.remove('is-selected', 'is-dragging');
+    node.classList.remove('is-selected', 'is-dragging', 'is-top', 'is-returning');
     // The cards in a bin sit centred in it: one card in the middle; when the next arrives they make room side by side.
     const inBin = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId);
-    const inTray = inBin.length - 1;
     const total = cards.filter((x) => x.answer === binId).length;
     const t = boxIn(overlayEl, tray);
-    const rowLeft = t.left + (t.width - (inBin.length * 104 + (inBin.length - 1) * 14)) / 2;
-    node.style.translate = '';
+    const gap = 16;
+    const rowLeft = t.left + (t.width - (inBin.length * SLOT.width + (inBin.length - 1) * gap)) / 2;
+    // It flies there from where the swipe let it go: its lean and offset ease out as it shrinks into its slot.
     node.classList.add('is-sorted');
-    inBin.forEach((c, n) => place(cardEl(c), { left: Math.round(rowLeft + n * 118), top: Math.round(t.top + 14), width: 104, height: 104 }));
+    node.style.translate = '';
+    node.style.rotate = '';
+    node.style.zIndex = '';
+    node.style.setProperty('--deck', 'none');
+    node.style.setProperty('--deck-o', '1');
+    node.removeAttribute('aria-hidden');
+    // Laid down straight on the floor, side by side.
+    inBin.forEach((c, n) => {
+      const laid = cardEl(c);
+      place(laid, { left: Math.round(rowLeft + n * (SLOT.width + gap)), top: Math.round(t.top + SLOT.top), width: SLOT.width, height: SLOT.height });
+      laid.style.setProperty('--lay', `perspective(${SLOT.perspective}px) rotateX(${SLOT.tilt}deg)`);
+    });
     node.disabled = true;
+    restack();
+    if (hadFocus) cardEl(topId())?.focus({ preventScroll: true });
     tray.classList.add('is-receiving');
     setTimeout(() => tray.classList.remove('is-receiving'), 520);
     // The bin is full: its gold plate shines and the bin glows for good.
-    if (inTray + 1 === total) setTimeout(() => { tray.classList.add('is-complete'); audio?.play('sparkle'); }, reduced() ? 0 : 420);
+    if (inBin.length === total) setTimeout(() => { tray.classList.add('is-complete'); audio?.play('sparkle'); }, reduced() ? 0 : 420);
   }
   function drop(id, binId) {
+    if (id !== topId()) return false;
     selected = null;
     cardEls.forEach((c) => c.classList.remove('is-selected'));
     root.classList.remove('is-choosing');
@@ -10891,28 +11811,27 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
       if (sorted.size === cards.length) onAllSorted?.();
       return true;
     }
-    // Wrong: the tray shows red for a moment and the card goes home.
+    // Wrong: the tray shows red for a moment and the card springs back onto the deck.
     audio?.play('softNo');
     const tray = trayOf(binId);
     tray.classList.add('is-wrong');
     node.classList.add('is-wrong');
     setTimeout(() => { tray.classList.remove('is-wrong'); node.classList.remove('is-wrong'); }, reduced() ? 0 : 700);
-    node.classList.add('is-returning');
-    node.style.translate = '';
-    setTimeout(() => node.classList.remove('is-returning'), 460);
+    backToDeck(node);
     return false;
   }
 
+  restack();
   overlayEl.appendChild(root);
-  // The deal (ws-deal 620 ms, 120 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
-  const dealMs = Math.max(620 + (cards.length - 1) * 120, 300 + (bins.length - 1) * 90 + 460) + 60;
+  // The deal (ws-deck-deal 620 ms, 110 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
+  const dealMs = Math.max(620 + (cards.length - 1) * 110, 300 + (bins.length - 1) * 90 + 460) + 60;
   const entered = enter(root, 'is-entering', reduced() ? 0 : dealMs);
   return {
     element: root,
     entered,
     get sorted() { return new Set(sorted); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
-    /** Help: card `id` is carried into its tray for the learner. */
+    /** Help: card `id` is swiped into its tray for the learner. */
     async assist(id, binId, { hand } = {}) {
       const node = cardEl(id);
       const from = boxIn(overlayEl, node);
@@ -10922,19 +11841,20 @@ function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted })
       settle(id, binId);
       if (sorted.size === cards.length) onAllSorted?.();
     },
-    /** For the ghost hand: from the first unsorted card to its own tray (overlay px), and its figure. */
+    /** For the ghost hand: a swipe of the top card toward a tray that is not its own (overlay px), and its figure. */
     ghostPath() {
-      const card = cards.find((c) => !sorted.has(c.id));
+      const card = cards.find((c) => c.id === topId());
       if (!card) return null;
       const a = boxIn(overlayEl, cardEl(card.id));
       const b = boxIn(overlayEl, trayOf(bins.find((x) => x.id !== card.answer).id));   // shows the gesture, never the answer
       return { figure: cardEl(card.id).querySelector('svg'), from: [a.cx, a.cy], to: [b.cx, b.cy - 20] };
     },
-    /** The QA play-through's targets, in client px. */
+    /** The QA play-through's targets, in client px: the top card (the only one that can be swiped) and the trays. */
     targets() {
       const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const top = cards.find((c) => c.id === topId());
       return {
-        cards: cards.filter((c) => !sorted.has(c.id)).map((c) => ({ id: c.id, answer: c.answer, ...centre(cardEl(c.id)) })),
+        cards: top ? [{ id: top.id, answer: top.answer, ...centre(cardEl(top.id)) }] : [],
         bins: Object.fromEntries(trays.map((t) => [t.dataset.bin, centre(t)])),
       };
     },
@@ -11088,19 +12008,19 @@ function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onComplete 
 
 /**
  * The game's own bridge (js/data/bridge-geometry.js there): a camelback truss quay to quay, 1472 x 357 game px. It is
- * laid out at 0.9 with its deck at y 356 at the top of the sheet, over a shallow canal, so the plan is the bridge the
- * learner will build; the recap's cards are collected in a row under it (`setScale` makes room for the handoff).
+ * laid out at 0.9 over a shallow canal at the foot of the sheet, so the plan is the bridge the learner will build; the
+ * recap's cards are collected in a row over it (`setScale` makes room for the handoff's call to action).
  *
  * Every member is cut at the joints on it, so the plan can be drawn either way and never draws a piece twice:
- * stage by stage in the game's build order (`draw`), or kind by kind as the recap names them (`drawKind`, each
- * kind's own triangles pencilled in), then `drawRest` for the members no triangle owns. `explain(kind)` writes a
- * kind's reason on one of its triangles, where it stands in the bridge: its lengths (the equilateral panels are
- * 21 m a side, so every length is whole metres) or its angles.
+ * stage by stage in the game's build order (`draw`), or kind by kind as the recap lands them (`landKind`: the
+ * triangle that landed at once, the kind's others pencilled in), then `drawRest` for the members no triangle owns.
+ * `panel(kind)` is the triangle a kind is explained on, where it stands in the bridge (the equilateral panels are
+ * 21 m a side, so every length is whole metres).
  */
-// The plan's top sits at y 4; at 0.96 it ends at 383 with the recap's cards under it (398-622, clear of the paper's
-// taped corners). For the handoff it eases to 0.77 (ends at 308) and the cards move up to 322, so the call to action
-// takes its usual place at the foot (556).
-const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.74, cardsTop: 304 } });
+// The recap's cards sit in a row at the top of the sheet (8-204); the plan's top chord at y 240 puts its canal floor
+// at the paper's foot (635). For the handoff it eases to 0.76 with its top chord at 222 (ending at 522), so the call
+// to action takes its usual place at the foot (544).
+const BRIDGE_PLAN = Object.freeze({ top: 240, scale: 1, cardsTop: 8, roomy: Object.freeze({ scale: 0.76, top: 222 }) });
 function createBridgeDrawing({ overlayEl }) {
   const G = { deckY: 672, left: 224, right: 1696, end: 216, equal: 412 };
   const topY = G.deckY - (G.equal * Math.sqrt(3)) / 2;
@@ -11203,16 +12123,15 @@ function createBridgeDrawing({ overlayEl }) {
     nodeEls[name] = svgEl('circle', { class: 'ws-bridge__node', cx: x.toFixed(1), cy: y.toFixed(1), r: 6 });
     nodes.appendChild(nodeEls[name]);
   }
-  const notes = svgEl('g', { class: 'ws-bridge__notes' });
-  svg.append(ground, fills, members, nodes, notes);
-  // Scaled about the stage's top-left so the plan's top sits at BRIDGE_PLAN.top (the truss's top chord is at y 31).
-  const view = { s: 1, tx: 0, ty: 0 };
-  function setView(k) {
-    Object.assign(view, { s: k, tx: 780 * (1 - k), ty: BRIDGE_PLAN.top - 31 * k });
+  svg.append(ground, fills, members, nodes);
+  // Scaled about the sheet's middle, its top chord (y 31 in the drawing) at `top`.
+  const view = { s: 1, tx: 0, ty: 0, top: BRIDGE_PLAN.top };
+  function setView(k, top = view.top) {
+    Object.assign(view, { s: k, top, tx: 780 * (1 - k), ty: top - 31 * k });
     svg.style.transformOrigin = '0 0';
     svg.style.transform = `translate(${view.tx.toFixed(1)}px, ${view.ty.toFixed(1)}px) scale(${k})`;
   }
-  setView(BRIDGE_PLAN.scale);
+  setView(BRIDGE_PLAN.scale, BRIDGE_PLAN.top);
   overlayEl.appendChild(svg);
   const toOverlay = ([x, y]) => [view.tx + x * view.s, view.ty + y * view.s];
 
@@ -11253,67 +12172,99 @@ function createBridgeDrawing({ overlayEl }) {
     },
     /** One kind's own triangles pencilled in (sides another kind already drew are not drawn again). */
     drawKind: (kind, { audio, ms = 190 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
+    /** A kind's triangle has landed on its panel: that panel's members are in at once, then the kind's other
+     *  triangles are pencilled in. */
+    landKind(kind, { audio, ms = 150 } = {}) {
+      const g = groupOf(kind);
+      const [a, b, c] = g.panels[g.explain];
+      for (const p of [...piecesOf(a, b), ...piecesOf(b, c), ...piecesOf(c, a)]) {
+        if (p.drawn) continue;
+        p.drawn = true;
+        Object.assign(p.line.style, { opacity: '', strokeDasharray: '', strokeDashoffset: '' });
+        p.ends.forEach(setNode);
+      }
+      return pencil(panelPieces(g), { audio, ms });
+    },
     /** The members no triangle owns (the verticals, the struts to the end posts): the frame is complete. */
     drawRest: ({ audio, ms = 130 } = {}) => pencil([...pieces.values()], { audio, ms }),
     focus,
-    /** Eases the plan to scale k about the top of the sheet. */
-    async setScale(k, { ms = 700 } = {}) {
+    /** Eases the plan to scale k, its top chord at `top`. */
+    async setScale(k, { top = view.top, ms = 700 } = {}) {
       svg.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
-      setView(k);
+      setView(k, top);
       await wait(ms);
       svg.style.transition = '';
     },
     /** The middle of the triangle a kind is explained on, on the overlay (where its card is made). */
     pointOf: (kind) => toOverlay(centroidOf(explained(groupOf(kind)))),
-    /**
-     * The reason, written on the kind's triangle in the bridge: tick marks and lengths in metres, or the corner marks
-     * and degrees (the lesson's own figure style; the bridge's members are the triangle's sides). `reveal` shows the
-     * marks, then the values one by one; `fade` takes them away. One kind's notes at a time.
-     */
-    explain(kind) {
-      notes.replaceChildren();
-      const byAngles = ANGLE_KINDS.includes(kind);
-      const drawn = drawTriangleGroup(explained(groupOf(kind)), {
-        labels: byAngles ? 'angles' : 'sides', ticks: !byAngles, arcs: byAngles, square: true,
-        stroke: 7, labelSize: 30, radius: 46, pxPerCm: PX_PER_M, unit: 'm', className: `ws-bridge__note ws-bridge__note--${kind}`,
-      });
-      notes.appendChild(drawn.group);
-      const marks = [...drawn.group.querySelectorAll('.ws-figure__marks > *, .ws-figure__tick')];
-      const values = [...drawn.group.querySelectorAll('.ws-figure__label')];
-      [...marks, ...values].forEach((el) => el.classList.add('ws-note-part'));
-      return {
-        async reveal({ audio, gapMs = 240 } = {}) {
-          marks.forEach((el) => el.classList.add('is-shown'));
-          for (const el of values) {
-            if (!drawn.group.isConnected) return;
-            el.classList.add('is-shown');
-            audio?.play('bloop');
-            await wait(gapMs);
-          }
-        },
-        fade() {
-          if (!drawn.group.isConnected) return;
-          drawn.group.classList.add('is-fading');
-          setTimeout(() => drawn.group.remove(), reduced() ? 0 : 360);
-        },
-      };
+    /** The triangle a kind is explained on, as it stands in the plan now: its corners on the overlay, the px per
+     *  metre there, and whether the kind is told by its angles. */
+    panel(kind) {
+      const g = groupOf(kind);
+      return { kind, points: explained(g).map(toOverlay), pxPerMetre: PX_PER_M * view.s, byAngles: ANGLE_KINDS.includes(kind) };
     },
     remove: () => leave(svg, 400),
   };
 }
 
-/* ---------- The recap: the cards collected in a row under the bridge plan ---------- */
+/* ---------- The recap: each kind explained on its own card, in focus; its triangle then sets on the bridge ---------- */
 /**
- * "Let's summarise what we learned": a row of six places across the sheet under the plan. Once a kind has been
- * explained on the bridge, its card (figure and name plate) is made on that triangle and flies down into its place. A card
- * can be lit (the one in focus; the others step back) and, once `tappable`, tapped to see its explanation again.
- * Cards 232 x 224.
+ * "Let's summarise what we learned": a row of six places across the top of the sheet, the bridge plan under it. Each
+ * kind in turn comes up in focus (`focus(i)`): the sheet blurs and the kind's card stands big in the middle with its
+ * clear example triangle (the lesson's own figure); its name and its rule are written on it as they are said, the
+ * triangle's marks and values appearing one by one. Then the triangle jumps out of the card and, as it flies, takes the
+ * shape of the kind's triangle in the bridge and sets exactly there; the card goes to its place in the row. A
+ * collected card can be lit (the handoff) and, once `tappable`, tapped to see its explanation again: the same focus,
+ * coming out of its place in the row.
  */
+const RECAP_ROW = Object.freeze({ width: 220, height: 196, gap: 16 });
+/** The card in focus: big in the middle of the sheet, its triangle centred over its name (the rule is said and
+ *  written in the narration strip, over the blur, as every other line of the lesson). Overlay px. */
+const FOCUS = Object.freeze({
+  card: Object.freeze({ left: 400, top: 14, width: 760, height: 612 }),
+  figure: Object.freeze({ left: 430, top: 40, width: 700, height: 470 }),
+  nameTop: 520,                                      // in the card
+});
+/**
+ * A kind's name plate (the recap's cards and the card in focus): a bolted brass plate like the trays' plates and the
+ * bridge's gold bolts, the name engraved; nothing else on it (user 2026-12-14: "redesign this tag ... according to the
+ * lesson theme"; then "we dont need this icon").
+ */
+function kindPlateHtml(item, className) {
+  return `<span class="ws-kind-plate ${className}">${escapeHtml(item.name)}</span>`;
+}
+/** A recap item's example triangle, its values in the lesson's own style (lengths with ticks, or angles with arcs). */
+function itemFigure(item, box, options) {
+  const bySides = item.labels === 'sides';
+  return buildTriangleFigure(item.spec, { ...box, labels: item.labels, ticks: bySides, arcs: !bySides, square: true, ...options });
+}
+/**
+ * Which corner of `to` each corner of `from` flies to: of the six ways to pair them, the one that moves them least
+ * once both are brought to the same middle and size, so the triangle never turns inside out on its way.
+ */
+function pairCorners(from, to) {
+  const norm = (pts) => {
+    const c = [0, 1].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / 3);
+    const r = Math.sqrt(pts.reduce((sum, p) => sum + (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2, 0) / 3) || 1;
+    return pts.map((p) => [(p[0] - c[0]) / r, (p[1] - c[1]) / r]);
+  };
+  const a = norm(from);
+  const b = norm(to);
+  const orders = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [2, 1, 0], [1, 0, 2]];
+  const cost = (o) => o.reduce((sum, j, i) => sum + (a[i][0] - b[j][0]) ** 2 + (a[i][1] - b[j][1]) ** 2, 0);
+  const best = orders.reduce((x, y) => (cost(y) < cost(x) ? y : x));
+  return best.map((j) => to[j]);
+}
+/** The transform (origin 0 0 of the overlay) that puts box `to` where box `from` is. */
+const boxToBox = (from, to) => {
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  return `translate(${(from.left - to.left * sx).toFixed(1)}px, ${(from.top - to.top * sy).toFixed(1)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+};
+
 function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap = null }) {
   const root = element('div', 'ws-recap');
-  const W = 232;
-  const H = 224;
-  const GAP = 16;
+  const { width: W, height: H, gap: GAP } = RECAP_ROW;
   const left0 = Math.round((1560 - (items.length * W + (items.length - 1) * GAP)) / 2);
   const box = (index) => ({ left: left0 + index * (W + GAP), top, width: W, height: H });
   const cards = items.map((item, index) => {
@@ -11322,15 +12273,11 @@ function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap 
     card.disabled = true;
     card.dataset.kind = item.tone;
     card.setAttribute('aria-label', `${item.name}. ${item.text}`);
-    // The figure and its name: the rule itself is said, and written on the bridge, so the card keeps the room for
-    // a big figure.
-    const figure = buildTriangleFigure(item.spec, {
-      width: W - 44, height: 144, pad: 2, labels: item.labels, ticks: item.labels === 'sides', arcs: item.labels === 'angles',
-      square: true, stroke: 4, labelSize: 19, radius: 24,
-    });
+    // The kind's example triangle and its name (the rule is on the big card while it is explained).
+    const figure = itemFigure(item, { width: W - 40, height: 128, pad: 2 }, { stroke: 4, labelSize: 18, radius: 22 });
     figure.svg.classList.add('ws-recap-card__figure');
-    const name = element('span', 'ws-tag ws-recap-card__name', `<i class="ws-recap-card__swatch"></i>${escapeHtml(item.name)}`);
-    card.append(figure.svg, name);
+    card.append(figure.svg);
+    card.insertAdjacentHTML('beforeend', kindPlateHtml(item, 'ws-recap-card__name'));
     place(card, box(index));
     card.hidden = true;
     card.addEventListener('click', () => { if (!card.disabled) { squashCard(card); onTap?.(index); } });
@@ -11339,31 +12286,133 @@ function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap 
   });
   const squashCard = (card) => playClassAnimation(card, 'is-tapped', 300);
   overlayEl.appendChild(root);
+
+  /**
+   * Kind i in focus. The sheet blurs (the narration strip stays clear above it, with the rule) and its card comes up
+   * big in the middle: popping up there, or out of its place in the row (`fromRow`). Returns its steps:
+   *   showName() / showRule({ audio }) the name on the card, then the triangle's marks and values one by one;
+   *   jump(points) the triangle leaps out of the card in an arc, taking the shape of `points` (its place on the plan,
+   *   overlay px) as it goes, and sets there as the blur clears; toSlot() the card goes to its place in the row;
+   *   dispose() ends it at once (always safe).
+   */
+  function focus(i, { fromRow = false } = {}) {
+    const item = items[i];
+    const row = cards[i];
+    const layer = element('div', `ws-focus ws-recap-card--${item.tone}`, `<span class="ws-focus__scrim"></span>
+      <div class="ws-focus__pane">
+        <div class="ws-focus__card">
+          ${kindPlateHtml(item, 'ws-focus__name')}
+        </div>
+      </div>`);
+    const pane = layer.querySelector('.ws-focus__pane');
+    const cardEl = place(layer.querySelector('.ws-focus__card'), FOCUS.card);
+    const nameEl = layer.querySelector('.ws-focus__name');
+    nameEl.style.top = `${FOCUS.nameTop}px`;
+    // As big as the card allows (no size cap): the diagram is the point of the card in focus.
+    const figure = itemFigure(item, { width: FOCUS.figure.width, height: FOCUS.figure.height, pad: 10, maxScale: Infinity }, { stroke: 8, labelSize: 36, radius: 56 });
+    figure.svg.classList.add('ws-focus__figure');
+    place(figure.svg, FOCUS.figure);
+    // The triangle is a solid piece in its kind's colour (as its panels on the plan), so it can be lifted out whole.
+    const pointsOf = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    figure.svg.prepend(svgEl('polygon', { class: 'ws-focus__fill', points: pointsOf(figure.vertices) }));
+    const marks = [...figure.svg.querySelectorAll('.ws-figure__marks > *, .ws-figure__tick')];
+    const values = [...figure.svg.querySelectorAll('.ws-figure__label')];
+    [...marks, ...values].forEach((el) => el.classList.add('ws-note-part'));
+    pane.appendChild(figure.svg);
+    overlayEl.appendChild(layer);
+    if (fromRow) row.classList.add('is-away');
+    let disposed = false;
+    let slotting = null;
+    let flyer = null;                                      // the piece in flight (on the overlay)
+    const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
+    /** The card shrinks away to its place in the row (begun as the triangle leaves it, so the plan is in view when it lands). */
+    const toRow = () => {
+      if (!slotting) {
+        layer.classList.add('is-closing');
+        slotting = reduced() ? Promise.resolve() : pane.animate([{ transform: 'none' }, { transform: boxToBox(box(i), FOCUS.card) }],
+          { duration: 640, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' }).finished.catch(() => {});
+      }
+      return slotting;
+    };
+
+    let opened = Promise.resolve();
+    requestAnimationFrame(() => layer.classList.add('is-open'));          // the blur fades in (CSS)
+    if (!reduced()) {
+      const start = fromRow ? { transform: boxToBox(box(i), FOCUS.card), opacity: 1 } : { transform: 'translate(780px, 330px) scale(0.55) translate(-780px, -330px)', opacity: 0 };
+      opened = pane.animate([start, { transform: 'none', opacity: 1 }], { duration: fromRow ? 560 : 520, easing: 'cubic-bezier(0.3, 1.25, 0.5, 1)' }).finished.catch(() => {});
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      layer.remove();
+      if (flyer && !flyer.getAnimations().length) { flyer.remove(); flyer = null; }   // cut short mid-flight
+      row.hidden = false;
+      row.classList.remove('is-away');
+      row.classList.add('is-collected');
+    }
+    return {
+      opened,
+      showName() { nameEl.classList.add('is-shown'); },
+      async showRule({ audio, gapMs = 260 } = {}) {
+        marks.forEach((el) => el.classList.add('is-shown'));
+        for (const el of values) {
+          if (disposed) return;
+          el.classList.add('is-shown');
+          audio?.play('bloop');
+          await wait(gapMs);
+        }
+      },
+      async jump(points) {
+        layer.classList.add('is-jumping');                 // the blur clears; the marks, values and rule fade (CSS)
+        if (reduced() || disposed) return;
+        // The piece that flies: the card's triangle, on the overlay; each corner goes to its partner on the plan.
+        const from = figure.vertices.map(([x, y]) => [x + FOCUS.figure.left, y + FOCUS.figure.top]);
+        const to = pairCorners(from, points);
+        // On the overlay itself, not in the focus layer: it outlives the card's trip to the row and fades on its panel.
+        flyer = svgEl('svg', { class: `ws-focus__flyer ws-recap-card--${item.tone}`, viewBox: '0 0 1560 640', 'aria-hidden': 'true' });
+        flyer.dataset.kind = item.tone;
+        const piece = svgEl('polygon', { class: 'ws-focus__piece', points: pointsOf(from) });
+        flyer.appendChild(piece);
+        overlayEl.appendChild(flyer);
+        await wait(180);                                   // its values fade off first
+        // The coloured piece lifts out of the drawing: the card keeps its outline and its name, so what goes to the
+        // row reads as that kind's card, not an empty frame.
+        figure.svg.querySelector('.ws-focus__fill').style.visibility = 'hidden';
+        toRow();                                           // the card heads for the row as the triangle heads for the plan
+        const ms = 900;
+        const t0 = performance.now();
+        await new Promise((resolve) => {
+          const step = (now) => {
+            if (disposed) { resolve(); return; }
+            const t = Math.min(1, (now - t0) / ms);
+            const e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+            const lift = 150 * Math.sin(Math.PI * t);       // up out of the card, over and down onto its place
+            piece.setAttribute('points', pointsOf(from.map((p, k) => [p[0] + (to[k][0] - p[0]) * e, p[1] + (to[k][1] - p[1]) * e - lift])));
+            if (t < 1) requestAnimationFrame(step); else resolve();
+          };
+          requestAnimationFrame(step);
+        });
+        // Set: it gives way to the plan's own triangle, lit beneath it.
+        const leaving = flyer;
+        leaving.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, delay: 140, fill: 'forwards' }).finished
+          .catch(() => {}).then(() => { leaving.remove(); if (flyer === leaving) flyer = null; });
+      },
+      async toSlot() {
+        if (disposed) return;
+        await toRow();
+        dispose();
+        playClassAnimation(row, 'is-landed', 420);
+      },
+      dispose,
+    };
+  }
+
   return {
     element: root,
     cards,
-    /**
-     * Card i is made at `from` (overlay px, the middle of its triangle on the bridge) and flies in an arc down into
-     * its slot; resolves as it lands.
-     */
-    async collect(i, from) {
-      const card = cards[i];
-      const b = box(i);
-      card.hidden = false;
-      card.classList.add('is-collected');
-      if (reduced()) return;
-      const dx = from[0] - (b.left + W / 2);
-      const dy = from[1] - (b.top + H / 2);
-      const anim = card.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 },
-        { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 1, offset: 0.2 },
-        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(0.8) rotate(-4deg)`, opacity: 1, offset: 0.6 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 760, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
-      await anim.finished.catch(() => {});
-      playClassAnimation(card, 'is-landed', 420);
-    },
-    /** Every card in its slot at once (the handoff entered on its own). */
+    focus,
+    /** Every card in its place at once (the handoff entered on its own). */
     collectAll() { cards.forEach((c) => { c.hidden = false; c.classList.add('is-collected'); }); },
     /** Card i takes the focus (the others step back). */
     light(i) {
@@ -11375,13 +12424,6 @@ function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap 
     async hop() {
       cards.forEach((c, k) => setTimeout(() => playClassAnimation(c, 'is-hop', 520), reduced() ? 0 : k * 90));
       await new Promise((r) => setTimeout(r, reduced() ? 0 : cards.length * 90 + 520));
-    },
-    /** The row moves up to y `to` (the handoff makes room for its call to action). */
-    async moveTo(to, { ms = 700 } = {}) {
-      root.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
-      root.style.transform = `translateY(${to - top}px)`;
-      await new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
-      root.style.transition = '';
     },
     /** Cards can be tapped to see their explanation again. */
     setTappable(on) { root.classList.toggle('is-tappable', on); cards.forEach((c) => { c.disabled = !on; }); },
@@ -11451,7 +12493,7 @@ function createGhostHand({ hostEl }) {
     remove() { this.stop(); root.remove(); },
   };
 }
-  return { WIDGET_IMAGES, createPillButton, createBadge, createPraise, createOptions, createTagDock, createMultiGrid, sortLayout, createSortBoard, createLabelBoard, BRIDGE_PLAN, createBridgeDrawing, createRecapBoard, createGhostHand };
+  return { WIDGET_IMAGES, createPillButton, createBadge, createPraise, createOptions, createTagDock, createMultiGrid, DECK, deckPose, deckTransform, deckBox, sortLayout, aimTray, createSortBoard, createLabelBoard, BRIDGE_PLAN, createBridgeDrawing, pairCorners, createRecapBoard, createGhostHand };
 });
 __define('js/learning/learning-flow.js', function () {
 /**
@@ -11506,7 +12548,7 @@ const COLUMN = Object.freeze({ left: 960, top: 96 });   // the answers / tags co
 const SIDE_ORDER = [0, 2, 1];              // left, right, bottom
 const CORNER_ORDER = [0, 2, 1];            // top, right, left: clockwise
 const FAIL_LIMIT = 3;                      // the third completed wrong try brings the help
-const DRAG_FAIL_LIMIT = 2;                 // a drag: the second miss brings the worked answer, shown and explained
+const DRAG_FAIL_LIMIT = FAIL_LIMIT;        // a drag too: the third real miss brings the worked answer, shown and explained (L-04)
 /** The word of a drag's explanation on which its reason lights up (the equal lengths, the corner). */
 const EXPLAIN_CUE = Object.freeze({ isosceles: 'same length', equilateral: 'same length', right: 'square corner', obtuse: 'wider' });
 /** A shape that meets each drag goal, if the help cannot find a nearby one (never expected). */
@@ -11543,7 +12585,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
   let current = null;
   let state = 'ENTERING';
   let feedbackState = 'ready';
-  let prepared = null;           // how the screen got its triangle: 'kept', 'morphed' (too small to keep), 'new' (QA)
+  let prepared = null;           // how the screen got its triangle: 'kept' (the same one) or 'new' (QA)
   let live = {};                             // widgets of the running screen, for the QA hooks
   let dock = null;                           // the answer tags that carry over L19 → L22
   let plan = null;                           // the recap's bridge plan and its cards, kept by the handoff
@@ -11711,25 +12753,9 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       return want.every((v, i) => Math.abs(v - have[i]) <= Math.max(2, v * 0.02));
     };
     const keepable = screen.keep && shown && (screen.requires ? classificationOf(screen.requires) === screen.requires : sameShape());
-    if (keepable && screen.kind === 'drag' && screen.goal) {
-      // A kept shape far from the goal (a flat isosceles under an equilateral apex) would need the camera so far out
-      // that the shape sits small at the foot of an empty sheet: it eases into the screen's own start shape instead,
-      // framed big (user: "shape look very small").
-      const shapeK = cameraFor(room, canvas.points, screen).k;
-      const goalK = cameraFor(room, framed(screen, canvas.points), screen).k;
-      if (goalK < shapeK * 0.8) {
-        prepared = 'morphed';
-        const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
-        canvas.setVisible(startVisibility(screen), { merge: false });
-        await Promise.all([
-          canvas.morphTo(pts, { duration: 950, signal: signal() }),
-          canvas.moveCamera(cameraFor(room, framed(screen, pts), screen), { duration: 950, signal: signal() }),
-        ]);
-        return;
-      }
-    }
     if (keepable) {
-      // The same triangle: only the camera moves to frame it for this screen.
+      // The same triangle, never reshaped (bug sheet L-03: L08's 5 / 5 / 6 cm stayed 5 / 5 / 6 into L09, where a
+      // fallback once eased it into 5 / 5 / 5.3): only the camera moves, framing it and where its goal lies.
       prepared = 'kept';
       canvas.setVisible(startVisibility(screen), { merge: false });
       await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
@@ -11910,11 +12936,12 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     canvas.clearFigures();
   }
 
-  /* ---------- Drags: attempts, feedback, the worked answer after two ---------- */
+  /* ---------- Drags: attempts, feedback, the worked answer after three ---------- */
   /**
-   * One drag task. A completed release that misses the goal counts as a try; the first is spoken to (what to look
-   * at) and the way is shown again; the second brings "Let me show you.": the help moves the corner, then the drag
-   * screen explains why it works. Returns { assisted, attempts, index } (index: the corner that was moved).
+   * One drag task. A completed release that moved a corner and misses the goal counts as a try (a tap, or a gesture
+   * the device cancelled, does not); each miss is spoken to (what to look at) and the way is shown again; the third
+   * brings "Let me show you.": the help moves the corner, then the drag screen explains why it works (bug sheet L-04:
+   * three tries, as every other task). Returns { assisted, attempts, index } (index: the corner that was moved).
    */
   async function dragTask(screen) {
     const goal = screen.goal;
@@ -11935,7 +12962,7 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         canvas.setDrag({
           enabled: true, goal, bounds: DRAG_BOUNDS, silentSnaps: Boolean(screen.silentSnaps),
           onPick: () => { setFeedback('interacting'); },
-          onRelease: (m, info) => { if (info.moved || info.goalMet) resolveRelease(info); },
+          onRelease: (m, info) => { if (!info.cancelled && (info.moved || info.goalMet)) resolveRelease(info); },
         });
         const info = await withSignal(released, signal());
         canvas.setDrag({ enabled: false });
@@ -12276,7 +13303,8 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       await settle(screen.narration);
     },
 
-    /** CFU01: every triangle on the bench, three trays below; a wrong tray is spoken to; help after three. */
+    /** CFU01: one deck of triangle cards, swiped one by one into three trays below (two cards each); a wrong tray
+     *  is spoken to; help after three misses on a card. */
     async sort(screen) {
       setState('DEMONSTRATING');
       const misses = new Map();
@@ -12311,9 +13339,9 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
       });
       live.sorter = sorter;
       sorter.setEnabled(false);
-      // The deal first: a soft card-flick per card as each lands (ws-deal, 120 ms apart); then the question is asked
-      // over the dealt cards; then they can be sorted.
-      screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 120));
+      // The deal first: a soft card-flick per card as each lands on the deck (ws-deck-deal, 110 ms apart); then the
+      // question is asked over the deck; then the cards can be swiped.
+      screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 110));
       await withSignal(sorter.entered, signal());
       await narrate(screen.narration);
       setState('INTERACTING');
@@ -12595,39 +13623,21 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     },
 
     /**
-     * What we learned, built into the bridge plan, kind by kind: on the spoken name the bridge's triangles of that
-     * kind are pencilled in; on the rule they light in its colour and the reason is written on one of them, where it
-     * stands in the bridge (its lengths in metres, or its angles). Once said, the kind's card is made on that triangle
-     * and flies down into its slot in the row. On the closing line the rest of the frame is drawn and on "both" the
-     * row hops. Plan and cards stay for the handoff, where the cards can be tapped to see an explanation again.
+     * What we learned, kind by kind, each in focus: the sheet blurs and the kind's card stands big in the middle with
+     * its example triangle; the name and rule are said and written on the card, the triangle's marks and values
+     * appearing one by one; then the triangle jumps out of the card, takes the shape of the kind's triangle in the
+     * bridge plan below as it flies and sets there (the kind's other triangles are pencilled in and all light), and the card goes to its place in the row
+     * at the top. On the closing line the rest of the frame is drawn and on "both" the row hops. Plan and cards stay
+     * for the handoff, where the cards can be tapped to see an explanation again.
      */
     async recap(screen) {
       setState('DEMONSTRATING');
       const view = recapView(screen.items);
       plan = view;
       await narrate(screen.narration);
-      for (const [i, item] of screen.items.entries()) {
-        let building = Promise.resolve();
-        const note = view.bridge.explain(item.tone);
-        await narrate(`${item.name}. ${item.text}`, { cues: [
-          { phrase: item.name, run: () => { building = view.bridge.drawKind(item.tone, { audio }); } },
-          { phrase: item.text.split(' ')[0], run: () => {
-            building = building.then(() => {
-              view.bridge.focus(item.tone);
-              return note.reveal({ audio });
-            });
-          } },
-        ] });
-        await withSignal(building, signal());
-        await pause(450);
-        // Collected: the card is made on the triangle and flies down into its slot.
-        note.fade();
-        audio.play('whoosh');
-        await withSignal(view.recap.collect(i, view.bridge.pointOf(item.tone)), signal());
-        audio.play('pop');
-        audio.play('chime', { pitch: 2 ** ((2 * i) / 12) });
-        burstOn(board.overlayEl, view.recap.cards[i], { count: 12, spread: 110 });
-        await pause(200);
+      for (const i of screen.items.keys()) {
+        await explainKind(view, i);
+        await pause(250);
       }
       view.bridge.focus(null);
       await narrate(screen.closing, { cues: [
@@ -12651,14 +13661,12 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
         view.bridge.focus(null);
         view.recap.unlight();
         drawing = view.bridge.drawRest({ audio, ms: 110 });      // a recap left early: its frame is completed first
-        // Room for the call to action: the plan eases a little smaller and the cards move up under it.
-        view.bridge.setScale(BRIDGE_PLAN.roomy.scale);
-        view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop);
+        // Room for the call to action at the foot: the plan eases a little smaller, up under the cards.
+        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { top: BRIDGE_PLAN.roomy.top });
       } else {
         view = recapView(LEARNING_SCREENS.find((s) => s.kind === 'recap').items);
         view.recap.collectAll();
-        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { ms: 0 });
-        view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop, { ms: 0 });
+        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { top: BRIDGE_PLAN.roomy.top, ms: 0 });
         drawing = view.bridge.draw({ audio, perMemberMs: 110 });
       }
       await narrate(first, { focus: 'triangle frames' });
@@ -12684,32 +13692,71 @@ function createLearningFlow({ board, canvas, audio, fx, gameState, qa = false, m
     },
   };
 
-  /** The recap's plan and its row of cards (a tapped card says its kind again on the bridge). */
+  /** The recap's plan and its row of cards (a tapped card explains its kind again, in focus). */
   function recapView(items) {
     const bridge = createBridgeDrawing({ overlayEl: board.overlayEl });
-    const view = { bridge, items, recap: null };
+    const view = { bridge, items, recap: null, replaying: false };
     view.recap = createRecapBoard({ overlayEl: board.overlayEl, items, onTap: (i) => replayKind(view, i) });
     live.bridge = bridge;
     live.recap = view.recap;
     return view;
   }
-  /** A collected card tapped: its kind lights on the bridge, the reason is written on its triangle and said again. */
-  async function replayKind(view, i) {
-    const mine = ++replays;
+  /**
+   * One kind in focus (see recap). `again`: a collected card tapped: it comes out of its place in the row, the line is
+   * said without changing the screen's state (the handoff keeps waiting for its call to action), and its triangle
+   * jumps back onto the plan, which already has it.
+   */
+  async function explainKind(view, i, { again = false } = {}) {
     const item = view.items[i];
+    const sig = signal();
+    const line = `${item.name}. ${item.text}`;
+    const cues = [];
+    let explaining = Promise.resolve();
+    // The rule is said and written in the narration strip, clear above the blur; the card holds the triangle.
+    const card = view.recap.focus(i, { fromRow: again });
+    cues.push({ phrase: item.name, run: () => card.showName() });
+    cues.push({ phrase: item.text.split(' ')[0], run: () => { explaining = card.showRule({ audio }); } });
+    try {
+      audio.play('whoosh');
+      await withSignal(card.opened, sig);
+      if (again) await withSignal(board.narrate(line, { cues, focus: item.name }).finished, sig);
+      else await narrate(line, { cues, focus: item.name });
+      await withSignal(explaining, sig);
+      await pause(again ? 700 : 550);
+      audio.play('whoosh');
+      await withSignal(card.jump(view.bridge.panel(item.tone).points), sig);
+      // Set in its place: a stamp, the kind lights on the plan, a pop of confetti there.
+      audio.play('stamp');
+      audio.play('chime', { pitch: 2 ** ((2 * i) / 12) });
+      view.bridge.focus(item.tone);
+      burst(board.overlayEl, view.bridge.pointOf(item.tone), { count: 14, spread: 110 });
+      const building = again ? Promise.resolve() : view.bridge.landKind(item.tone, { audio });
+      await withSignal(card.toSlot(), sig);
+      audio.play('pop');
+      await withSignal(building, sig);
+    } finally {
+      card.dispose();
+    }
+  }
+  /** A collected card tapped (the handoff): its kind explained again, in focus. */
+  async function replayKind(view, i) {
+    if (view.replaying) return;
+    view.replaying = true;
     const back = board.narrationText;
     audio.play('uiTap');
-    view.recap.light(i);
-    view.bridge.focus(item.tone);
-    const note = view.bridge.explain(item.tone);
-    const line = board.narrate(`${item.name}. ${item.text}`, { cues: [{ phrase: item.text.split(' ')[0], run: () => { note.reveal({ audio }); } }] });
-    await line.finished.catch(() => {});
-    await wait(reduced() ? 0 : 1400);
-    if (mine !== replays) return;
-    note.fade();
-    view.recap.unlight();
-    view.bridge.focus(null);
-    board.showText(back);
+    view.recap.setTappable(false);
+    try {
+      await explainKind(view, i, { again: true });
+    } catch (error) {
+      if (!isAbortError(error)) console.error('[learning] recap replay', error);
+    } finally {
+      view.replaying = false;
+      if (!stopped && view.bridge.element.isConnected) {
+        view.bridge.focus(null);
+        view.recap.setTappable(true);
+        board.showText(back);
+      }
+    }
   }
 
   /** The tags of L19 → L22: kept across the screens; a debug jump into the middle makes the ones already answered. */
@@ -12924,252 +13971,6 @@ function createDebugPanel({ hostEl, flow }) {
 }
   return { createDebugPanel };
 });
-__define('js/learning/workshop-intro.js', function () {
-const { wait, prefersReducedMotion } = __require('js/core/motion.js');
-/**
- * The crew's huddle at the site worktable, as short cutscenes on the stage (1920 × 1080 stage px).
- *
- * The way in (playWorkshopIntro):
- *   1. the huddle: one painted scene (Figma AI, assets/images/huddle/scene.webp): the title's crew trio at the site
- *      worktable on the quay, the builder pointing at the blueprint, the navy truss bridge across the canal; they
- *      talk the plan through (LEARNING_COPY.huddle), one speech bubble at a time over each speaker's head, while
- *      the camera eases in;
- *   2. the push: the camera moves in on the blueprint (a flat 2D move, no tilt of the picture), and the top-down
- *      worktable backdrop takes over under it;
- *   3. hand-off: the caller lays the rolled blueprint on the table and unrolls it (workshop-board.js).
- * The way out (playWorkshopOutro), the same moves played back: the blueprint has rolled up; the drone comes back
- * down from over the table to the huddle; the builder says the plan is ready and it is time to build; the drone
- * then flies on toward the bridge behind them and hands over to the site, where the camera pulls back out.
- * A Skip button ends either at once. Reduced motion: a still of the huddle, then a cross-fade.
- */
-const INTRO_IMAGES = ['assets/images/huddle/scene.webp'];
-
-const HUDDLE_MS = 5200;
-const ARC_MS = 2600;
-const BACK_MS = 2400;                     // the outro's way back down to eye level
-const ON_TO_SITE_MS = 1900;               // the outro's push on toward the bridge
-/** A drone pose of the rig (perspective, height, tilt, roll, zoom); one function list, so poses blend smoothly. */
-const pose = (y, tilt, roll, zoom, x = 0) => `perspective(1800px) translate(${x}px, ${y}px) rotateX(${tilt}deg) rotateZ(${roll}deg) scale(${zoom})`;
-const EYE_LEVEL = pose(0, 0, 0, 1.05);
-// In on the blueprint (scene px 958, 788 at stage scale): flat pushes, the plan ending mid-screen.
-const RISING = pose(-150, 0, 0, 1.4, 2);
-const OVERHEAD = pose(-257, 0, 0, 1.9, 4);
-/** The bridge in the huddle art (stage px) and how close the drone gets to it: the push puts it mid-screen.
- *  The rig scales about 50% 72% (ws-intro__rig), so the shift that brings BRIDGE to the centre follows. */
-const BRIDGE = { x: 933, y: 168, zoom: 2.2 };
-const ORIGIN = { x: 960, y: 0.72 * 1080 };
-const AT_BRIDGE = pose(540 - ORIGIN.y - BRIDGE.zoom * (BRIDGE.y - ORIGIN.y), 0, 0, BRIDGE.zoom, 960 - ORIGIN.x - BRIDGE.zoom * (BRIDGE.x - ORIGIN.x));
-/** The huddle's talkers and their bubbles (stage px in the scene at zoom 1): each bubble sits over its speaker's head
- *  and its short tail ends ON his head (the top of the helmet; the builder's, with no sky above his helmet, on its
- *  right edge, the bubble up to his right), so it is clear who speaks and no bubble covers a face. */
-const SPEAKERS = Object.freeze({
-  builder: { tip: { x: 1032, y: 196 }, tail: { at: 0.12, lean: -1, dx: -45 } },
-  left: { tip: { x: 360, y: 207 }, tail: { at: 0.5, lean: -1 } },
-  right: { tip: { x: 1455, y: 197 }, tail: { at: 0.5, lean: -1 } },
-});
-/** One speaker's bubble options at `zoom`. */
-const bubbleAt = (who, zoom) => ({ anchor: atZoom(who.tip, zoom), tail: who.tail, className: 'speech-bubble--huddle', minTop: 8 });
-/** With no talk, the camera eases in this far while the huddle shows. */
-const TALK_PUSH = { zoom: 1.06, ms: 14000 };
-/** Where a point of the scene is at `zoom` (the rig scales about ORIGIN). */
-const atZoom = (p, zoom) => ({ x: Math.round(ORIGIN.x + zoom * (p.x - ORIGIN.x)), y: Math.round(ORIGIN.y + zoom * (p.y - ORIGIN.y)) });
-
-/** The huddle layer: the site, the crew round the table, a Skip button. `beforeEl`: mount it before this child of
- *  `hostEl` (the outro sits on the stage, out of the camera's reach, under the HUD and the speech bubble). */
-function mountHuddle({ hostEl, beforeEl = null, audio, signal, className = '' }) {
-  const layer = document.createElement('div');
-  layer.className = `ws-intro ${className}`.trim();
-  layer.innerHTML = `
-    <div class="ws-intro__rig">
-      <img class="ws-intro__site" src="assets/images/huddle/scene.webp" alt="" draggable="false">
-    </div>
-    <button type="button" class="ws-intro__skip">Skip <span aria-hidden="true">›</span></button>`;
-  hostEl.insertBefore(layer, beforeEl);
-  const rig = layer.querySelector('.ws-intro__rig');
-  const skip = new AbortController();
-  const huddle = {
-    layer, rig, skipped: false,
-    signal: anySignal([signal, skip.signal]),
-    animations: [],
-    /** Plays keyframes on an element, held at the end; resolves when done. */
-    run(el, frames, options) {
-      const a = el.animate(frames, { fill: 'forwards', ...options });
-      huddle.animations.push(a);
-      return a.finished;
-    },
-    /** Rejects when the scene is skipped or cancelled (race it with a long move). */
-    aborted: null,
-    cleanup() {
-      huddle.animations.forEach((a) => a.cancel());
-      layer.remove();
-    },
-  };
-  huddle.aborted = new Promise((_, reject) => huddle.signal.addEventListener('abort', () => reject(new DOMException('skip', 'AbortError')), { once: true }));
-  huddle.aborted.catch(() => {});
-  layer.querySelector('.ws-intro__skip').addEventListener('click', () => {
-    huddle.skipped = true;
-    audio?.play?.('uiTap');
-    skip.abort();
-  }, { once: true });
-  return huddle;
-}
-
-/**
- *   lines        the huddle's talk ([{ speaker: 'builder' | 'left' | 'right', text }]);
- *   say(text, { anchor, speaker, tail })  shows one line in a speech bubble (resolves when spoken and gone);
- *   hush()       stops the talk at once (Skip);
- *   onOverhead() the drone is over the table: put the worktable under the cutscene.
- */
-async function playWorkshopIntro({ hostEl, audio, signal, lines = [], say, hush, onOverhead }) {
-  const huddle = mountHuddle({ hostEl, audio, signal });
-  const { layer, rig, run } = huddle;
-  const both = huddle.signal;
-  const reduced = prefersReducedMotion();
-  let overhead = null;
-  try {
-    await wait(30, both);
-    layer.classList.add('is-on');
-    audio?.play?.('whoosh');
-    // 1. The huddle: they talk the plan through, a bubble at a time, the camera still (so each tail stays on its
-    //    speaker's head); with no talk, a slow push-in instead.
-    const talking = lines.length && say;
-    const push = reduced || talking ? null : rig.animate([{ transform: pose(0, 0, 0, 1) }, { transform: pose(0, 0, 0, TALK_PUSH.zoom) }],
-      { duration: HUDDLE_MS, easing: 'ease-in-out', fill: 'forwards' });
-    if (push) huddle.animations.push(push);
-    const zoomNow = () => (push ? 1 + (TALK_PUSH.zoom - 1) * Math.min(1, (push.currentTime ?? 0) / push.effect.getTiming().duration) : 1);
-    if (talking) {
-      await Promise.race([wait(reduced ? 300 : 700, both), huddle.aborted]);
-      for (const { speaker, text } of lines) {
-        const who = SPEAKERS[speaker] ?? SPEAKERS.builder;
-        await Promise.race([say(text, { ...bubbleAt(who, zoomNow()), speaker: speaker === 'builder' ? 'builder' : 'crew' }), huddle.aborted]);
-        await Promise.race([wait(220, both), huddle.aborted]);
-      }
-    } else {
-      await wait(reduced ? 1600 : HUDDLE_MS, both);
-    }
-    if (!reduced) {
-      // 2. The push: in on the blueprint, from wherever the talk left the camera. Halfway in, the top-down table is
-      //    already under the cutscene (settling in), and the cutscene fades off it: one continuous move.
-      const from = pose(0, 0, 0, zoomNow());
-      push?.pause();
-      audio?.play?.('whoosh');
-      layer.classList.add('is-flying');
-      const arc = run(rig, [
-        { transform: from, filter: 'blur(0px)' },
-        { transform: RISING, filter: 'blur(0px)', offset: 0.45 },
-        { transform: OVERHEAD, filter: 'blur(3px)' },
-      ], { duration: ARC_MS, easing: 'cubic-bezier(0.45, 0.05, 0.3, 1)' });
-      await Promise.race([wait(ARC_MS * 0.42, both), huddle.aborted]);
-      overhead = onOverhead?.({ settle: true });
-      layer.classList.add('is-leaving');
-      await Promise.race([arc, huddle.aborted]);
-    }
-  } catch (error) {
-    hush?.();                                          // Skip (or leaving): the talk stops at once
-    if (!huddle.skipped && signal?.aborted) {
-      huddle.cleanup();
-      throw error;
-    }
-  }
-  // 3. Overhead: the worktable is under us (or, after Skip / reduced motion, cross-fades in now).
-  if (!overhead) {
-    layer.classList.add('is-leaving');
-    overhead = onOverhead?.({ settle: false });
-  }
-  await overhead;
-  huddle.cleanup();
-}
-
-/**
- * After the lesson (the blueprint already rolled up on the table top): back down to the huddle, the builder's
- * line, then on to the bridge and the site. Mounted on `hostEl` before `beforeEl` (the stage, under the HUD), so the
- * caller's camera can move the site under it.
- *   tableEl     the worktable backdrop: it tilts away as the drone comes back down;
- *   onCovered() the huddle covers the stage: take the table away and set the site up under it (camera zoomed in);
- *   say(text, options) the builder's line in a speech bubble (resolves when spoken); hush() stops it (Skip);
- *   onSite()    the huddle starts to fade off the site: pull the camera back out.
- */
-async function playWorkshopOutro({ hostEl, beforeEl, tableEl, audio, signal, line, say, hush, onCovered, onSite }) {
-  const huddle = mountHuddle({ hostEl, beforeEl, audio, signal, className: 'ws-intro--outro' });
-  const { layer, rig, run } = huddle;
-  const both = huddle.signal;
-  const reduced = prefersReducedMotion();
-  let covered = null;
-  let sited = false;
-  const toSite = () => {
-    if (sited) return;
-    sited = true;
-    layer.classList.add('is-leaving');
-    onSite?.();
-  };
-  try {
-    rig.style.transform = reduced ? EYE_LEVEL : OVERHEAD;
-    await wait(30, both);
-    layer.classList.add('is-on');                     // fades in over the table top
-    if (!reduced) {
-      // 1. Back out: the push played backwards, the table top easing away under the huddle as it fades in.
-      audio?.play?.('whoosh');
-      tableEl?.animate([{ transform: 'none', filter: 'none' }, { transform: 'scale(0.86)', filter: 'blur(4px)' }],
-        { duration: 1200, easing: 'cubic-bezier(0.6, 0, 0.8, 0.4)', fill: 'forwards' });
-      const back = run(rig, [
-        { transform: OVERHEAD, filter: 'blur(3px)' },
-        { transform: RISING, filter: 'blur(0px)', offset: 0.55 },
-        { transform: EYE_LEVEL, filter: 'blur(0px)' },
-      ], { duration: BACK_MS, easing: 'cubic-bezier(0.25, 0.6, 0.3, 1)' });
-      await Promise.race([wait(1100, both), huddle.aborted]);
-      covered = onCovered?.();
-      await Promise.race([back, huddle.aborted]);
-    } else {
-      await wait(800, both);
-      covered = onCovered?.();
-    }
-    await covered;
-    // 2. The plan is done: the builder says so.
-    //    The camera holds at eye level while he speaks, so the bubble's tail stays on his head.
-    const zoomNow = () => (reduced ? 1 : 1.05);
-    await Promise.race([wait(500, both), huddle.aborted]);
-    await Promise.race([say?.(line, { ...bubbleAt(SPEAKERS.builder, zoomNow()), speaker: 'builder' }), huddle.aborted]);
-    await Promise.race([wait(400, both), huddle.aborted]);
-    // 3. On to the bridge: the drone pushes in toward the bridge behind them; halfway, the huddle fades off the
-    //    site and the caller's camera pulls back out from its bridge (zoom in, zoom out: one move).
-    if (!reduced) {
-      audio?.play?.('whoosh');
-      layer.classList.add('is-flying');
-      const from = pose(0, 0, 0, zoomNow());
-      const push = run(rig, [
-        { transform: from, filter: 'blur(0px)' },
-        { transform: AT_BRIDGE, filter: 'blur(2px)' },
-      ], { duration: ON_TO_SITE_MS, easing: 'cubic-bezier(0.55, 0, 0.7, 0.45)' });
-      await Promise.race([wait(ON_TO_SITE_MS * 0.4, both), huddle.aborted]);
-      toSite();
-      await Promise.race([push, huddle.aborted]);
-    }
-  } catch (error) {
-    if (!huddle.skipped && signal?.aborted) {
-      hush?.();
-      huddle.cleanup();
-      throw error;
-    }
-    hush?.();                                          // Skip: the line stops, straight on to the site
-  }
-  if (!covered) covered = onCovered?.();
-  await covered;
-  toSite();
-  await wait(1100);                                    // the fade (ws-intro.is-leaving)
-  huddle.cleanup();
-}
-
-function anySignal(signals) {
-  const controller = new AbortController();
-  for (const s of signals) {
-    if (!s) continue;
-    if (s.aborted) { controller.abort(); break; }
-    s.addEventListener('abort', () => controller.abort(), { once: true });
-  }
-  return controller.signal;
-}
-  return { INTRO_IMAGES, playWorkshopIntro, playWorkshopOutro };
-});
 __define('js/screens/learning-screen.js', function () {
 const { DEBUG_MODE } = __require('js/config.js');
 const { createSequenceScope, wait, isAbortError } = __require('js/core/motion.js');
@@ -13177,23 +13978,26 @@ const { createWorkshopBoard, BOARD } = __require('js/learning/workshop-board.js'
 const { createTriangleCanvas } = __require('js/learning/triangle-canvas.js');
 const { createLearningFlow } = __require('js/learning/learning-flow.js');
 const { createDebugPanel } = __require('js/learning/debug-panel.js');
-const { playWorkshopIntro, playWorkshopOutro } = __require('js/learning/workshop-intro.js');
 const { LEARNING_COPY } = __require('js/learning/learning-content.js');
 /**
- * The Triangle Workshop: the crew's huddle, the drone up to the site's worktable, a blueprint unrolls and the
- * lesson runs on it (js/learning/). At the end the blueprint rolls up, the drone comes back down to the huddle,
- * the builder says the plan is ready and it is time to build, and the drone flies on to the bridge: the site
- * comes back and the camera pulls out over it; the scene carries on (`learningNext`). Same page, same scene.
+ * The Triangle Workshop: after the opening on the site (js/screens/intro-screen.js) the site gives way to the
+ * worktable, the blueprint unrolls with "Let's take a closer look!" and the lesson runs on it (js/learning/). When
+ * "Build the bridge" is pressed the sheet and the table fade and the site comes straight back, the camera pulling
+ * out over it; the scene carries on (`learningNext`: the crane's how-to-play in the game). One lesson, the same in
+ * the game and on its own (bug sheet L-02).
+ *
+ * `progress` (js/learning/progress-store.js) keeps the screen the learner is on, so a reload carries on there; the
+ * screen opens on a saved screen when given one (`enter({ lesson })`), straight on the table.
  *
  * URL options: ?lesson=L07 begins at that screen; ?qa=1 exposes window.__learning for the play-through;
- * ?debug=1 (or the D key) adds the review panel.
+ * ?debug=1 or ?dev=1 adds the review panel (the D key shows and hides it then; never without one of them).
  */
-function createLearningScreen({ els, audio, voice, camera, triangles, feedback, builder, fx, gameState, screenManager, learningNext = 'how-to-play' }) {
+function createLearningScreen({ els, audio, voice, camera, triangles, feedback, builder, fx, gameState, screenManager, progress = null, learningNext = 'how-to-play' }) {
   const scope = createSequenceScope();
   const params = new URLSearchParams(location.search);
   const startLesson = params.get('lesson');
   const qa = params.get('qa') === '1' || DEBUG_MODE;
-  const debug = params.get('debug') === '1' || params.get('dev') === '1';          // TEMPORARY review aid: screen list, Back / Next, no auto-advance
+  const debug = params.get('debug') === '1' || params.get('dev') === '1';          // the review aid: screen list, Back / Next, no auto-advance
   let board = null;
   let canvas = null;
   let flow = null;
@@ -13202,7 +14006,7 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
   let backdrop = null;
 
   /** The world cross-fades to the worktable: the canal, crane and yard go, the table comes. */
-  async function enterWorkshop({ settle = false, under = false } = {}) {
+  async function enterWorkshop({ settle = false } = {}) {
     els.crane.classList.add('is-away');
     els.platform.classList.add('is-away');
     if (backdrop) return;
@@ -13213,29 +14017,30 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
     backdrop.draggable = false;
     els.workshop.prepend(backdrop);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // Under the cutscene the table is simply there (the cutscene fades off it; after the drone arc the camera
-    // also settles onto it); a review jump cross-fades it in.
-    if (under) backdrop.classList.add('is-under');
     if (settle) backdrop.classList.add('is-settling');
     backdrop.classList.add('is-on');
     await wait(settle ? 1200 : 900, scope.signal);
   }
-  /** Under the outro's huddle: the table goes, the site comes back (crane, yard, its frames), the camera close
-   *  on the bridge, ready to pull out. */
-  async function backToSite() {
+  /** The lesson is done: the sheet and the table fade off the site, which is back under them (crane, yard, cab). */
+  async function leaveWorkshop(signal) {
+    els.crane.classList.remove('is-away');
+    els.platform.classList.remove('is-away');
+    builder.show();
+    triangles.showIntroPile();
+    const fading = [board?.root, backdrop].filter(Boolean).map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}));
+    await camera.focus({ x: 960, y: 560, scale: 1.12, duration: 0 }).catch(() => {});
+    camera.reset(1400, signal).catch(() => {});
+    await Promise.all(fading);
     board?.destroy();
     board = null;
     canvas = null;
     backdrop?.remove();
     backdrop = null;
-    els.crane.classList.remove('is-away');
-    els.platform.classList.remove('is-away');
-    builder.show();
-    triangles.showIntroPile();
-    await camera.focus({ x: 960, y: 580, scale: 1.7, duration: 0 }).catch(() => {});
   }
 
-  async function run() {
+  async function run(resumeAt = null) {
+    const { signal } = scope;
+    const lessonStart = resumeAt ?? startLesson;
     try {
       camera.reset(600).catch(() => {});
       builder.show();
@@ -13245,66 +14050,36 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
       board = createWorkshopBoard({ hostEl: els.workshop, voice, audio });
       board.root.classList.add('is-lowered');
       canvas = createTriangleCanvas({ host: board.stageEl, width: BOARD.canvas.width, height: BOARD.canvas.height, audio });
-      if (startLesson) {
-        await enterWorkshop();                                  // a review jump: straight to the table
-        board.ready();
-      } else {
-        // ...the crew talk the plan through at the worktable, the camera flies up over them to the table top,
-        // and the rolled blueprint lies there, ready (js/learning/workshop-intro.js). The crane and the yard
-        // leave as the cutscene comes in, so nothing of the site hangs over it.
-        els.crane.classList.add('is-away');
-        els.platform.classList.add('is-away');
-        await playWorkshopIntro({
-          hostEl: els.workshop, audio, signal: scope.signal,
-          lines: LEARNING_COPY.huddle,
-          say: async (text, options) => {
-            const line = feedback.showBubble(text, options);
-            await line.finished;
-            await feedback.hideBubble();
-          },
-          hush: () => { voice.stop(); feedback.hideBubble({ instant: true }); },
-          onOverhead: async ({ settle }) => {
-            await enterWorkshop({ settle, under: true });
-            board.ready();
-            await wait(settle ? 450 : 200, scope.signal);
-          },
-        });
+      // ...the site gives way to the worktable, the rolled blueprint lies there and unrolls.
+      await enterWorkshop({ settle: !lessonStart });
+      board.ready();
+      await board.rise({ signal });
+      // I05: the last line of the opening, on the sheet (a resumed or review jump goes straight to its screen).
+      if (!lessonStart) {
+        await board.narrate(LEARNING_COPY.intro[LEARNING_COPY.intro.length - 1]).finished;
+        await wait(500, signal);
       }
-      await board.rise({ signal: scope.signal });                // the blueprint unrolls across the table
       flow = createLearningFlow({ board, canvas, audio, fx, gameState, qa, manual: debug });
-      if (debug) debugPanel = createDebugPanel({ hostEl: els.hud, flow });
-      // TEMPORARY review aid: the D key shows / hides the screen list with Back and Next (same as ?debug=1).
-      onKey = (event) => {
-        if (event.key !== 'd' && event.key !== 'D') return;
-        if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
-        if (debugPanel) { debugPanel.destroy(); debugPanel = null; flow?.setManual(false); }
-        else if (flow) { debugPanel = createDebugPanel({ hostEl: els.hud, flow }); flow.setManual(true); }
-      };
-      window.addEventListener('keydown', onKey);
-      const completed = await flow.run(startLesson);
+      flow.onChange(() => { if (flow?.current) progress?.save({ stage: 'lesson', lesson: flow.current.id }); });
+      if (debug) {
+        debugPanel = createDebugPanel({ hostEl: els.hud, flow });
+        // The review aid only: the D key shows / hides the screen list with Back and Next.
+        onKey = (event) => {
+          if (event.key !== 'd' && event.key !== 'D') return;
+          if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
+          if (debugPanel) { debugPanel.destroy(); debugPanel = null; flow?.setManual(false); }
+          else if (flow) { debugPanel = createDebugPanel({ hostEl: els.hud, flow }); flow.setManual(true); }
+        };
+        window.addEventListener('keydown', onKey);
+      }
+      const completed = await flow.run(lessonStart);
       if (!completed) return;
-      // The plan is done: the sheet stays open on the table; the drone comes back down to the crew's huddle,
-      // the builder says it is time to build, and the drone flies on to the bridge: the site comes back under it
-      // and the camera pulls out over the bridge (js/learning/workshop-intro.js).
-      await wait(200, scope.signal);
-      await board.lower({ signal: scope.signal });
-      await playWorkshopOutro({
-        hostEl: els.stage, beforeEl: els.hud, tableEl: backdrop, audio, signal: scope.signal,
-        line: LEARNING_COPY.beaver.wrapUp,
-        say: async (text, options) => {
-          const line = feedback.showBubble(text, options);
-          await line.finished;
-          await feedback.hideBubble();
-        },
-        hush: () => { voice.stop(); feedback.hideBubble({ instant: true }); },
-        onCovered: backToSite,
-        onSite: () => {
-          audio.setMusicMode?.('site');
-          camera.reset(1800, scope.signal).catch(() => {});
-        },
-      });
+      // "Build the bridge": the lesson is done; a reload now goes on to the crane.
+      progress?.save({ stage: 'crane', task: 0 });
+      audio.setMusicMode?.('site');
+      await leaveWorkshop(signal);
       builder.cheer();
-      await wait(1400, scope.signal);
+      await wait(900, signal);
       if (screenManager.currentName === 'learning') screenManager.go(learningNext);
     } catch (error) {
       if (!isAbortError(error)) console.error('[learning]', error);
@@ -13312,8 +14087,9 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
   }
 
   return {
-    async enter() {
-      run();
+    /** `lesson`: open on that screen (a saved place). */
+    async enter(payload) {
+      run(payload?.lesson ?? null);
     },
     async exit() {
       scope.cancel();
@@ -13339,113 +14115,68 @@ function createLearningScreen({ els, audio, voice, camera, triangles, feedback, 
 }
   return { createLearningScreen };
 });
-__define('js/screens/hook-screen.js', function () {
-const { createSequenceScope, wait, isAbortError } = __require('js/core/motion.js');
-const { bridgeSeatTarget } = __require('js/gameplay/placement-controller.js');
-const { zoomToCab } = __require('js/screens/story-screens.js');
-const { LEARNING_COPY } = __require('js/learning/learning-content.js');
-const HOOK_COPY = Object.freeze({
-  /** Why he is stuck (the standalone build says it here; the game says it on its own story screen). */
-  framesLine: "I have all these triangular frames, but I can't remember which ones go where!",
-  /** The deck's own line ("Triangles.pdf" H8), without its space framing. */
-  learnFirst: 'We must identify them! But to do that we need to learn about triangles first.',
-});
-const TRY_PILE_INDEX = 1;          // the acute frame in the yard: the operator's hopeful first pick
-const TRY_TARGET_X = 960;          // the middle spot on the deck
-
+__define('js/learning/progress-store.js', function () {
 /**
- * The hook before the workshop: the operator gets on with the bridge, lifts a frame from the yard and
- * sets it on the glowing spot; the site crew comes to fit it (a hammer blow, a turn of the wrench) and it
- * will not take. They get off the deck, it shakes loose and drops into the canal, and they walk back. He looks
- * at the frames left in the yard (all triangles, all different) and sees what he needs first: to learn
- * about triangles. In the standalone build he also says why he is stuck (the game said it already).
+ * Where the learner got to, kept on the device (localStorage; nothing leaves it), so a reload, a closed tab or a
+ * dropped tablet picks up again: Play goes straight back to the lesson screen they were on, or to the crane task
+ * they had reached, its earlier tasks already built (bug sheet L-02). Finishing clears it, so the next Play starts
+ * from the beginning. Settings are not kept here (the sound switch keeps its own).
+ *
+ *   { stage: 'lesson', lesson: 'L07' }      the lesson, on that screen
+ *   { stage: 'crane', task: 2 }             the crane game, on that task (0-based); task 0 opens with how to play
+ *
+ * A storage that cannot be used (private mode, a locked-down browser) only means nothing is resumed.
  */
-function createHookScreen({ audio, camera, crane, claw, triangles, bridge, feedback, builder, crew, fx, screenManager, nextScreen = 'learning', sayFramesLine = false }) {
-  const scope = createSequenceScope();
+const KEY = 'bridge-builder.progress.v1';
 
-  async function say(text) {
-    const anchor = await zoomToCab({ camera, builder, signal: scope.signal, duration: 1000 }).catch(() => null);
-    const line = feedback.showBubble(text, { anchor });
-    await line.finished;
-    await feedback.hideBubble();
+function safeStorage() {
+  try {
+    const storage = globalThis.localStorage;
+    const probe = `${KEY}.probe`;
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return storage;
+  } catch {
+    return null;
   }
+}
 
-  async function tryAFrame() {
-    const item = triangles.pileItems()[TRY_PILE_INDEX];
-    if (!item) return;
-    const grab = { x: item.homeCenterX - item.width / 2 + item.grabX * item.width, y: item.baseY - item.baseOffset + item.grabY };
-    bridge.showDemoSpots?.();
-    await crane.glideTo(grab.x, { signal: scope.signal });
-    await crane.pickUp({ ...item, id: 'hook', grabStageX: grab.x, grabStageY: grab.y }, { signal: scope.signal });
-    builder.nod();
-    await wait(300, scope.signal);
-    const released = await crane.transportToBridge((scale) => bridgeSeatTarget(item, TRY_TARGET_X, scale), { signal: scope.signal });
-    if (!released) return;
-    triangles.placeInWorld(item, released.left, released.top, released.scale);
-    await triangles.seat(item);
-    bridge.hideDemoSpots?.();
-    // The crew tries to fit it, as they fit every frame in the game; it will not take, and they step off the deck.
-    const corners = item.localVertices.map(([x, y]) => [released.left + x * released.scale, released.top + y * released.scale]);
-    await crew?.fit(corners, { hits: 1, signal: scope.signal });
-    crew?.clearDeck({ signal: scope.signal }).catch(() => {});
-    // It does not fit: a wobble, the alarm, and it drops into the canal.
-    audio.play('incorrect');
-    setTimeout(() => audio.play('wahwah'), 350);
-    builder.worry();
-    crane.alarm(true);
-    await triangles.rejectShake(item);
-    camera.shake(7, 340);
-    await claw.react();
-    await crane.liftAway({ signal: scope.signal });
-    const homeTrip = crane.returnHome({ signal: scope.signal }).catch(() => {});
-    await wait(300, scope.signal);
-    const falling = triangles.dropIntoWater(item);
-    setTimeout(() => fx.splash(TRY_TARGET_X, 760), 760);
-    await falling;
-    crane.alarm(false);
-    crew?.toPosts({ signal: scope.signal }).catch(() => {});
-    await homeTrip;
-  }
+/** A saved place, checked: anything unreadable or out of range is dropped (`lessonIds`, `taskCount` say what is valid). */
+function readProgress(value, { lessonIds = [], taskCount = Infinity } = {}) {
+  if (!value || typeof value !== 'object') return null;
+  if (value.stage === 'lesson' && lessonIds.includes(value.lesson)) return { stage: 'lesson', lesson: value.lesson };
+  if (value.stage === 'crane' && Number.isInteger(value.task) && value.task >= 0 && value.task < taskCount) return { stage: 'crane', task: value.task };
+  return null;
+}
 
-  async function run() {
-    try {
-      camera.reset(600).catch(() => {});
-      builder.show();
-      crew?.show();
-      triangles.showIntroPile();
-      triangles.enterPlatform?.();
-      await wait(700, scope.signal);
-      await tryAFrame();
-      if (sayFramesLine) await say(HOOK_COPY.framesLine);
-      // He looks at the frames left in the yard: all triangles, all different.
-      await camera.focus({ x: 960, y: 880, scale: 1.12, pull: 0.5, duration: 1100, signal: scope.signal }).catch(() => {});
-      builder.point();
-      await triangles.focusPulseSequence(scope.signal).catch(() => {});
-      await wait(300, scope.signal);
-      await say(HOOK_COPY.learnFirst);
-      await wait(250, scope.signal);
-      await say(LEARNING_COPY.beaver.enter);
-      await camera.reset(800, scope.signal).catch(() => {});
-      if (screenManager.currentName === 'hook') screenManager.go(nextScreen);
-    } catch (error) {
-      if (!isAbortError(error)) console.error('[hook]', error);
-    }
-  }
-
+function createProgressStore({ lessonIds = [], taskCount = Infinity, storage = safeStorage() } = {}) {
+  let last = null;
   return {
-    async enter() { run(); },
-    async exit() {
-      scope.cancel();
-      bridge.hideDemoSpots?.();
-      crane.alarm(false);
-      crane.discardCargo();
-      crew?.hide();                     // a skipped hook never leaves a worker mid-deck: back at their posts
-      crew?.show();
-      await feedback.hideBubble();
+    /** The saved place, or null. */
+    load() {
+      if (!storage) return null;
+      try {
+        return readProgress(JSON.parse(storage.getItem(KEY) ?? 'null'), { lessonIds, taskCount });
+      } catch {
+        return null;
+      }
+    },
+    /** Saves a place (the same place twice is written once). */
+    save(place) {
+      const checked = readProgress(place, { lessonIds, taskCount });
+      if (!storage || !checked) return;
+      const text = JSON.stringify(checked);
+      if (text === last) return;
+      last = text;
+      try { storage.setItem(KEY, text); } catch { /* full or locked: nothing is resumed */ }
+    },
+    clear() {
+      last = null;
+      try { storage?.removeItem(KEY); } catch { /* nothing to clear */ }
     },
   };
 }
-  return { createHookScreen };
+  return { readProgress, createProgressStore };
 });
 __define('js/app.js', function () {
 const { DEBUG_MODE, SKIP_TO_END_BUTTON, LEARNING_SECTION, DEV_MODE } = __require('js/config.js');
@@ -13473,28 +14204,28 @@ const { buildWildlife } = __require('js/gameplay/wildlife.js');
 const { createBuilderCharacter, BUILDER_FRAME_SOURCES } = __require('js/gameplay/builder-character.js');
 const { CRANE_RIG } = __require('js/data/layout.js');
 const { createTitleScreen, TITLE_IMAGES } = __require('js/screens/title-screen.js');
-const { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } = __require('js/gameplay/town-life.js');
+const { TOWN_LIFE_IMAGES } = __require('js/gameplay/town-life.js');
 const { STEEL_IMAGES } = __require('js/gameplay/svg-tubes.js');
 const { createSiteCrew, CREW_IMAGES } = __require('js/gameplay/site-crew.js');
-const { createMeetBuilderScreen, createHelpNeededScreen } = __require('js/screens/story-screens.js');
+const { createIntroScreen } = __require('js/screens/intro-screen.js');
 const { createHowToPlayScreen } = __require('js/screens/how-to-play-screen.js');
 const { createGameplayScreen } = __require('js/screens/gameplay-screen.js');
 const { createCompletionScreen } = __require('js/screens/completion-screen.js');
 const { createLearningScreen } = __require('js/screens/learning-screen.js');
-const { createHookScreen } = __require('js/screens/hook-screen.js');
+const { createProgressStore } = __require('js/learning/progress-store.js');
+const { LEARNING_SCREENS } = __require('js/learning/learning-content.js');
 const { BOARD } = __require('js/learning/workshop-board.js');
-const { INTRO_IMAGES } = __require('js/learning/workshop-intro.js');
 const { WIDGET_IMAGES } = __require('js/learning/workshop-widgets.js');
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
   ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform-v2.png',
-  'assets/images/ui/dpad-plate.png',
-  'assets/images/ui/key-cap.png',
+  'assets/images/ui/ctl-key-yellow.png',
+  'assets/images/ui/ctl-action-orange.png',
+  'assets/images/ui/ctl-action-green.png',
+  'assets/images/ui/ctl-action-grey.png',
   'assets/images/ui/round-amber.png',
-  'assets/images/ui/round-teal.png',
-  'assets/images/ui/round-grey.png',
   'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier-v2.png',
   'assets/images/bridge/deck-tile-v2.png',
@@ -13523,8 +14254,7 @@ const CRITICAL_IMAGES = [
 const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
-  ...BRIDGE_SHOT_IMAGES,
-  ...(LEARNING_SECTION ? [BOARD.backdrop, ...INTRO_IMAGES, ...WIDGET_IMAGES] : []),
+  ...(LEARNING_SECTION ? [BOARD.backdrop, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
 function queryElements() {
@@ -13549,9 +14279,16 @@ function whenImageReady(image, timeoutMs = 12000) {
   });
 }
 
+let stageScale = 1;
+/** A direction key is 112 stage px: on a small screen the controls grow so it stays about 44 CSS px across
+ *  (never more than 1.3x: beyond that the pad would cover the yard's first frame). */
+const KEY_STAGE_PX = 112;
+const MIN_TARGET_CSS_PX = 44;
 function fitStage(stageEl) {
   const scale = Math.min(window.innerWidth / STAGE.width, window.innerHeight / STAGE.height);
+  stageScale = scale;
   stageEl.style.setProperty('--stage-scale', scale.toFixed(4));
+  stageEl.style.setProperty('--control-boost', Math.min(1.3, Math.max(1, MIN_TARGET_CSS_PX / (KEY_STAGE_PX * scale))).toFixed(3));
 }
 
 /** Waits until no screen change is running (a jump made during one would be dropped). */
@@ -13594,9 +14331,7 @@ function wireSkipToEnd(context) {
  */
 const DEV_SCREENS = [
   ['title', 'Title'],
-  ['meet-builder', 'Meet the builder'],
-  ['help-needed', 'Help needed'],
-  ['hook', 'Hook'],
+  ['intro', 'Opening'],
   ...(LEARNING_SECTION ? [['learning', 'Triangle Workshop']] : []),
   ['how-to-play', 'How to play'],
 ];
@@ -13665,6 +14400,17 @@ function wireDevPanel(context) {
   show();
 }
 
+/**
+ * The frame never scrolls (bug sheet L-05). The viewport and the stage clip their content, but a browser still
+ * scrolls a clipping box to bring a focused control into view (a review jump, a Tab press), and the stage then sat
+ * 371 px up with its top cut off. Any such scroll is undone at once; CSS overflow: clip stops it where supported.
+ */
+function pinFrame(...frames) {
+  for (const frame of frames) {
+    frame.addEventListener('scroll', () => { if (frame.scrollTop || frame.scrollLeft) { frame.scrollTop = 0; frame.scrollLeft = 0; } }, { passive: true });
+  }
+}
+
 function wireMuteButton(button, audio, voice) {
   const render = () => {
     button.classList.toggle('is-muted', audio.muted);
@@ -13686,6 +14432,7 @@ function wireMuteButton(button, audio, voice) {
 async function boot() {
   const els = queryElements();
   fitStage(els.stage);
+  pinFrame(els.viewport, els.stage);
   window.addEventListener('resize', () => fitStage(els.stage));
   // iOS reports the new size a moment after rotating; refit once it has settled.
   window.addEventListener('orientationchange', () => setTimeout(() => fitStage(els.stage), 300));
@@ -13719,7 +14466,8 @@ async function boot() {
   const crane = createCraneController({ craneEl: els.crane, dom: craneDom, claw, gameState, audio });
   const triangles = createTriangleController({ platformEl: els.platform, placedLayerEl: els.placed });
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
-  const placement = createPlacementController({ triangles });
+  // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
+  const placement = createPlacementController({ triangles, cssScale: () => stageScale });
   // The crew stand on the road deck, so the near truss's girders pass in front of them (the bottom chord hides
   // their boots) while the far truss and the deck stay behind: their layer sits inside the bridge, under the front truss.
   els.bridge.insertBefore(els.crew, els.bridge.querySelector('.truss:not(.truss--back)'));
@@ -13730,18 +14478,32 @@ async function boot() {
   gameState.subscribe((state) => builder.setGameState(state));
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
+  // Where the learner got to (bug sheet L-02): the lesson screen, then each crane task once it is built; a reload
+  // carries on from there, and the finished bridge clears it.
+  const progress = createProgressStore({ lessonIds: LEARNING_SCREENS.map((screen) => screen.id), taskCount: LEVELS.length });
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
-    onComplete: () => screenManager.go('complete'),
+    onCheckpoint: (next) => progress.save({ stage: 'crane', task: next }),
+    onComplete: () => { progress.clear(); return screenManager.go('complete'); },
   });
 
-  // ?start=learning (or any screen name) goes there straight from Start: a review aid and the QA entry point.
-  const startScreen = new URLSearchParams(location.search).get('start');
-  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
+  // ?start=learning (or any screen name) goes there straight from Play: a review aid and the QA entry point.
+  const urlStart = new URLSearchParams(location.search).get('start');
+  /** Where Play goes: a review start; else the saved place (the lesson screen, or the crane task with the tasks
+   *  before it built; task 1 opens with how to play); else the opening. Asked at the tap. */
+  const startScreen = () => {
+    if (urlStart) return { name: urlStart };
+    const saved = progress.load();
+    if (saved?.stage === 'lesson' && LEARNING_SECTION) return { name: 'learning', payload: { lesson: saved.lesson } };
+    if (saved?.stage === 'crane') {
+      levelEngine.startFrom(saved.task);
+      return { name: saved.task > 0 ? 'gameplay' : 'how-to-play' };
+    }
+    return { name: LEARNING_SECTION ? 'intro' : 'how-to-play' };
+  };
+  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, progress, startScreen };
   screenManager.register('title', createTitleScreen(context));
-  screenManager.register('meet-builder', afterLater(createMeetBuilderScreen(context)));
-  screenManager.register('help-needed', afterLater(createHelpNeededScreen(context)));
-  screenManager.register('hook', afterLater(createHookScreen(context)));
+  screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: LEARNING_SECTION ? 'learning' : 'how-to-play' })));
   screenManager.register('learning', afterLater(createLearningScreen(context)));
   screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));
   screenManager.register('gameplay', afterLater(createGameplayScreen(context)));

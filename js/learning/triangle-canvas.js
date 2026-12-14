@@ -24,6 +24,10 @@ const TRACE_CORNER_MS = 800;
 /** The right-angle square: the same share of the corner as on the card figures. */
 const SQUARE = CORNER_RADIUS * 0.72;
 const ANGLE_FONT = 30;
+/** How far each side's fine construction line runs on past its corners. */
+const OVERSHOOT = 26;
+/** Dimension lines: the gap kept round the value, arrowheads, and where the extension lines start and stop. */
+const DIM = Object.freeze({ gap: 8, halfHeight: 17, head: 13, headHalf: 4.5, extFrom: 9, extPast: 9 });
 const normaliseSet = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);
 let clipCount = 0;
 
@@ -48,30 +52,32 @@ export function createTriangleCanvas({ host, width, height, audio }) {
   const haloLayer = svgEl('g', { class: 'ws-halos' });
   const markLayer = svgEl('g', { class: 'ws-marks' });
   const sideLayer = svgEl('g', { class: 'ws-sides' });
+  const dimLayer = svgEl('g', { class: 'ws-dims' });           // dimension lines: under the values they carry
   const labelLayer = svgEl('g', { class: 'ws-labels' });
   const toolLayer = svgEl('g', { class: 'ws-tools' });
   const fxLayer = svgEl('g', { class: 'ws-fx' });
-  tri.append(haloLayer, markLayer, sideLayer, labelLayer);
+  tri.append(haloLayer, markLayer, sideLayer, dimLayer, labelLayer);
   cam.append(figLayer, tri, toolLayer, fxLayer);
   svg.appendChild(cam);
 
   const sides = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-side', 'data-index': i });
     const edge = svgEl('line', { class: 'ws-side__edge' });
+    const over = svgEl('line', { class: 'ws-side__over' });         // the draughtsman's overshoot past both corners
     const body = svgEl('line', { class: 'ws-side__body' });
     const tick = svgEl('line', { class: 'ws-tick' });
     group.append(body, tick);
     sideLayer.appendChild(group);
     // The halo's own group wears the side's classes and tone (hidden, emphasis, pulse...), whoever sets them.
     const halo = svgEl('g', { class: 'ws-side', 'data-index': i });
-    halo.appendChild(edge);
+    halo.append(edge, over);
     haloLayer.appendChild(halo);
     const mirror = () => {
       halo.setAttribute('class', group.getAttribute('class'));
       if (group.dataset.tone) halo.dataset.tone = group.dataset.tone; else delete halo.dataset.tone;
     };
     new MutationObserver(mirror).observe(group, { attributes: true, attributeFilter: ['class', 'data-tone'] });
-    return { group, edge, body, tick };
+    return { group, edge, over, body, tick };
   });
   const angles = [0, 1, 2].map((i) => {
     const mark = svgEl('g', { class: 'ws-angle ws-angle--mark', 'data-index': i });
@@ -92,7 +98,16 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     const text = svgEl('text', { class: 'ws-side-label__text' });
     group.append(text);
     labelLayer.appendChild(group);
-    return { group, text };
+    // Its dimension line, in its own layer (under every value); it wears the value's state (hidden, pop, emphasis).
+    const dim = svgEl('g', { class: 'ws-dim', 'data-index': i });
+    const ext = svgEl('path', { class: 'ws-dim__ext' });
+    const line = svgEl('path', { class: 'ws-dim__line' });
+    const heads = svgEl('path', { class: 'ws-dim__head' });
+    dim.append(ext, line, heads);
+    dimLayer.appendChild(dim);
+    const mirror = () => dim.setAttribute('class', group.getAttribute('class').replace('ws-side-label', 'ws-dim'));
+    new MutationObserver(mirror).observe(group, { attributes: true, attributeFilter: ['class'] });
+    return { group, text, dim, ext, line, heads };
   });
   const vertices = [0, 1, 2].map((i) => {
     const group = svgEl('g', { class: 'ws-vertex', 'data-index': i });
@@ -145,6 +160,37 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     return `M ${fmt(v[0])} ${fmt(v[1])} L ${arcPath(pts, i, radius, fraction).slice(2)} Z`;
   }
 
+  /**
+   * A side's dimension line, the way an engineer gives a length: extension lines out from both corners, a fine
+   * line parallel to the side through the value, broken where the value is written, an arrowhead at each end.
+   */
+  function drawDimension(label, a, b, normal, centre, halfWidth) {
+    const along = vec.unit(vec.sub(b, a));
+    const length = vec.length(vec.sub(b, a));
+    const offset = vec.dot(vec.sub(centre, a), normal);              // the value's own distance from the side
+    const start = vec.add(a, vec.mul(normal, offset));
+    const at = (t) => vec.add(start, vec.mul(along, t));
+    const mid = vec.dot(vec.sub(centre, start), along);
+    const reach = Math.min(halfWidth / Math.max(1e-3, Math.abs(along[0])), DIM.halfHeight / Math.max(1e-3, Math.abs(along[1]))) + DIM.gap;
+    const pieces = [];
+    if (mid - reach > DIM.head + 4) pieces.push([at(0), at(mid - reach)]);
+    if (mid + reach < length - DIM.head - 4) pieces.push([at(mid + reach), at(length)]);
+    label.line.setAttribute('d', pieces.map(([p, q]) => `M ${fmt(p[0])} ${fmt(p[1])} L ${fmt(q[0])} ${fmt(q[1])}`).join(' '));
+    const ext = (p) => {
+      const from = vec.add(p, vec.mul(normal, DIM.extFrom));
+      const to = vec.add(p, vec.mul(normal, offset + Math.sign(offset) * DIM.extPast));
+      return `M ${fmt(from[0])} ${fmt(from[1])} L ${fmt(to[0])} ${fmt(to[1])}`;
+    };
+    label.ext.setAttribute('d', `${ext(a)} ${ext(b)}`);
+    const head = (tip, dir) => {
+      const base = vec.add(tip, vec.mul(dir, DIM.head));
+      const p = vec.add(base, vec.mul(normal, DIM.headHalf));
+      const q = vec.sub(base, vec.mul(normal, DIM.headHalf));
+      return `M ${fmt(tip[0])} ${fmt(tip[1])} L ${fmt(p[0])} ${fmt(p[1])} L ${fmt(q[0])} ${fmt(q[1])} Z`;
+    };
+    label.heads.setAttribute('d', pieces.length ? `${head(at(0), along)} ${head(at(length), vec.mul(along, -1))}` : '');
+  }
+
   /** Positions every element from the current corners; cheap enough to run on every pointer move. */
   function render() {
     measured = measure(points, pxPerCm);
@@ -158,6 +204,9 @@ export function createTriangleCanvas({ host, width, height, audio }) {
         line.setAttribute('x1', fmt(x1)); line.setAttribute('y1', fmt(y1));
         line.setAttribute('x2', fmt(x2)); line.setAttribute('y2', fmt(y2));
       }
+      const along = vec.unit([x2 - x1, y2 - y1]);
+      s.over.setAttribute('x1', fmt(x1 - along[0] * OVERSHOOT)); s.over.setAttribute('y1', fmt(y1 - along[1] * OVERSHOOT));
+      s.over.setAttribute('x2', fmt(x2 + along[0] * OVERSHOOT)); s.over.setAttribute('y2', fmt(y2 + along[1] * OVERSHOOT));
       const tick = tickSegment(points, i, 13);
       for (const [key, value] of Object.entries(tick)) s.tick.setAttribute(key, value);
       setHidden(s.group, !visible.sides);
@@ -207,6 +256,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       l.group.style.setProperty('--ox', `${fmt(-normal[0] * gap * 0.75)}px`);
       l.group.style.setProperty('--oy', `${fmt(-normal[1] * gap * 0.75)}px`);
       l.text.setAttribute('x', fmt(sx)); l.text.setAttribute('y', fmt(sy));
+      drawDimension(l, points[i], points[(i + 1) % 3], normal, [sx, sy], half);
       setHidden(l.group, !inSet(visible.sideLabels, i));
     }
     tri.dataset.bySides = measured.bySides;
@@ -307,14 +357,21 @@ export function createTriangleCanvas({ host, width, height, audio }) {
   }
   function endDrag(event) {
     if (!active || (event && event.pointerId !== active.pointerId)) return;
-    const { index, moved } = active;
+    const { index, moved, from } = active;
     vertices[index].group.classList.remove('is-dragging');
     svg.classList.remove('is-dragging');
     tri.classList.remove('is-snapped');
     active = null;
     lastSnap = null;
-    // Released by the pointer (not cancelled by the screen): one completed attempt.
-    if (event) drag.onRelease?.(measured, { moved, goalMet: goalMet(drag.goal, measured), index });
+    // A gesture the device broke off (pointercancel: a system swipe, a call, a palm; or the capture lost without a
+    // pointerup) is not the learner's try (bug sheet L-04): the corner goes back where it was and nothing is counted.
+    const cancelled = Boolean(event) && event.type !== 'pointerup';
+    if (cancelled && moved) {
+      points = points.map((p, i) => (i === index ? from : p));
+      render();
+    }
+    // Released by the pointer (not cancelled by the screen): one completed attempt, unless the device cancelled it.
+    if (event) drag.onRelease?.(measured, { moved, cancelled, goalMet: !cancelled && goalMet(drag.goal, measured), index });
   }
   vertices.forEach((v, index) => {
     v.group.addEventListener('pointerdown', (event) => onPointerDown(index, event));

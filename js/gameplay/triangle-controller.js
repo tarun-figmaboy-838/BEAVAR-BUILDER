@@ -1,7 +1,8 @@
 import { TRIANGLES, INTRO_PILE } from '../data/triangles.js';
+import { COPY } from '../data/copy.js';
 import { buildFrameSvg } from './frame-shapes.js';
 import { PLATFORM_LAYOUT } from '../data/layout.js';
-import { wait, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
+import { wait, tween, easings, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
 /** Renders the option frames on the platform and tracks where each one lives. */
 export function createTriangleController({ platformEl, placedLayerEl }) {
@@ -20,7 +21,7 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
 
   /** A frame element plus its geometry: size, corner positions, and the top corner the claw grabs. */
   function buildTriangleElement(definition, scale, { interactive }) {
-    const frame = buildFrameSvg(definition, { scale });
+    const frame = buildFrameSvg(definition, { scale, evidence: interactive });   // only the frames to choose from are measured
     const element = document.createElement('div');
     element.className = interactive ? 'triangle triangle--option' : 'triangle';
     element.style.width = `${frame.width}px`;
@@ -68,7 +69,9 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
     const built = buildTriangleElement(TRIANGLES[id], PLATFORM_LAYOUT.optionScale, { interactive: true });
     built.element.dataset.triangleId = id;
     built.element.dataset.slotIndex = String(slotIndex);
-    built.element.setAttribute('aria-label', `Frame ${slotIndex + 1}`);
+    // What a sighted learner reads on the frame, in words: its place in the row and its measurements.
+    built.element.setAttribute('role', 'img');
+    built.element.setAttribute('aria-label', COPY.frames.describe(slotIndex + 1, TRIANGLES[id].evidence));
     const option = { id, ...built, slotIndex, homeCenterX: PLATFORM_LAYOUT.slotXs[slotIndex], baseY: PLATFORM_LAYOUT.baseY };
     placeAtHome(option);
     return option;
@@ -157,7 +160,7 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
       insertInSlotOrder(option);
       return playClassAnimation(option.element, 'is-returning', 500);
     },
-    /** The frame now stands in the world at the scale its depth gave it (0.6 on the bridge). */
+    /** The frame now stands in the world at `scale` (0.6 on the bridge as the crane sets it down; then its panel's own size). */
     placeInWorld(option, left, top, scale = 1) {
       option.placedScale = scale;
       option.element.style.left = `${left}px`;
@@ -168,6 +171,35 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
       placedLayerEl.appendChild(option.element);
     },
     seat: (option) => playClassAnimation(option.element, 'is-seated', 600),
+    /**
+     * The frame, standing in the world where it was dropped, comes up to `scale` (its panel's own size) about
+     * `origin` (stage px): the one point that does not move, the spot it stands on. So its foot stays planted on
+     * the deck and it ends exactly on its panel, the same shape the whole way (a uniform scale, nothing turns).
+     * Only `transform` is animated; the final size is then written once, so the steel is drawn sharp.
+     */
+    async growInWorld(option, { origin, scale, signal, duration = 620 }) {
+      const from = option.placedScale ?? 1;
+      const factor = scale / from;
+      const left = parseFloat(option.element.style.left) || 0;
+      const top = parseFloat(option.element.style.top) || 0;
+      if (Math.abs(factor - 1) > 1e-3 && !prefersReducedMotion()) {
+        option.element.style.transformOrigin = `${(origin[0] - left).toFixed(2)}px ${(origin[1] - top).toFixed(2)}px`;
+        option.element.classList.add('is-growing');
+        try {
+          await tween({
+            duration,
+            ease: easings.outCubic,
+            signal,
+            onUpdate: (t) => { option.element.style.transform = `scale(${Math.exp(Math.log(factor) * t).toFixed(4)})`; },
+          });
+        } finally {
+          option.element.classList.remove('is-growing');
+          option.element.style.transform = '';
+          option.element.style.transformOrigin = '';
+        }
+      }
+      this.placeInWorld(option, origin[0] + (left - origin[0]) * factor, origin[1] + (top - origin[1]) * factor, scale);
+    },
     rejectShake: (option) => playClassAnimation(option.element, 'is-rejected', 720),
     /** Forget an option whose element now belongs to an animation (it flies into the bridge). */
     release(option) {
@@ -178,7 +210,9 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
       option.element.remove();
       options.delete(option.id);
     },
-    async dropIntoWater(option) {
+    /** The frame alone falls away into the canal: `fall` stage px down to the water (it fades as it goes under). */
+    async dropIntoWater(option, { fall = 460 } = {}) {
+      option.element.style.setProperty('--fall', `${Math.round(fall)}px`);
       await playClassAnimation(option.element, 'is-falling', 980);
       option.element.remove();
       options.delete(option.id);

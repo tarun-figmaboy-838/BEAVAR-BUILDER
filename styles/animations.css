@@ -116,7 +116,7 @@
 @keyframes triangle-fall {
   0% { opacity: 1; transform: translateY(0) rotate(0); }
   80% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(460px) rotate(34deg); }
+  100% { opacity: 0; transform: translateY(var(--fall, 460px)) rotate(24deg); }
 }
 
 /* ----- Truss ----- */
@@ -277,6 +277,12 @@
 }
 @keyframes bubble-wobble { 0%, 100% { rotate: -1.4deg; } 50% { rotate: -0.4deg; } }
 /* The lesson's strip and title motion (learning section): calm, no squash. */
+@keyframes button-refuse {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-7px); }
+  60% { transform: translateX(6px); }
+  85% { transform: translateX(-3px); }
+}
 @keyframes strip-in { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
 @keyframes strip-swap { 0% { opacity: 0.2; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
 @keyframes title-sign-in { 0% { opacity: 0; transform: translateY(-36px); } 100% { opacity: 1; transform: none; } }
@@ -321,8 +327,6 @@
 @keyframes plate-bolted { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
 
 @keyframes logo-pop { 0% { opacity: 0; transform: scale(0.6) translateY(-30px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes shot-confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0deg); } 100% { opacity: 1; transform: translate(var(--drift, 0px), 1140px) rotate(720deg); } }
-@keyframes glint-pop { 0% { opacity: 0; transform: scale(0.2); } 30% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(0.6); } }
 @keyframes walk-frames { from { background-position: 0% 0; } to { background-position: 133.333% 0; } }
 @keyframes frame-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -3deg; } 60% { rotate: 2.5deg; } }
 @keyframes frame-lift { 0% { scale: 1 1; } 30% { scale: 0.92 1.1; } 65% { scale: 1.05 0.96; } 100% { scale: 1 1; } }

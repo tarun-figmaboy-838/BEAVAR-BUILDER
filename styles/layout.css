@@ -3,6 +3,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  overflow: clip;            /* not even scrollable by script or focus (L-05); hidden where clip is unknown */
 }
 
 /* Absolutely centred, then scaled: the whole 16:9 stage is always visible, whatever the window shape. */
@@ -13,6 +14,7 @@
   width: var(--stage-w);
   height: var(--stage-h);
   overflow: hidden;
+  overflow: clip;
   transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
   transform-origin: center center;
   background: #8fd0ff;

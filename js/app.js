@@ -23,17 +23,17 @@ import { buildWildlife } from './gameplay/wildlife.js';
 import { createBuilderCharacter, BUILDER_FRAME_SOURCES } from './gameplay/builder-character.js';
 import { CRANE_RIG } from './data/layout.js';
 import { createTitleScreen, TITLE_IMAGES } from './screens/title-screen.js';
-import { TOWN_LIFE_IMAGES, BRIDGE_SHOT_IMAGES } from './gameplay/town-life.js';
+import { TOWN_LIFE_IMAGES } from './gameplay/town-life.js';
 import { STEEL_IMAGES } from './gameplay/svg-tubes.js';
 import { createSiteCrew, CREW_IMAGES } from './gameplay/site-crew.js';
-import { createMeetBuilderScreen, createHelpNeededScreen } from './screens/story-screens.js';
+import { createIntroScreen } from './screens/intro-screen.js';
 import { createHowToPlayScreen } from './screens/how-to-play-screen.js';
 import { createGameplayScreen } from './screens/gameplay-screen.js';
 import { createCompletionScreen } from './screens/completion-screen.js';
 import { createLearningScreen } from './screens/learning-screen.js';
-import { createHookScreen } from './screens/hook-screen.js';
+import { createProgressStore } from './learning/progress-store.js';
+import { LEARNING_SCREENS } from './learning/learning-content.js';
 import { BOARD } from './learning/workshop-board.js';
-import { INTRO_IMAGES } from './learning/workshop-intro.js';
 import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
 
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
@@ -41,11 +41,11 @@ import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
 const CRITICAL_IMAGES = [
   ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform-v2.png',
-  'assets/images/ui/dpad-plate.png',
-  'assets/images/ui/key-cap.png',
+  'assets/images/ui/ctl-key-yellow.png',
+  'assets/images/ui/ctl-action-orange.png',
+  'assets/images/ui/ctl-action-green.png',
+  'assets/images/ui/ctl-action-grey.png',
   'assets/images/ui/round-amber.png',
-  'assets/images/ui/round-teal.png',
-  'assets/images/ui/round-grey.png',
   'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier-v2.png',
   'assets/images/bridge/deck-tile-v2.png',
@@ -74,8 +74,7 @@ const CRITICAL_IMAGES = [
 const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
-  ...BRIDGE_SHOT_IMAGES,
-  ...(LEARNING_SECTION ? [BOARD.backdrop, ...INTRO_IMAGES, ...WIDGET_IMAGES] : []),
+  ...(LEARNING_SECTION ? [BOARD.backdrop, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
 function queryElements() {
@@ -100,9 +99,16 @@ function whenImageReady(image, timeoutMs = 12000) {
   });
 }
 
+let stageScale = 1;
+/** A direction key is 112 stage px: on a small screen the controls grow so it stays about 44 CSS px across
+ *  (never more than 1.3x: beyond that the pad would cover the yard's first frame). */
+const KEY_STAGE_PX = 112;
+const MIN_TARGET_CSS_PX = 44;
 function fitStage(stageEl) {
   const scale = Math.min(window.innerWidth / STAGE.width, window.innerHeight / STAGE.height);
+  stageScale = scale;
   stageEl.style.setProperty('--stage-scale', scale.toFixed(4));
+  stageEl.style.setProperty('--control-boost', Math.min(1.3, Math.max(1, MIN_TARGET_CSS_PX / (KEY_STAGE_PX * scale))).toFixed(3));
 }
 
 /** Waits until no screen change is running (a jump made during one would be dropped). */
@@ -145,9 +151,7 @@ function wireSkipToEnd(context) {
  */
 const DEV_SCREENS = [
   ['title', 'Title'],
-  ['meet-builder', 'Meet the builder'],
-  ['help-needed', 'Help needed'],
-  ['hook', 'Hook'],
+  ['intro', 'Opening'],
   ...(LEARNING_SECTION ? [['learning', 'Triangle Workshop']] : []),
   ['how-to-play', 'How to play'],
 ];
@@ -216,6 +220,17 @@ function wireDevPanel(context) {
   show();
 }
 
+/**
+ * The frame never scrolls (bug sheet L-05). The viewport and the stage clip their content, but a browser still
+ * scrolls a clipping box to bring a focused control into view (a review jump, a Tab press), and the stage then sat
+ * 371 px up with its top cut off. Any such scroll is undone at once; CSS overflow: clip stops it where supported.
+ */
+function pinFrame(...frames) {
+  for (const frame of frames) {
+    frame.addEventListener('scroll', () => { if (frame.scrollTop || frame.scrollLeft) { frame.scrollTop = 0; frame.scrollLeft = 0; } }, { passive: true });
+  }
+}
+
 function wireMuteButton(button, audio, voice) {
   const render = () => {
     button.classList.toggle('is-muted', audio.muted);
@@ -237,6 +252,7 @@ function wireMuteButton(button, audio, voice) {
 async function boot() {
   const els = queryElements();
   fitStage(els.stage);
+  pinFrame(els.viewport, els.stage);
   window.addEventListener('resize', () => fitStage(els.stage));
   // iOS reports the new size a moment after rotating; refit once it has settled.
   window.addEventListener('orientationchange', () => setTimeout(() => fitStage(els.stage), 300));
@@ -270,7 +286,8 @@ async function boot() {
   const crane = createCraneController({ craneEl: els.crane, dom: craneDom, claw, gameState, audio });
   const triangles = createTriangleController({ platformEl: els.platform, placedLayerEl: els.placed });
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
-  const placement = createPlacementController({ triangles });
+  // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
+  const placement = createPlacementController({ triangles, cssScale: () => stageScale });
   // The crew stand on the road deck, so the near truss's girders pass in front of them (the bottom chord hides
   // their boots) while the far truss and the deck stay behind: their layer sits inside the bridge, under the front truss.
   els.bridge.insertBefore(els.crew, els.bridge.querySelector('.truss:not(.truss--back)'));
@@ -281,18 +298,32 @@ async function boot() {
   gameState.subscribe((state) => builder.setGameState(state));
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
+  // Where the learner got to (bug sheet L-02): the lesson screen, then each crane task once it is built; a reload
+  // carries on from there, and the finished bridge clears it.
+  const progress = createProgressStore({ lessonIds: LEARNING_SCREENS.map((screen) => screen.id), taskCount: LEVELS.length });
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
-    onComplete: () => screenManager.go('complete'),
+    onCheckpoint: (next) => progress.save({ stage: 'crane', task: next }),
+    onComplete: () => { progress.clear(); return screenManager.go('complete'); },
   });
 
-  // ?start=learning (or any screen name) goes there straight from Start: a review aid and the QA entry point.
-  const startScreen = new URLSearchParams(location.search).get('start');
-  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
+  // ?start=learning (or any screen name) goes there straight from Play: a review aid and the QA entry point.
+  const urlStart = new URLSearchParams(location.search).get('start');
+  /** Where Play goes: a review start; else the saved place (the lesson screen, or the crane task with the tasks
+   *  before it built; task 1 opens with how to play); else the opening. Asked at the tap. */
+  const startScreen = () => {
+    if (urlStart) return { name: urlStart };
+    const saved = progress.load();
+    if (saved?.stage === 'lesson' && LEARNING_SECTION) return { name: 'learning', payload: { lesson: saved.lesson } };
+    if (saved?.stage === 'crane') {
+      levelEngine.startFrom(saved.task);
+      return { name: saved.task > 0 ? 'gameplay' : 'how-to-play' };
+    }
+    return { name: LEARNING_SECTION ? 'intro' : 'how-to-play' };
+  };
+  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, progress, startScreen };
   screenManager.register('title', createTitleScreen(context));
-  screenManager.register('meet-builder', afterLater(createMeetBuilderScreen(context)));
-  screenManager.register('help-needed', afterLater(createHelpNeededScreen(context)));
-  screenManager.register('hook', afterLater(createHookScreen(context)));
+  screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: LEARNING_SECTION ? 'learning' : 'how-to-play' })));
   screenManager.register('learning', afterLater(createLearningScreen(context)));
   screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));
   screenManager.register('gameplay', afterLater(createGameplayScreen(context)));

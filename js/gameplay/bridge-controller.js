@@ -1,11 +1,12 @@
 import { BRIDGE_GEOMETRY, stageById, memberId, isChord } from '../data/bridge-geometry.js';
-import { WATER_LINE_Y, DECK_LAYOUT, PIER_LAYOUT } from '../data/layout.js';
-import { wait, tween, easings, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
-import { createTube, moveTube, createGusset, gussetDefs, svgElement, TUBE_PALETTES } from './svg-tubes.js';
+import { DECK_LAYOUT, PIER_LAYOUT } from '../data/layout.js';
+import { wait, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
+import { createTube, createGusset, gussetDefs, svgElement, TUBE_PALETTES } from './svg-tubes.js';
 
 const MEMBER_WIDTH = 18;          // inner bars: navy steel
 const CHORD_WIDTH = 28;           // chords (bottom chord, end posts, shoulders, flat top): chunky navy riveted girders
-const FRAME_TUBE_WIDTH = 16;   // matches the frames on the yard (frame-shapes.js)
+const FRAME_TUBE_WIDTH = 16;   // the frames' girders at yard size (frame-shapes.js); a frame on the bridge is drawn larger by its own scale
+const FRAME_PLATE_RADIUS = 13;
 const PANEL_INSET = 11;        // colour plates sit inside the beams, as on PDF p7
 const COVERED_FRACTION = 0.5;  // a plate mostly hidden behind later plates fades, so no leftover region reads as a triangle
 /** The backdrop's vanishing point (environment.js HORIZON_Y) and the far truss: it stands on the road's far edge
@@ -62,34 +63,6 @@ function buildDeck(bridgeEl) {
   reflection.style.transformOrigin = `0 ${PIER_LAYOUT.waterY}px`;
   bridgeEl.append(reflection, deck);
   return deck;
-}
-
-const PERMUTATIONS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-
-/**
- * Best uniform scale + translation taking triangle `from` onto `to` (no rotation: frames keep their
- * orientation). Tries every corner pairing and keeps the closest; for similar triangles it is exact.
- */
-function similarityFit(from, to) {
-  const [fx, fy] = centroid(from);
-  const [tx, ty] = centroid(to);
-  let best = null;
-  for (const order of PERMUTATIONS) {
-    const target = order.map((k) => to[k]);
-    let dot = 0;
-    let norm = 0;
-    for (let i = 0; i < 3; i += 1) {
-      const ux = from[i][0] - fx;
-      const uy = from[i][1] - fy;
-      dot += ux * (target[i][0] - tx) + uy * (target[i][1] - ty);
-      norm += ux * ux + uy * uy;
-    }
-    const scale = dot / (norm || 1);
-    if (scale <= 0) continue;
-    const residual = target.reduce((sum, [x, y], i) => sum + Math.hypot(tx + (from[i][0] - fx) * scale - x, ty + (from[i][1] - fy) * scale - y), 0);
-    if (!best || residual < best.residual) best = { scale, residual, target };
-  }
-  return { scale: best?.scale ?? 1, centre: [tx, ty], target: best?.target ?? to };
 }
 
 /** Shrink a triangle toward its incentre so its colour plate sits inside the beams. */
@@ -149,13 +122,10 @@ function panelEdgeContains(triangle, p, q) {
   });
 }
 
-function centroid(points) {
-  return [points.reduce((sum, p) => sum + p[0], 0) / points.length, points.reduce((sum, p) => sum + p[1], 0) / points.length];
-}
-
 /**
  * Pillars, deck, truss (3D steel tubes on the camelback geometry), triangle panels and the hotspot.
- * Construction and collapse are authored sequences, not physics.
+ * Construction is an authored sequence, not physics. What is built stays built: a wrong frame never
+ * takes any of the bridge down (bug sheet C2-11).
  */
 export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   const { nodes, stages } = BRIDGE_GEOMETRY;
@@ -272,36 +242,22 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
     refreshCoverage();
   }
 
-  /** Flight overlay: the frame's own three beams and corner plates, re-drawn each frame. */
-  function createFlightFrame(vertices) {
+  /** A loose frame standing in the bridge (not yet fastened): three girders and corner plates on `vertices`,
+   *  drawn `scale` times the yard frames' steel, so it matches the frame the crane has just set down. */
+  function createStandingFrame(vertices, scale) {
     const group = svgElement('g', { class: 'flight-frame' });
-    const tubes = [0, 1, 2].map((i) => {
+    for (let i = 0; i < 3; i += 1) {
       const [x1, y1] = vertices[i];
       const [x2, y2] = vertices[(i + 1) % 3];
-      const tube = createTube(x1, y1, x2, y2, { width: FRAME_TUBE_WIDTH, palette: TUBE_PALETTES.paint });
-      group.appendChild(tube.group);
-      return tube;
-    });
-    const plates = vertices.map(([x, y]) => {
-      const plate = svgElement('g', { class: 'flight-frame__plate' });
-      plate.appendChild(createGusset(0, 0, { radius: 13 }));
-      plate.firstChild.setAttribute('class', 'truss-node is-built is-instant');
-      plate.setAttribute('transform', `translate(${x} ${y})`);
+      group.appendChild(createTube(x1, y1, x2, y2, { width: FRAME_TUBE_WIDTH * scale, palette: TUBE_PALETTES.paint }).group);
+    }
+    for (const [x, y] of vertices) {
+      const plate = createGusset(x, y, { radius: FRAME_PLATE_RADIUS * scale });
+      plate.setAttribute('class', 'truss-node is-built is-instant');
       group.appendChild(plate);
-      return plate;
-    });
+    }
     flightLayer.appendChild(group);
-    return {
-      group,
-      set(points) {
-        tubes.forEach((tube, i) => {
-          const [x1, y1] = points[i];
-          const [x2, y2] = points[(i + 1) % 3];
-          moveTube(tube, x1, y1, x2, y2);
-        });
-        plates.forEach((plate, i) => plate.setAttribute('transform', `translate(${points[i][0].toFixed(1)} ${points[i][1].toFixed(1)})`));
-      },
-    };
+    return group;
   }
 
   /** The fit: each corner is welded in turn (white-hot flash, shockwave ring, flying sparks) with a hammer clank. */
@@ -314,70 +270,52 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
     audio.play('bolt');
   }
 
+  const standing = new Map();   // panel → the loose frame standing in it, until the crew have fastened it
+
   /**
-   * Grow a frame into place. `from` and `to` are the same shape (similar triangles, same orientation),
-   * so only the size and the centre change: the shape never does. Corners are paired by the best
-   * similarity fit, and every in-between frame is an exact scaled copy.
+   * The frame the crane set down has come up to its panel's size on panel 0 of its stage. Every other place
+   * that triangle appears in the bridge gets its own frame of the same size: each is lowered into its place
+   * (one after another) and stands there loose, until the crew have fastened it (lockPanel). Resolves once
+   * they all stand. `scale`: the dropped frame's drawn scale, so the copies' steel matches it.
    */
-  async function growInPlace(from, to, { delay = 0, signal } = {}) {
-    const fit = similarityFit(from, to);
-    const frame = createFlightFrame(from);
-    if (delay) await wait(delay, signal);
-    const [fx0, fy0] = centroid(from);
-    // Grow about the similarity's fixed point: the one place that does not move between the dropped
-    // frame and its panel. A frame standing on the deck keeps its base planted on the deck the whole
-    // time (centre-and-scale interpolation lifted it off mid-growth).
-    const S = fit.scale;
-    const fixed = Math.abs(1 - S) > 1e-3
-      ? [(fit.centre[0] - S * fx0) / (1 - S), (fit.centre[1] - S * fy0) / (1 - S)]
-      : null;
-    await tween({
-      duration: 760,
-      ease: easings.inOutCubic,
-      signal,
-      onUpdate: (t) => {
-        const scale = Math.exp(Math.log(S) * t);
-        if (fixed) {
-          frame.set(from.map(([x, y]) => [fixed[0] + (x - fixed[0]) * scale, fixed[1] + (y - fixed[1]) * scale]));
-          return;
-        }
-        const cx = fx0 + (fit.centre[0] - fx0) * t;
-        const cy = fy0 + (fit.centre[1] - fy0) * t;
-        frame.set(from.map(([x, y]) => [cx + (x - fx0) * scale, cy + (y - fy0) * scale]));
-      },
-    });
-    frame.set(fit.target);
-    return frame;
+  async function standCopies(stageId, { scale = 1, signal } = {}) {
+    const panels = (panelEls.get(stageId) ?? []).slice(1);
+    await Promise.all(panels.map(async (panel, k) => {
+      if (!reduced()) await wait(k * 140, signal);
+      const group = createStandingFrame(panel.points, scale);
+      standing.set(panel, group);
+      if (reduced()) return;
+      audio.play('whoosh');
+      // transform and opacity only: it comes down the last stretch onto the deck and settles
+      await group.animate([
+        { transform: 'translateY(-90px)', opacity: 0 },
+        { transform: 'translateY(0)', opacity: 1 },
+      ], { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).finished.catch(() => {});
+      const foot = panel.points.reduce((low, point) => (point[1] > low[1] ? point : low), panel.points[0]);
+      fx.dust(foot[0], foot[1]);
+      audio.play('thud');
+    }));
   }
 
   /**
-   * The dropped frame becomes the bridge (PDF p10). It is already the exact shape of its place, so it
-   * stays where it was dropped and only grows to fit; every other place the same triangle appears gets
-   * a copy of that place's own shape that grows there. Each then locks in with a hammer hit per corner.
+   * Panel `index` of the stage has been fastened by the crew: its loose frame (`element`: the one the crane set
+   * down, for panel 0; a lowered copy for the others) becomes part of the bridge, in the very same place and at
+   * the very same size, with a weld flash and a hammer blow at each corner. Nothing moves or grows any more: the
+   * frame took its size before the crew touched it.
    */
-  async function absorbFrame(option, stageId, signal) {
-    const panels = panelEls.get(stageId) ?? [];
-    const left = parseFloat(option.element.style.left) || 0;
-    const top = parseFloat(option.element.style.top) || 0;
-    const scale = option.placedScale ?? 1;                 // frames placed in depth stand at the bridge's scale
-    const dropped = option.localVertices.map(([x, y]) => [left + x * scale, top + y * scale]);
-    option.element.remove();
-    if (reduced() || !panels.length) {
-      panels.forEach((panel) => installPanel(panel));
-      return;
-    }
-    const growths = panels.map(async (panel, index) => {
-      const [pcx, pcy] = centroid(panel.points);
-      const start = index === 0 ? dropped : panel.points.map(([x, y]) => [pcx + (x - pcx) * 0.3, pcy + (y - pcy) * 0.3]);
-      if (index > 0) audio.play('whoosh');
-      const frame = await growInPlace(start, panel.points, { delay: index * 160, signal });
-      installPanel(panel);
-      frame.group.remove();
-      await hammerIntoPlace(panel.points, signal);
-    });
-    await Promise.all(growths);
-    await wait(260, signal);
-    for (const panel of panels) panel.polygon.classList.remove('is-lit');
+  async function lockPanel(stageId, index, { element = null, signal } = {}) {
+    const panel = panelEls.get(stageId)?.[index];
+    if (!panel) return;
+    element?.remove();
+    standing.get(panel)?.remove();
+    standing.delete(panel);
+    installPanel(panel);
+    if (!reduced()) await hammerIntoPlace(panel.points, signal);
+  }
+
+  /** The fresh panels stop glowing (the stage is in). */
+  function settlePanels(stageId) {
+    for (const panel of panelEls.get(stageId) ?? []) panel.polygon.classList.remove('is-lit');
   }
 
   async function constructStage(stageId, { signal, instant = false } = {}) {
@@ -428,69 +366,28 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
   }
 
   function reset() {
-    root.classList.remove('is-collapsing', 'is-swaying', 'is-warning', 'is-settling', 'is-proud');
+    root.classList.remove('is-settling', 'is-proud');
     for (const element of [...memberEls.values(), ...nodeEls.values()]) {
       element.classList.remove('is-built', 'is-fresh', 'is-instant', 'is-bolted');
-      for (const name of ['--fall-delay', '--fall-rot', '--fall-dx']) element.style.removeProperty(name);
     }
     for (const panels of panelEls.values()) panels.forEach(({ polygon }) => polygon.classList.remove('is-lit', 'is-installed', 'is-covered'));
     installed.length = 0;
+    standing.clear();
     flightLayer.replaceChildren();
     builtStages.length = 0;
     socket.classList.remove('is-visible', 'is-aligned', 'is-armed');
   }
 
-  /** warning wobble → growing sway → sections fall → splash → reset (PDF p10). */
-  async function collapse({ signal } = {}) {
-    audio.stopLoop('construction');
-    const builtMembers = [...memberEls.values()].filter((element) => element.classList.contains('is-built'));
-    const builtNodes = [...nodeEls.values()].filter((element) => element.classList.contains('is-built'));
-    if (reduced()) {
-      bridgeEl.classList.add('is-shaking');
-      audio.play('collapse');
-      await wait(300, signal);
-      bridgeEl.classList.remove('is-shaking');
-      reset();
-      return;
-    }
-    if (builtMembers.length) {
-      audio.play('creak');
-      await playClassAnimation(root, 'is-warning', 820);
-      audio.play('creak');
-      await playClassAnimation(root, 'is-swaying', 1620);
-      builtMembers.forEach((element, index) => {
-        element.style.setProperty('--fall-delay', `${(index % 5) * 70 + Math.floor(index / 5) * 45}ms`);
-        element.style.setProperty('--fall-rot', `${(index % 2 ? -1 : 1) * (14 + ((index * 7) % 22))}deg`);
-        element.style.setProperty('--fall-dx', `${((index * 13) % 40) - 20}px`);
-      });
-      builtNodes.forEach((element, index) => {
-        element.style.setProperty('--fall-delay', `${(index % 5) * 70}ms`);
-        element.style.setProperty('--fall-dx', `${((index * 11) % 30) - 15}px`);
-      });
-      installed.forEach(({ polygon }, index) => {
-        polygon.style.setProperty('--fall-delay', `${(index % 4) * 80}ms`);
-        polygon.style.setProperty('--fall-dx', `${((index * 17) % 50) - 25}px`);
-      });
-      root.classList.add('is-collapsing');
-    }
-    bridgeEl.classList.add('is-shaking');
-    audio.play('collapse');
-    await wait(560, signal);
-    [BRIDGE_GEOMETRY.spanLeft + 160, 960, BRIDGE_GEOMETRY.spanRight - 160].forEach((x, index) => {
-      setTimeout(() => fx.splash(x, WATER_LINE_Y + 10), index * 90);
-    });
-    audio.play('splash');
-    await wait(760, signal);
-    bridgeEl.classList.remove('is-shaking');
-    await wait(420, signal);
-    reset();
-  }
-
   return {
-    absorbFrame,
+    standCopies,
+    lockPanel,
+    settlePanels,
     constructStage,
-    collapse,
     reset,
+    /** The corners of every panel of a stage (stage px): panel 0 is where the frame is dropped. */
+    panelsOf(stageId) {
+      return (panelEls.get(stageId) ?? []).map((panel) => panel.points.map(([x, y]) => [x, y]));
+    },
     get builtCount() {
       return builtStages.length;
     },

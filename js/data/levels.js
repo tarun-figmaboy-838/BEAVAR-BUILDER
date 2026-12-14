@@ -16,8 +16,8 @@ export const OPTION_GROUPS = Object.freeze({
 export const LEVELS = Object.freeze([
   Object.freeze({
     id: 1,
-    instruction: 'Choose a triangle with exactly 2 equal sides.',
-    focus: 'exactly 2 equal sides',   // key words, shown in the highlight colour
+    instruction: 'Choose the isosceles triangle.',
+    focus: 'isosceles',   // key words, shown in the highlight colour
     optionGroup: 'sides',
     correctTriangleId: 'isosceles',
     rule: 'exactlyTwoEqualSides',

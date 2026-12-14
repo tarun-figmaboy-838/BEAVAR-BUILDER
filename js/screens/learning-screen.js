@@ -4,24 +4,27 @@ import { createWorkshopBoard, BOARD } from '../learning/workshop-board.js';
 import { createTriangleCanvas } from '../learning/triangle-canvas.js';
 import { createLearningFlow } from '../learning/learning-flow.js';
 import { createDebugPanel } from '../learning/debug-panel.js';
-import { playWorkshopIntro, playWorkshopOutro } from '../learning/workshop-intro.js';
 import { LEARNING_COPY } from '../learning/learning-content.js';
 
 /**
- * The Triangle Workshop: the crew's huddle, the drone up to the site's worktable, a blueprint unrolls and the
- * lesson runs on it (js/learning/). At the end the blueprint rolls up, the drone comes back down to the huddle,
- * the builder says the plan is ready and it is time to build, and the drone flies on to the bridge: the site
- * comes back and the camera pulls out over it; the scene carries on (`learningNext`). Same page, same scene.
+ * The Triangle Workshop: after the opening on the site (js/screens/intro-screen.js) the site gives way to the
+ * worktable, the blueprint unrolls with "Let's take a closer look!" and the lesson runs on it (js/learning/). When
+ * "Build the bridge" is pressed the sheet and the table fade and the site comes straight back, the camera pulling
+ * out over it; the scene carries on (`learningNext`: the crane's how-to-play in the game). One lesson, the same in
+ * the game and on its own (bug sheet L-02).
+ *
+ * `progress` (js/learning/progress-store.js) keeps the screen the learner is on, so a reload carries on there; the
+ * screen opens on a saved screen when given one (`enter({ lesson })`), straight on the table.
  *
  * URL options: ?lesson=L07 begins at that screen; ?qa=1 exposes window.__learning for the play-through;
- * ?debug=1 (or the D key) adds the review panel.
+ * ?debug=1 or ?dev=1 adds the review panel (the D key shows and hides it then; never without one of them).
  */
-export function createLearningScreen({ els, audio, voice, camera, triangles, feedback, builder, fx, gameState, screenManager, learningNext = 'how-to-play' }) {
+export function createLearningScreen({ els, audio, voice, camera, triangles, feedback, builder, fx, gameState, screenManager, progress = null, learningNext = 'how-to-play' }) {
   const scope = createSequenceScope();
   const params = new URLSearchParams(location.search);
   const startLesson = params.get('lesson');
   const qa = params.get('qa') === '1' || DEBUG_MODE;
-  const debug = params.get('debug') === '1' || params.get('dev') === '1';          // TEMPORARY review aid: screen list, Back / Next, no auto-advance
+  const debug = params.get('debug') === '1' || params.get('dev') === '1';          // the review aid: screen list, Back / Next, no auto-advance
   let board = null;
   let canvas = null;
   let flow = null;
@@ -30,7 +33,7 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
   let backdrop = null;
 
   /** The world cross-fades to the worktable: the canal, crane and yard go, the table comes. */
-  async function enterWorkshop({ settle = false, under = false } = {}) {
+  async function enterWorkshop({ settle = false } = {}) {
     els.crane.classList.add('is-away');
     els.platform.classList.add('is-away');
     if (backdrop) return;
@@ -41,29 +44,30 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
     backdrop.draggable = false;
     els.workshop.prepend(backdrop);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // Under the cutscene the table is simply there (the cutscene fades off it; after the drone arc the camera
-    // also settles onto it); a review jump cross-fades it in.
-    if (under) backdrop.classList.add('is-under');
     if (settle) backdrop.classList.add('is-settling');
     backdrop.classList.add('is-on');
     await wait(settle ? 1200 : 900, scope.signal);
   }
-  /** Under the outro's huddle: the table goes, the site comes back (crane, yard, its frames), the camera close
-   *  on the bridge, ready to pull out. */
-  async function backToSite() {
+  /** The lesson is done: the sheet and the table fade off the site, which is back under them (crane, yard, cab). */
+  async function leaveWorkshop(signal) {
+    els.crane.classList.remove('is-away');
+    els.platform.classList.remove('is-away');
+    builder.show();
+    triangles.showIntroPile();
+    const fading = [board?.root, backdrop].filter(Boolean).map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}));
+    await camera.focus({ x: 960, y: 560, scale: 1.12, duration: 0 }).catch(() => {});
+    camera.reset(1400, signal).catch(() => {});
+    await Promise.all(fading);
     board?.destroy();
     board = null;
     canvas = null;
     backdrop?.remove();
     backdrop = null;
-    els.crane.classList.remove('is-away');
-    els.platform.classList.remove('is-away');
-    builder.show();
-    triangles.showIntroPile();
-    await camera.focus({ x: 960, y: 580, scale: 1.7, duration: 0 }).catch(() => {});
   }
 
-  async function run() {
+  async function run(resumeAt = null) {
+    const { signal } = scope;
+    const lessonStart = resumeAt ?? startLesson;
     try {
       camera.reset(600).catch(() => {});
       builder.show();
@@ -73,66 +77,36 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
       board = createWorkshopBoard({ hostEl: els.workshop, voice, audio });
       board.root.classList.add('is-lowered');
       canvas = createTriangleCanvas({ host: board.stageEl, width: BOARD.canvas.width, height: BOARD.canvas.height, audio });
-      if (startLesson) {
-        await enterWorkshop();                                  // a review jump: straight to the table
-        board.ready();
-      } else {
-        // ...the crew talk the plan through at the worktable, the camera flies up over them to the table top,
-        // and the rolled blueprint lies there, ready (js/learning/workshop-intro.js). The crane and the yard
-        // leave as the cutscene comes in, so nothing of the site hangs over it.
-        els.crane.classList.add('is-away');
-        els.platform.classList.add('is-away');
-        await playWorkshopIntro({
-          hostEl: els.workshop, audio, signal: scope.signal,
-          lines: LEARNING_COPY.huddle,
-          say: async (text, options) => {
-            const line = feedback.showBubble(text, options);
-            await line.finished;
-            await feedback.hideBubble();
-          },
-          hush: () => { voice.stop(); feedback.hideBubble({ instant: true }); },
-          onOverhead: async ({ settle }) => {
-            await enterWorkshop({ settle, under: true });
-            board.ready();
-            await wait(settle ? 450 : 200, scope.signal);
-          },
-        });
+      // ...the site gives way to the worktable, the rolled blueprint lies there and unrolls.
+      await enterWorkshop({ settle: !lessonStart });
+      board.ready();
+      await board.rise({ signal });
+      // I05: the last line of the opening, on the sheet (a resumed or review jump goes straight to its screen).
+      if (!lessonStart) {
+        await board.narrate(LEARNING_COPY.intro[LEARNING_COPY.intro.length - 1]).finished;
+        await wait(500, signal);
       }
-      await board.rise({ signal: scope.signal });                // the blueprint unrolls across the table
       flow = createLearningFlow({ board, canvas, audio, fx, gameState, qa, manual: debug });
-      if (debug) debugPanel = createDebugPanel({ hostEl: els.hud, flow });
-      // TEMPORARY review aid: the D key shows / hides the screen list with Back and Next (same as ?debug=1).
-      onKey = (event) => {
-        if (event.key !== 'd' && event.key !== 'D') return;
-        if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
-        if (debugPanel) { debugPanel.destroy(); debugPanel = null; flow?.setManual(false); }
-        else if (flow) { debugPanel = createDebugPanel({ hostEl: els.hud, flow }); flow.setManual(true); }
-      };
-      window.addEventListener('keydown', onKey);
-      const completed = await flow.run(startLesson);
+      flow.onChange(() => { if (flow?.current) progress?.save({ stage: 'lesson', lesson: flow.current.id }); });
+      if (debug) {
+        debugPanel = createDebugPanel({ hostEl: els.hud, flow });
+        // The review aid only: the D key shows / hides the screen list with Back and Next.
+        onKey = (event) => {
+          if (event.key !== 'd' && event.key !== 'D') return;
+          if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
+          if (debugPanel) { debugPanel.destroy(); debugPanel = null; flow?.setManual(false); }
+          else if (flow) { debugPanel = createDebugPanel({ hostEl: els.hud, flow }); flow.setManual(true); }
+        };
+        window.addEventListener('keydown', onKey);
+      }
+      const completed = await flow.run(lessonStart);
       if (!completed) return;
-      // The plan is done: the sheet stays open on the table; the drone comes back down to the crew's huddle,
-      // the builder says it is time to build, and the drone flies on to the bridge: the site comes back under it
-      // and the camera pulls out over the bridge (js/learning/workshop-intro.js).
-      await wait(200, scope.signal);
-      await board.lower({ signal: scope.signal });
-      await playWorkshopOutro({
-        hostEl: els.stage, beforeEl: els.hud, tableEl: backdrop, audio, signal: scope.signal,
-        line: LEARNING_COPY.beaver.wrapUp,
-        say: async (text, options) => {
-          const line = feedback.showBubble(text, options);
-          await line.finished;
-          await feedback.hideBubble();
-        },
-        hush: () => { voice.stop(); feedback.hideBubble({ instant: true }); },
-        onCovered: backToSite,
-        onSite: () => {
-          audio.setMusicMode?.('site');
-          camera.reset(1800, scope.signal).catch(() => {});
-        },
-      });
+      // "Build the bridge": the lesson is done; a reload now goes on to the crane.
+      progress?.save({ stage: 'crane', task: 0 });
+      audio.setMusicMode?.('site');
+      await leaveWorkshop(signal);
       builder.cheer();
-      await wait(1400, scope.signal);
+      await wait(900, signal);
       if (screenManager.currentName === 'learning') screenManager.go(learningNext);
     } catch (error) {
       if (!isAbortError(error)) console.error('[learning]', error);
@@ -140,8 +114,9 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
   }
 
   return {
-    async enter() {
-      run();
+    /** `lesson`: open on that screen (a saved place). */
+    async enter(payload) {
+      run(payload?.lesson ?? null);
     },
     async exit() {
       scope.cancel();

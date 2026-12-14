@@ -5,7 +5,7 @@
  * All are CSS and SVG (no images). Before an answer every option looks the same: no colour, size or motion
  * gives the answer away.
  */
-import { buildTriangleFigure, drawTriangleGroup, CARD_ARC_RADIUS } from './triangle-figure.js';
+import { buildTriangleFigure, CARD_ARC_RADIUS } from './triangle-figure.js';
 import { svgEl } from './triangle-draw.js';
 import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
@@ -14,7 +14,7 @@ import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
  * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
  * first tap (they blinked blank while they loaded).
  */
-export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-v2', 'sort-bin', 'tape-case']
+export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-navy', 'sort-bin-orange', 'tape-case']
   .map((name) => `assets/images/workshop/${name}.webp`);
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -300,22 +300,129 @@ export function createMultiGrid({ overlayEl, cards, audio, onChange }) {
   };
 }
 
-/* ---------- Sorting: every triangle on view at once, three trays below ---------- */
+/* ---------- Sorting: a dating-app deck, swiped card by card: left, down or right into the trays round it ---------- */
 
-/** Where the bench cards and the trays sit (overlay px); pure, so the tests can check what stands over what. */
+/**
+ * The deck (overlay px): a tall card in the middle, the next two fanned out behind it (each a little lower, smaller
+ * and turned the other way, like a hand of cards), the rest waiting unseen. One place for these numbers: the cards'
+ * --deck transform and the tests both read them from here.
+ */
+export const DECK = Object.freeze({
+  width: 380, height: 432, top: 8, shown: 3,
+  under: Object.freeze([
+    Object.freeze({ y: 0, scale: 1, turn: 0 }),
+    Object.freeze({ y: 6, scale: 0.97, turn: -5 }),
+    Object.freeze({ y: 10, scale: 0.94, turn: 6 }),
+  ]),
+});
+/** The card `depth` down the deck (a fraction rises smoothly toward the top as the card over it is swiped away). */
+export function deckPose(depth) {
+  const i = Math.max(0, Math.min(DECK.under.length - 1, Math.floor(depth)));
+  const j = Math.min(DECK.under.length - 1, i + 1);
+  const t = Math.max(0, Math.min(1, depth - i));
+  const mix = (k) => DECK.under[i][k] + (DECK.under[j][k] - DECK.under[i][k]) * t;
+  return { y: mix('y'), scale: mix('scale'), turn: mix('turn') };
+}
+export const deckTransform = (pose) => `translateY(${pose.y.toFixed(1)}px) rotate(${pose.turn.toFixed(2)}deg) scale(${pose.scale.toFixed(4)})`;
+/** The box the card at `depth` covers (overlay px; turned about its own middle). */
+export function deckBox(depth, width = 1560) {
+  const pose = deckPose(depth);
+  const a = (Math.abs(pose.turn) * Math.PI) / 180;
+  const hw = (DECK.width / 2) * pose.scale;
+  const hh = (DECK.height / 2) * pose.scale;
+  const cx = width / 2;
+  const cy = DECK.top + DECK.height / 2 + pose.y;
+  const rx = hw * Math.cos(a) + hh * Math.sin(a);
+  const ry = hh * Math.cos(a) + hw * Math.sin(a);
+  return { left: cx - rx, right: cx + rx, top: cy - ry, bottom: cy + ry };
+}
+
+/** Where the deck and the trays sit (overlay px); pure, so the tests can check what stands where. The trays stand
+ *  round the deck the way it is swiped: the first on the left, the second below, the third on the right. */
 export function sortLayout(cardCount, binCount, width = 1560) {
-  const CARD = 318;
-  const GAP = 40;
-  const TRAY = 440;                          // the bin art's shape: 440 x 189
-  const TRAY_GAP = 56;
-  const rowLeft = Math.round((width - (cardCount * CARD + (cardCount - 1) * GAP)) / 2);
-  const traysLeft = Math.round((width - (binCount * TRAY + (binCount - 1) * TRAY_GAP)) / 2);
+  const TRAY = 400;
+  const TRAY_H = Math.round((TRAY * 189) / 440);       // the bin art's shape: 440 x 189
+  const deck = { left: Math.round((width - DECK.width) / 2), top: DECK.top };
+  const side = { top: 240, inset: 100 };
+  const spots = binCount === 3
+    ? [{ left: side.inset, top: side.top }, { left: Math.round((width - TRAY) / 2), top: 466 }, { left: width - side.inset - TRAY, top: side.top }]
+    : Array.from({ length: binCount }, (_, i) => ({ left: Math.round((width - (binCount * TRAY + (binCount - 1) * 40)) / 2) + i * (TRAY + 40), top: 466 }));
   return {
-    card: CARD,
-    tray: TRAY,
-    cards: Array.from({ length: cardCount }, (_, i) => ({ left: rowLeft + i * (CARD + GAP), top: 28 })),
-    trays: Array.from({ length: binCount }, (_, i) => ({ left: traysLeft + i * (TRAY + TRAY_GAP), top: 436 })),
+    card: { width: DECK.width, height: DECK.height },
+    tray: { width: TRAY, height: TRAY_H },
+    /** A sorted card, small, lying straight on its tray's floor: the card's own shape, tipped back `tilt` degrees in
+     *  `perspective` (so it reads as lying in the tray, not standing in it), wholly between the back and front walls
+     *  (user: "why look tilt and not look inside?": no askew turn, never over the rim). */
+    slot: { width: 80, height: Math.round((80 * DECK.height) / DECK.width), top: 34, tilt: 56, perspective: 520 },
+    deck,
+    deckCentre: { x: deck.left + DECK.width / 2, y: deck.top + DECK.height / 2 },
+    /** Every card starts in the deck. */
+    cards: Array.from({ length: cardCount }, () => ({ ...deck })),
+    trays: spots,
+    trayCentres: spots.map((t) => ({ x: t.left + TRAY / 2, y: t.top + TRAY_H / 2 })),
   };
+}
+
+/** A swipe may miss its tray by this much (radians) and still land there; past it the card comes back. */
+const AIM_TOLERANCE = (70 * Math.PI) / 180;
+/**
+ * The tray a swipe from `from` along (dx, dy) points at: the index of the one whose direction is nearest the
+ * swipe's, or -1 (a short nudge, or a swipe toward no tray, such as up). Pure, so the tests can check every
+ * direction: left goes to the left tray, straight down to the middle one, right to the right one.
+ */
+export function aimTray(dx, dy, from, centres, tolerance = AIM_TOLERANCE) {
+  if (Math.hypot(dx, dy) < 24) return -1;
+  const angle = Math.atan2(dy, dx);
+  let best = -1;
+  let bestDiff = tolerance;
+  centres.forEach((c, i) => {
+    let diff = Math.abs(angle - Math.atan2(c.y - from.y, c.x - from.x));
+    if (diff > Math.PI) diff = 2 * Math.PI - diff;
+    if (diff < bestDiff) { best = i; bestDiff = diff; }
+  });
+  return best;
+}
+
+/** A swipe is a throw when it went this far (overlay px), or left the finger this fast (px per ms) after a nudge. */
+const THROW_DISTANCE = 120;
+const THROW_SPEED = 0.55;
+const THROW_NUDGE = 30;
+
+/**
+ * Follows a press on `node` (a swipe) and reports where it went and how fast it was going when let go: the speed
+ * over the last tenth of a second. A cancelled press (the browser took the gesture) is reported as such and is
+ * never counted as an answer.
+ */
+function makeSwipeable(node, { hostEl, enabled, onStart, onMove, onEnd }) {
+  let drag = null;
+  const offset = (event) => ({ dx: (event.clientX - drag.x) / drag.k, dy: (event.clientY - drag.y) / drag.k });
+  node.addEventListener('pointerdown', (event) => {
+    if (!enabled() || drag) return;
+    event.preventDefault();
+    try { node.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
+    const k = hostEl.getBoundingClientRect().width / (hostEl.offsetWidth || 1) || 1;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, k, moved: false, trail: [{ t: event.timeStamp, dx: 0, dy: 0 }] };
+    onStart?.();
+  });
+  node.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { dx, dy } = offset(event);
+    if (Math.hypot(dx, dy) > 6) drag.moved = true;
+    drag.trail.push({ t: event.timeStamp, dx, dy });
+    while (drag.trail.length > 2 && event.timeStamp - drag.trail[0].t > 100) drag.trail.shift();
+    onMove?.(dx, dy, event);
+  });
+  const end = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { dx, dy } = offset(event);
+    const first = drag.trail[0];
+    const dt = Math.max(16, event.timeStamp - first.t);
+    const swipe = { dx, dy, moved: drag.moved, cancelled: event.type === 'pointercancel', velocity: { x: (dx - first.dx) / dt, y: (dy - first.dy) / dt } };
+    drag = null;
+    onEnd?.(swipe, event);
+  };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
 }
 
 /** A drag (or a tap, then a tap on a tray) carries a card; `toHost` maps client px into the overlay. */
@@ -347,9 +454,14 @@ function makeDraggable(node, { hostEl, onStart, onMove, onEnd, enabled }) {
 }
 
 /**
- * Four cards on the bench, in a fixed order that never lines up with the trays (the card above a tray is never
- * its answer); a card is dragged (or tapped, then its tray tapped) into a tray. A right drop sinks in with a
- * stamp; a wrong one is shown red and goes back to its own place.
+ * The cards wait in one deck in the middle, the trays round it; the learner swipes the top card toward its tray, as
+ * cards are swiped in a dating app: left, down or right. It follows the finger, leaning as it goes, a stamp on it
+ * names the tray it is heading for, that tray lifts, and the next card rises behind it. Let go with a throw
+ * (far enough, or fast enough) and it flies to that tray; a short or aimless swipe springs it back onto the deck.
+ * A right tray takes it, small, beside the card already there (two to a tray); a wrong one shakes red and the card
+ * comes back. Without swiping: tap a tray (the top card goes there; or tap the card first, then its tray), or use
+ * the arrow keys on the card (left, down, right: the tray that way). Every card stands in the same place, so where
+ * it stands never gives its answer away.
  */
 export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSorted }) {
   const root = element('div', 'ws-sort');
@@ -358,6 +470,7 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
   const sorted = new Set();
   const layout = sortLayout(cards.length, bins.length);
   const CARD = layout.card;
+  const SLOT = layout.slot;
 
   const trays = bins.map((bin, index) => {
     const tray = element('button', 'ws-tray ws-interactive', `<span class="ws-tray__slots"></span><span class="ws-tray__label">${escapeHtml(bin.label)}</span>`);
@@ -365,94 +478,161 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
     tray.dataset.bin = bin.id;
     tray.style.setProperty('--i', String(index));
     tray.setAttribute('aria-label', `${bin.label} tray`);
-    place(tray, { ...layout.trays[index], width: layout.tray });
-    tray.addEventListener('click', () => { if (enabled && selected) drop(selected, bin.id); });
+    place(tray, { ...layout.trays[index], ...layout.tray });
+    tray.addEventListener('click', () => {
+      const id = selected ?? topId();
+      if (enabled && id) drop(id, bin.id);
+    });
     root.appendChild(tray);
     return tray;
   });
   const trayOf = (id) => trays.find((t) => t.dataset.bin === id);
+  /** The tray a swipe (dx, dy from the deck) points at, or null. */
+  const aimed = (dx, dy) => trays[aimTray(dx, dy, layout.deckCentre, layout.trayCentres)] ?? null;
+  /** The tray under the finger, if the card was carried right onto one. */
+  const trayAtPointer = (event) => trays.find((t) => {
+    const b = t.getBoundingClientRect();
+    return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom;
+  }) ?? null;
 
   const cardEls = cards.map((card, index) => {
-    const node = element('button', 'ws-sort-card ws-interactive');
+    const node = element('button', 'ws-sort-card ws-interactive', '<span class="ws-sort-card__stamp" aria-hidden="true"></span>');
     node.type = 'button';
     node.dataset.card = card.id;
-    node.style.setProperty('--i', String(index));
+    // Dealt bottom card first, so the top card lands last, on the top.
+    node.style.setProperty('--i', String(cards.length - 1 - index));
     node.setAttribute('aria-label', `Triangle ${card.id}`);
-    const figure = buildTriangleFigure(card.spec, { width: CARD - 52, height: CARD - 48, pad: 6, labels: 'sides', ticks: true, stroke: 5, labelSize: 23 });
+    const figure = buildTriangleFigure(card.spec, { width: CARD.width - 52, height: CARD.height - 48, pad: 6, labels: 'sides', ticks: true, stroke: 5.5, labelSize: 27 });
     node.append(figure.svg);
-    place(node, { ...layout.cards[index], width: CARD, height: CARD });
-    makeDraggable(node, {
+    place(node, { ...layout.cards[index], ...CARD });
+    const stamp = node.querySelector('.ws-sort-card__stamp');
+    const lean = (dx) => `${Math.max(-14, Math.min(14, dx * 0.06)).toFixed(2)}deg`;
+    makeSwipeable(node, {
       hostEl: overlayEl,
-      enabled: () => enabled && !sorted.has(card.id),
+      enabled: () => enabled && card.id === topId(),
       onStart: () => { node.classList.add('is-dragging'); audio?.play('vertexPick'); },
       onMove: (dx, dy, event) => {
         node.style.translate = `${dx}px ${dy}px`;
-        const over = trayUnder(node, event);
+        node.style.rotate = lean(dx);
+        const distance = Math.hypot(dx, dy);
+        const over = trayAtPointer(event) ?? (distance > 40 ? aimed(dx, dy) : null);
         trays.forEach((t) => t.classList.toggle('is-over', t === over));
+        // The stamp names the tray it is heading for, on the trailing corner (as LIKE / NOPE), stronger as it goes.
+        if (over) {
+          stamp.textContent = bins.find((x) => x.id === over.dataset.bin)?.label ?? '';
+          stamp.dataset.side = dx < -40 ? 'right' : dx > 40 ? 'left' : 'top';
+        }
+        stamp.style.opacity = over ? Math.min(1, Math.max(0, (distance - 40) / 90)).toFixed(2) : '0';
+        // The next card rises toward the top as this one goes.
+        rise(Math.min(1, distance / THROW_DISTANCE));
       },
-      onEnd: (moved, event) => {
+      onEnd: (swipe, event) => {
         node.classList.remove('is-dragging');
-        const over = moved ? trayUnder(node, event) : null;
         trays.forEach((t) => t.classList.remove('is-over'));
-        if (over) { drop(card.id, over.dataset.bin); return; }
-        node.style.translate = '';
-        if (!moved) select(card.id);
+        stamp.style.opacity = '0';
+        rise(null);
+        if (!swipe.cancelled && swipe.moved) {
+          const distance = Math.hypot(swipe.dx, swipe.dy);
+          const speed = Math.hypot(swipe.velocity.x, swipe.velocity.y);
+          const thrown = distance > THROW_DISTANCE || (speed > THROW_SPEED && distance > THROW_NUDGE);
+          // Where it was going when let go: where it is, carried on a little along its speed.
+          const target = trayAtPointer(event) ?? (thrown ? aimed(swipe.dx + swipe.velocity.x * 150, swipe.dy + swipe.velocity.y * 150) : null);
+          if (target) { drop(card.id, target.dataset.bin); return; }
+        }
+        backToDeck(node);
+        if (!swipe.moved && !swipe.cancelled) select(card.id);
       },
+    });
+    // The keyboard: Enter picks the card up (then a tray), the arrows send it the way they point.
+    node.addEventListener('click', (event) => { if (event.detail === 0) select(card.id); });
+    node.addEventListener('keydown', (event) => {
+      const way = { ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }[event.key];
+      if (!way || !enabled || card.id !== topId()) return;
+      event.preventDefault();
+      const tray = aimed(way[0] * 100, way[1] * 100);
+      if (tray) drop(card.id, tray.dataset.bin);
     });
     root.appendChild(node);
     return node;
   });
   const cardEl = (id) => cardEls.find((c) => c.dataset.card === id);
+  const waiting = () => cards.filter((c) => !sorted.has(c.id));
+  function topId() { return waiting()[0]?.id ?? null; }
 
-  /**
-   * The tray a dragged card is dropped in: the one under the finger, else the one the card covers most (at least a
-   * fifth of the card over it). Not the card's centre: a big card held by its top can cover a tray while its centre
-   * is still above it, and it bounced home (user: "when i drag card bounce back?").
-   */
-  function trayUnder(node, event = null) {
-    if (event) {
-      const hit = trays.find((t) => { const b = t.getBoundingClientRect(); return event.clientX > b.left && event.clientX < b.right && event.clientY > b.top - 30 && event.clientY < b.bottom; });
-      if (hit) return hit;
-    }
-    const r = node.getBoundingClientRect();
-    let best = null;
-    let bestArea = r.width * r.height * 0.2;
-    for (const t of trays) {
-      const b = t.getBoundingClientRect();
-      const area = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
-      if (area > bestArea) { best = t; bestArea = area; }
-    }
-    return best;
+  /** The card under the top one follows the swipe up toward the top (`p` 0-1), or settles back (null). */
+  function rise(p) {
+    const next = cardEl(waiting()[1]?.id);
+    if (!next) return;
+    if (p === null) { next.classList.remove('is-following'); next.style.setProperty('--deck', deckTransform(deckPose(1))); return; }
+    next.classList.add('is-following');
+    next.style.setProperty('--deck', deckTransform(deckPose(1 - p)));
+  }
+  /** Lays the waiting cards in the deck: the top one in full, the next two fanned out behind it, the rest unseen. */
+  function restack() {
+    waiting().forEach((card, depth) => {
+      const node = cardEl(card.id);
+      const shown = depth < DECK.shown;
+      node.classList.remove('is-following');
+      node.style.setProperty('--deck', depth ? deckTransform(deckPose(Math.min(depth, DECK.under.length - 1))) : 'none');
+      node.style.setProperty('--deck-o', shown ? '1' : '0');
+      node.style.zIndex = String(20 - depth);
+      node.classList.toggle('is-top', depth === 0);
+      node.classList.toggle('is-under', depth > 0);
+      node.tabIndex = depth === 0 ? 0 : -1;
+      if (depth === 0) node.removeAttribute('aria-hidden'); else node.setAttribute('aria-hidden', 'true');
+    });
+  }
+  /** Springs a card back onto the deck from wherever the finger left it. */
+  function backToDeck(node) {
+    node.classList.add('is-returning');
+    node.style.translate = '';
+    node.style.rotate = '';
+    setTimeout(() => node.classList.remove('is-returning'), 460);
   }
   function select(id) {
-    if (!enabled || sorted.has(id)) return;
+    if (!enabled || sorted.has(id) || id !== topId()) return;
     audio?.play('uiTap');
     selected = selected === id ? null : id;
     cardEls.forEach((c) => c.classList.toggle('is-selected', c.dataset.card === selected));
     root.classList.toggle('is-choosing', Boolean(selected));
   }
-  /** Settles card `id` into tray `binId` (its slot in the tray's row of small cards). */
+  /** Settles card `id` into tray `binId` (its slot in the tray's row of small cards); the deck moves up. */
   function settle(id, binId) {
     const node = cardEl(id);
     const tray = trayOf(binId);
+    const hadFocus = document.activeElement === node;
     sorted.add(id);
-    node.classList.remove('is-selected', 'is-dragging');
+    node.classList.remove('is-selected', 'is-dragging', 'is-top', 'is-returning');
     // The cards in a bin sit centred in it: one card in the middle; when the next arrives they make room side by side.
     const inBin = [...sorted].filter((c) => cards.find((x) => x.id === c)?.answer === binId);
-    const inTray = inBin.length - 1;
     const total = cards.filter((x) => x.answer === binId).length;
     const t = boxIn(overlayEl, tray);
-    const rowLeft = t.left + (t.width - (inBin.length * 104 + (inBin.length - 1) * 14)) / 2;
-    node.style.translate = '';
+    const gap = 16;
+    const rowLeft = t.left + (t.width - (inBin.length * SLOT.width + (inBin.length - 1) * gap)) / 2;
+    // It flies there from where the swipe let it go: its lean and offset ease out as it shrinks into its slot.
     node.classList.add('is-sorted');
-    inBin.forEach((c, n) => place(cardEl(c), { left: Math.round(rowLeft + n * 118), top: Math.round(t.top + 14), width: 104, height: 104 }));
+    node.style.translate = '';
+    node.style.rotate = '';
+    node.style.zIndex = '';
+    node.style.setProperty('--deck', 'none');
+    node.style.setProperty('--deck-o', '1');
+    node.removeAttribute('aria-hidden');
+    // Laid down straight on the floor, side by side.
+    inBin.forEach((c, n) => {
+      const laid = cardEl(c);
+      place(laid, { left: Math.round(rowLeft + n * (SLOT.width + gap)), top: Math.round(t.top + SLOT.top), width: SLOT.width, height: SLOT.height });
+      laid.style.setProperty('--lay', `perspective(${SLOT.perspective}px) rotateX(${SLOT.tilt}deg)`);
+    });
     node.disabled = true;
+    restack();
+    if (hadFocus) cardEl(topId())?.focus({ preventScroll: true });
     tray.classList.add('is-receiving');
     setTimeout(() => tray.classList.remove('is-receiving'), 520);
     // The bin is full: its gold plate shines and the bin glows for good.
-    if (inTray + 1 === total) setTimeout(() => { tray.classList.add('is-complete'); audio?.play('sparkle'); }, reduced() ? 0 : 420);
+    if (inBin.length === total) setTimeout(() => { tray.classList.add('is-complete'); audio?.play('sparkle'); }, reduced() ? 0 : 420);
   }
   function drop(id, binId) {
+    if (id !== topId()) return false;
     selected = null;
     cardEls.forEach((c) => c.classList.remove('is-selected'));
     root.classList.remove('is-choosing');
@@ -464,28 +644,27 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
       if (sorted.size === cards.length) onAllSorted?.();
       return true;
     }
-    // Wrong: the tray shows red for a moment and the card goes home.
+    // Wrong: the tray shows red for a moment and the card springs back onto the deck.
     audio?.play('softNo');
     const tray = trayOf(binId);
     tray.classList.add('is-wrong');
     node.classList.add('is-wrong');
     setTimeout(() => { tray.classList.remove('is-wrong'); node.classList.remove('is-wrong'); }, reduced() ? 0 : 700);
-    node.classList.add('is-returning');
-    node.style.translate = '';
-    setTimeout(() => node.classList.remove('is-returning'), 460);
+    backToDeck(node);
     return false;
   }
 
+  restack();
   overlayEl.appendChild(root);
-  // The deal (ws-deal 620 ms, 120 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
-  const dealMs = Math.max(620 + (cards.length - 1) * 120, 300 + (bins.length - 1) * 90 + 460) + 60;
+  // The deal (ws-deck-deal 620 ms, 110 ms apart) and the bins rising (460 ms from 300 ms, 90 ms apart) run to their end.
+  const dealMs = Math.max(620 + (cards.length - 1) * 110, 300 + (bins.length - 1) * 90 + 460) + 60;
   const entered = enter(root, 'is-entering', reduced() ? 0 : dealMs);
   return {
     element: root,
     entered,
     get sorted() { return new Set(sorted); },
     setEnabled(value) { enabled = Boolean(value); root.classList.toggle('is-locked', !enabled); },
-    /** Help: card `id` is carried into its tray for the learner. */
+    /** Help: card `id` is swiped into its tray for the learner. */
     async assist(id, binId, { hand } = {}) {
       const node = cardEl(id);
       const from = boxIn(overlayEl, node);
@@ -495,19 +674,20 @@ export function createSortBoard({ overlayEl, cards, bins, audio, onDrop, onAllSo
       settle(id, binId);
       if (sorted.size === cards.length) onAllSorted?.();
     },
-    /** For the ghost hand: from the first unsorted card to its own tray (overlay px), and its figure. */
+    /** For the ghost hand: a swipe of the top card toward a tray that is not its own (overlay px), and its figure. */
     ghostPath() {
-      const card = cards.find((c) => !sorted.has(c.id));
+      const card = cards.find((c) => c.id === topId());
       if (!card) return null;
       const a = boxIn(overlayEl, cardEl(card.id));
       const b = boxIn(overlayEl, trayOf(bins.find((x) => x.id !== card.answer).id));   // shows the gesture, never the answer
       return { figure: cardEl(card.id).querySelector('svg'), from: [a.cx, a.cy], to: [b.cx, b.cy - 20] };
     },
-    /** The QA play-through's targets, in client px. */
+    /** The QA play-through's targets, in client px: the top card (the only one that can be swiped) and the trays. */
     targets() {
       const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const top = cards.find((c) => c.id === topId());
       return {
-        cards: cards.filter((c) => !sorted.has(c.id)).map((c) => ({ id: c.id, answer: c.answer, ...centre(cardEl(c.id)) })),
+        cards: top ? [{ id: top.id, answer: top.answer, ...centre(cardEl(top.id)) }] : [],
         bins: Object.fromEntries(trays.map((t) => [t.dataset.bin, centre(t)])),
       };
     },
@@ -661,19 +841,19 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
 
 /**
  * The game's own bridge (js/data/bridge-geometry.js there): a camelback truss quay to quay, 1472 x 357 game px. It is
- * laid out at 0.9 with its deck at y 356 at the top of the sheet, over a shallow canal, so the plan is the bridge the
- * learner will build; the recap's cards are collected in a row under it (`setScale` makes room for the handoff).
+ * laid out at 0.9 over a shallow canal at the foot of the sheet, so the plan is the bridge the learner will build; the
+ * recap's cards are collected in a row over it (`setScale` makes room for the handoff's call to action).
  *
  * Every member is cut at the joints on it, so the plan can be drawn either way and never draws a piece twice:
- * stage by stage in the game's build order (`draw`), or kind by kind as the recap names them (`drawKind`, each
- * kind's own triangles pencilled in), then `drawRest` for the members no triangle owns. `explain(kind)` writes a
- * kind's reason on one of its triangles, where it stands in the bridge: its lengths (the equilateral panels are
- * 21 m a side, so every length is whole metres) or its angles.
+ * stage by stage in the game's build order (`draw`), or kind by kind as the recap lands them (`landKind`: the
+ * triangle that landed at once, the kind's others pencilled in), then `drawRest` for the members no triangle owns.
+ * `panel(kind)` is the triangle a kind is explained on, where it stands in the bridge (the equilateral panels are
+ * 21 m a side, so every length is whole metres).
  */
-// The plan's top sits at y 4; at 0.96 it ends at 383 with the recap's cards under it (398-622, clear of the paper's
-// taped corners). For the handoff it eases to 0.77 (ends at 308) and the cards move up to 322, so the call to action
-// takes its usual place at the foot (556).
-export const BRIDGE_PLAN = Object.freeze({ top: 4, scale: 0.96, bottom: 383, cardsTop: 398, roomy: { scale: 0.74, cardsTop: 304 } });
+// The recap's cards sit in a row at the top of the sheet (8-204); the plan's top chord at y 240 puts its canal floor
+// at the paper's foot (635). For the handoff it eases to 0.76 with its top chord at 222 (ending at 522), so the call
+// to action takes its usual place at the foot (544).
+export const BRIDGE_PLAN = Object.freeze({ top: 240, scale: 1, cardsTop: 8, roomy: Object.freeze({ scale: 0.76, top: 222 }) });
 export function createBridgeDrawing({ overlayEl }) {
   const G = { deckY: 672, left: 224, right: 1696, end: 216, equal: 412 };
   const topY = G.deckY - (G.equal * Math.sqrt(3)) / 2;
@@ -776,16 +956,15 @@ export function createBridgeDrawing({ overlayEl }) {
     nodeEls[name] = svgEl('circle', { class: 'ws-bridge__node', cx: x.toFixed(1), cy: y.toFixed(1), r: 6 });
     nodes.appendChild(nodeEls[name]);
   }
-  const notes = svgEl('g', { class: 'ws-bridge__notes' });
-  svg.append(ground, fills, members, nodes, notes);
-  // Scaled about the stage's top-left so the plan's top sits at BRIDGE_PLAN.top (the truss's top chord is at y 31).
-  const view = { s: 1, tx: 0, ty: 0 };
-  function setView(k) {
-    Object.assign(view, { s: k, tx: 780 * (1 - k), ty: BRIDGE_PLAN.top - 31 * k });
+  svg.append(ground, fills, members, nodes);
+  // Scaled about the sheet's middle, its top chord (y 31 in the drawing) at `top`.
+  const view = { s: 1, tx: 0, ty: 0, top: BRIDGE_PLAN.top };
+  function setView(k, top = view.top) {
+    Object.assign(view, { s: k, top, tx: 780 * (1 - k), ty: top - 31 * k });
     svg.style.transformOrigin = '0 0';
     svg.style.transform = `translate(${view.tx.toFixed(1)}px, ${view.ty.toFixed(1)}px) scale(${k})`;
   }
-  setView(BRIDGE_PLAN.scale);
+  setView(BRIDGE_PLAN.scale, BRIDGE_PLAN.top);
   overlayEl.appendChild(svg);
   const toOverlay = ([x, y]) => [view.tx + x * view.s, view.ty + y * view.s];
 
@@ -826,67 +1005,99 @@ export function createBridgeDrawing({ overlayEl }) {
     },
     /** One kind's own triangles pencilled in (sides another kind already drew are not drawn again). */
     drawKind: (kind, { audio, ms = 190 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
+    /** A kind's triangle has landed on its panel: that panel's members are in at once, then the kind's other
+     *  triangles are pencilled in. */
+    landKind(kind, { audio, ms = 150 } = {}) {
+      const g = groupOf(kind);
+      const [a, b, c] = g.panels[g.explain];
+      for (const p of [...piecesOf(a, b), ...piecesOf(b, c), ...piecesOf(c, a)]) {
+        if (p.drawn) continue;
+        p.drawn = true;
+        Object.assign(p.line.style, { opacity: '', strokeDasharray: '', strokeDashoffset: '' });
+        p.ends.forEach(setNode);
+      }
+      return pencil(panelPieces(g), { audio, ms });
+    },
     /** The members no triangle owns (the verticals, the struts to the end posts): the frame is complete. */
     drawRest: ({ audio, ms = 130 } = {}) => pencil([...pieces.values()], { audio, ms }),
     focus,
-    /** Eases the plan to scale k about the top of the sheet. */
-    async setScale(k, { ms = 700 } = {}) {
+    /** Eases the plan to scale k, its top chord at `top`. */
+    async setScale(k, { top = view.top, ms = 700 } = {}) {
       svg.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
-      setView(k);
+      setView(k, top);
       await wait(ms);
       svg.style.transition = '';
     },
     /** The middle of the triangle a kind is explained on, on the overlay (where its card is made). */
     pointOf: (kind) => toOverlay(centroidOf(explained(groupOf(kind)))),
-    /**
-     * The reason, written on the kind's triangle in the bridge: tick marks and lengths in metres, or the corner marks
-     * and degrees (the lesson's own figure style; the bridge's members are the triangle's sides). `reveal` shows the
-     * marks, then the values one by one; `fade` takes them away. One kind's notes at a time.
-     */
-    explain(kind) {
-      notes.replaceChildren();
-      const byAngles = ANGLE_KINDS.includes(kind);
-      const drawn = drawTriangleGroup(explained(groupOf(kind)), {
-        labels: byAngles ? 'angles' : 'sides', ticks: !byAngles, arcs: byAngles, square: true,
-        stroke: 7, labelSize: 30, radius: 46, pxPerCm: PX_PER_M, unit: 'm', className: `ws-bridge__note ws-bridge__note--${kind}`,
-      });
-      notes.appendChild(drawn.group);
-      const marks = [...drawn.group.querySelectorAll('.ws-figure__marks > *, .ws-figure__tick')];
-      const values = [...drawn.group.querySelectorAll('.ws-figure__label')];
-      [...marks, ...values].forEach((el) => el.classList.add('ws-note-part'));
-      return {
-        async reveal({ audio, gapMs = 240 } = {}) {
-          marks.forEach((el) => el.classList.add('is-shown'));
-          for (const el of values) {
-            if (!drawn.group.isConnected) return;
-            el.classList.add('is-shown');
-            audio?.play('bloop');
-            await wait(gapMs);
-          }
-        },
-        fade() {
-          if (!drawn.group.isConnected) return;
-          drawn.group.classList.add('is-fading');
-          setTimeout(() => drawn.group.remove(), reduced() ? 0 : 360);
-        },
-      };
+    /** The triangle a kind is explained on, as it stands in the plan now: its corners on the overlay, the px per
+     *  metre there, and whether the kind is told by its angles. */
+    panel(kind) {
+      const g = groupOf(kind);
+      return { kind, points: explained(g).map(toOverlay), pxPerMetre: PX_PER_M * view.s, byAngles: ANGLE_KINDS.includes(kind) };
     },
     remove: () => leave(svg, 400),
   };
 }
 
-/* ---------- The recap: the cards collected in a row under the bridge plan ---------- */
+/* ---------- The recap: each kind explained on its own card, in focus; its triangle then sets on the bridge ---------- */
 /**
- * "Let's summarise what we learned": a row of six places across the sheet under the plan. Once a kind has been
- * explained on the bridge, its card (figure and name plate) is made on that triangle and flies down into its place. A card
- * can be lit (the one in focus; the others step back) and, once `tappable`, tapped to see its explanation again.
- * Cards 232 x 224.
+ * "Let's summarise what we learned": a row of six places across the top of the sheet, the bridge plan under it. Each
+ * kind in turn comes up in focus (`focus(i)`): the sheet blurs and the kind's card stands big in the middle with its
+ * clear example triangle (the lesson's own figure); its name and its rule are written on it as they are said, the
+ * triangle's marks and values appearing one by one. Then the triangle jumps out of the card and, as it flies, takes the
+ * shape of the kind's triangle in the bridge and sets exactly there; the card goes to its place in the row. A
+ * collected card can be lit (the handoff) and, once `tappable`, tapped to see its explanation again: the same focus,
+ * coming out of its place in the row.
  */
+const RECAP_ROW = Object.freeze({ width: 220, height: 196, gap: 16 });
+/** The card in focus: big in the middle of the sheet, its triangle centred over its name (the rule is said and
+ *  written in the narration strip, over the blur, as every other line of the lesson). Overlay px. */
+const FOCUS = Object.freeze({
+  card: Object.freeze({ left: 400, top: 14, width: 760, height: 612 }),
+  figure: Object.freeze({ left: 430, top: 40, width: 700, height: 470 }),
+  nameTop: 520,                                      // in the card
+});
+/**
+ * A kind's name plate (the recap's cards and the card in focus): a bolted brass plate like the trays' plates and the
+ * bridge's gold bolts, the name engraved; nothing else on it (user 2026-12-14: "redesign this tag ... according to the
+ * lesson theme"; then "we dont need this icon").
+ */
+function kindPlateHtml(item, className) {
+  return `<span class="ws-kind-plate ${className}">${escapeHtml(item.name)}</span>`;
+}
+/** A recap item's example triangle, its values in the lesson's own style (lengths with ticks, or angles with arcs). */
+function itemFigure(item, box, options) {
+  const bySides = item.labels === 'sides';
+  return buildTriangleFigure(item.spec, { ...box, labels: item.labels, ticks: bySides, arcs: !bySides, square: true, ...options });
+}
+/**
+ * Which corner of `to` each corner of `from` flies to: of the six ways to pair them, the one that moves them least
+ * once both are brought to the same middle and size, so the triangle never turns inside out on its way.
+ */
+export function pairCorners(from, to) {
+  const norm = (pts) => {
+    const c = [0, 1].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / 3);
+    const r = Math.sqrt(pts.reduce((sum, p) => sum + (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2, 0) / 3) || 1;
+    return pts.map((p) => [(p[0] - c[0]) / r, (p[1] - c[1]) / r]);
+  };
+  const a = norm(from);
+  const b = norm(to);
+  const orders = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [2, 1, 0], [1, 0, 2]];
+  const cost = (o) => o.reduce((sum, j, i) => sum + (a[i][0] - b[j][0]) ** 2 + (a[i][1] - b[j][1]) ** 2, 0);
+  const best = orders.reduce((x, y) => (cost(y) < cost(x) ? y : x));
+  return best.map((j) => to[j]);
+}
+/** The transform (origin 0 0 of the overlay) that puts box `to` where box `from` is. */
+const boxToBox = (from, to) => {
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  return `translate(${(from.left - to.left * sx).toFixed(1)}px, ${(from.top - to.top * sy).toFixed(1)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+};
+
 export function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop, onTap = null }) {
   const root = element('div', 'ws-recap');
-  const W = 232;
-  const H = 224;
-  const GAP = 16;
+  const { width: W, height: H, gap: GAP } = RECAP_ROW;
   const left0 = Math.round((1560 - (items.length * W + (items.length - 1) * GAP)) / 2);
   const box = (index) => ({ left: left0 + index * (W + GAP), top, width: W, height: H });
   const cards = items.map((item, index) => {
@@ -895,15 +1106,11 @@ export function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop,
     card.disabled = true;
     card.dataset.kind = item.tone;
     card.setAttribute('aria-label', `${item.name}. ${item.text}`);
-    // The figure and its name: the rule itself is said, and written on the bridge, so the card keeps the room for
-    // a big figure.
-    const figure = buildTriangleFigure(item.spec, {
-      width: W - 44, height: 144, pad: 2, labels: item.labels, ticks: item.labels === 'sides', arcs: item.labels === 'angles',
-      square: true, stroke: 4, labelSize: 19, radius: 24,
-    });
+    // The kind's example triangle and its name (the rule is on the big card while it is explained).
+    const figure = itemFigure(item, { width: W - 40, height: 128, pad: 2 }, { stroke: 4, labelSize: 18, radius: 22 });
     figure.svg.classList.add('ws-recap-card__figure');
-    const name = element('span', 'ws-tag ws-recap-card__name', `<i class="ws-recap-card__swatch"></i>${escapeHtml(item.name)}`);
-    card.append(figure.svg, name);
+    card.append(figure.svg);
+    card.insertAdjacentHTML('beforeend', kindPlateHtml(item, 'ws-recap-card__name'));
     place(card, box(index));
     card.hidden = true;
     card.addEventListener('click', () => { if (!card.disabled) { squashCard(card); onTap?.(index); } });
@@ -912,31 +1119,133 @@ export function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop,
   });
   const squashCard = (card) => playClassAnimation(card, 'is-tapped', 300);
   overlayEl.appendChild(root);
+
+  /**
+   * Kind i in focus. The sheet blurs (the narration strip stays clear above it, with the rule) and its card comes up
+   * big in the middle: popping up there, or out of its place in the row (`fromRow`). Returns its steps:
+   *   showName() / showRule({ audio }) the name on the card, then the triangle's marks and values one by one;
+   *   jump(points) the triangle leaps out of the card in an arc, taking the shape of `points` (its place on the plan,
+   *   overlay px) as it goes, and sets there as the blur clears; toSlot() the card goes to its place in the row;
+   *   dispose() ends it at once (always safe).
+   */
+  function focus(i, { fromRow = false } = {}) {
+    const item = items[i];
+    const row = cards[i];
+    const layer = element('div', `ws-focus ws-recap-card--${item.tone}`, `<span class="ws-focus__scrim"></span>
+      <div class="ws-focus__pane">
+        <div class="ws-focus__card">
+          ${kindPlateHtml(item, 'ws-focus__name')}
+        </div>
+      </div>`);
+    const pane = layer.querySelector('.ws-focus__pane');
+    const cardEl = place(layer.querySelector('.ws-focus__card'), FOCUS.card);
+    const nameEl = layer.querySelector('.ws-focus__name');
+    nameEl.style.top = `${FOCUS.nameTop}px`;
+    // As big as the card allows (no size cap): the diagram is the point of the card in focus.
+    const figure = itemFigure(item, { width: FOCUS.figure.width, height: FOCUS.figure.height, pad: 10, maxScale: Infinity }, { stroke: 8, labelSize: 36, radius: 56 });
+    figure.svg.classList.add('ws-focus__figure');
+    place(figure.svg, FOCUS.figure);
+    // The triangle is a solid piece in its kind's colour (as its panels on the plan), so it can be lifted out whole.
+    const pointsOf = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    figure.svg.prepend(svgEl('polygon', { class: 'ws-focus__fill', points: pointsOf(figure.vertices) }));
+    const marks = [...figure.svg.querySelectorAll('.ws-figure__marks > *, .ws-figure__tick')];
+    const values = [...figure.svg.querySelectorAll('.ws-figure__label')];
+    [...marks, ...values].forEach((el) => el.classList.add('ws-note-part'));
+    pane.appendChild(figure.svg);
+    overlayEl.appendChild(layer);
+    if (fromRow) row.classList.add('is-away');
+    let disposed = false;
+    let slotting = null;
+    let flyer = null;                                      // the piece in flight (on the overlay)
+    const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
+    /** The card shrinks away to its place in the row (begun as the triangle leaves it, so the plan is in view when it lands). */
+    const toRow = () => {
+      if (!slotting) {
+        layer.classList.add('is-closing');
+        slotting = reduced() ? Promise.resolve() : pane.animate([{ transform: 'none' }, { transform: boxToBox(box(i), FOCUS.card) }],
+          { duration: 640, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' }).finished.catch(() => {});
+      }
+      return slotting;
+    };
+
+    let opened = Promise.resolve();
+    requestAnimationFrame(() => layer.classList.add('is-open'));          // the blur fades in (CSS)
+    if (!reduced()) {
+      const start = fromRow ? { transform: boxToBox(box(i), FOCUS.card), opacity: 1 } : { transform: 'translate(780px, 330px) scale(0.55) translate(-780px, -330px)', opacity: 0 };
+      opened = pane.animate([start, { transform: 'none', opacity: 1 }], { duration: fromRow ? 560 : 520, easing: 'cubic-bezier(0.3, 1.25, 0.5, 1)' }).finished.catch(() => {});
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      layer.remove();
+      if (flyer && !flyer.getAnimations().length) { flyer.remove(); flyer = null; }   // cut short mid-flight
+      row.hidden = false;
+      row.classList.remove('is-away');
+      row.classList.add('is-collected');
+    }
+    return {
+      opened,
+      showName() { nameEl.classList.add('is-shown'); },
+      async showRule({ audio, gapMs = 260 } = {}) {
+        marks.forEach((el) => el.classList.add('is-shown'));
+        for (const el of values) {
+          if (disposed) return;
+          el.classList.add('is-shown');
+          audio?.play('bloop');
+          await wait(gapMs);
+        }
+      },
+      async jump(points) {
+        layer.classList.add('is-jumping');                 // the blur clears; the marks, values and rule fade (CSS)
+        if (reduced() || disposed) return;
+        // The piece that flies: the card's triangle, on the overlay; each corner goes to its partner on the plan.
+        const from = figure.vertices.map(([x, y]) => [x + FOCUS.figure.left, y + FOCUS.figure.top]);
+        const to = pairCorners(from, points);
+        // On the overlay itself, not in the focus layer: it outlives the card's trip to the row and fades on its panel.
+        flyer = svgEl('svg', { class: `ws-focus__flyer ws-recap-card--${item.tone}`, viewBox: '0 0 1560 640', 'aria-hidden': 'true' });
+        flyer.dataset.kind = item.tone;
+        const piece = svgEl('polygon', { class: 'ws-focus__piece', points: pointsOf(from) });
+        flyer.appendChild(piece);
+        overlayEl.appendChild(flyer);
+        await wait(180);                                   // its values fade off first
+        // The coloured piece lifts out of the drawing: the card keeps its outline and its name, so what goes to the
+        // row reads as that kind's card, not an empty frame.
+        figure.svg.querySelector('.ws-focus__fill').style.visibility = 'hidden';
+        toRow();                                           // the card heads for the row as the triangle heads for the plan
+        const ms = 900;
+        const t0 = performance.now();
+        await new Promise((resolve) => {
+          const step = (now) => {
+            if (disposed) { resolve(); return; }
+            const t = Math.min(1, (now - t0) / ms);
+            const e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+            const lift = 150 * Math.sin(Math.PI * t);       // up out of the card, over and down onto its place
+            piece.setAttribute('points', pointsOf(from.map((p, k) => [p[0] + (to[k][0] - p[0]) * e, p[1] + (to[k][1] - p[1]) * e - lift])));
+            if (t < 1) requestAnimationFrame(step); else resolve();
+          };
+          requestAnimationFrame(step);
+        });
+        // Set: it gives way to the plan's own triangle, lit beneath it.
+        const leaving = flyer;
+        leaving.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, delay: 140, fill: 'forwards' }).finished
+          .catch(() => {}).then(() => { leaving.remove(); if (flyer === leaving) flyer = null; });
+      },
+      async toSlot() {
+        if (disposed) return;
+        await toRow();
+        dispose();
+        playClassAnimation(row, 'is-landed', 420);
+      },
+      dispose,
+    };
+  }
+
   return {
     element: root,
     cards,
-    /**
-     * Card i is made at `from` (overlay px, the middle of its triangle on the bridge) and flies in an arc down into
-     * its slot; resolves as it lands.
-     */
-    async collect(i, from) {
-      const card = cards[i];
-      const b = box(i);
-      card.hidden = false;
-      card.classList.add('is-collected');
-      if (reduced()) return;
-      const dx = from[0] - (b.left + W / 2);
-      const dy = from[1] - (b.top + H / 2);
-      const anim = card.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 },
-        { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 1, offset: 0.2 },
-        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(0.8) rotate(-4deg)`, opacity: 1, offset: 0.6 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 760, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
-      await anim.finished.catch(() => {});
-      playClassAnimation(card, 'is-landed', 420);
-    },
-    /** Every card in its slot at once (the handoff entered on its own). */
+    focus,
+    /** Every card in its place at once (the handoff entered on its own). */
     collectAll() { cards.forEach((c) => { c.hidden = false; c.classList.add('is-collected'); }); },
     /** Card i takes the focus (the others step back). */
     light(i) {
@@ -948,13 +1257,6 @@ export function createRecapBoard({ overlayEl, items, top = BRIDGE_PLAN.cardsTop,
     async hop() {
       cards.forEach((c, k) => setTimeout(() => playClassAnimation(c, 'is-hop', 520), reduced() ? 0 : k * 90));
       await new Promise((r) => setTimeout(r, reduced() ? 0 : cards.length * 90 + 520));
-    },
-    /** The row moves up to y `to` (the handoff makes room for its call to action). */
-    async moveTo(to, { ms = 700 } = {}) {
-      root.style.transition = reduced() || !ms ? 'none' : `transform ${ms}ms cubic-bezier(0.3, 0.9, 0.3, 1)`;
-      root.style.transform = `translateY(${to - top}px)`;
-      await new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
-      root.style.transition = '';
     },
     /** Cards can be tapped to see their explanation again. */
     setTappable(on) { root.classList.toggle('is-tappable', on); cards.forEach((c) => { c.disabled = !on; }); },

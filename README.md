@@ -32,7 +32,7 @@ Run `python3 tools/qa/builder_animation.py` for animation-state and reduced-moti
 
 ## Flow (from the PDF)
 
-Title (BRIDGE BUILDER, round ▶ Start) → G0.1 Meet the Builder → G0.2 Your Help Is Needed → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! celebration → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read.
+Title (BRIDGE BUILDER, ▶ Play) → the opening on site (I01–I04, bug sheet L-01) → the Triangle Workshop lesson (I05 on the blueprint, then L01 … SUMMARY, once) → "Build the bridge" → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! / Great work, Engineer! in the side view, a car crossing, light confetti → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read. The place is saved (lesson screen or crane task): after a reload, Play carries on there (L-02).
 
 | Level | Instruction (PDF wording) | Frames offered | Correct | What gets built (PDF page) |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ The play-through drives the real controls: wrong answers first, a full collapse,
 
 Set `DEBUG_MODE = true` in `js/config.js` for a live state overlay and `window.__bridgeGame`. URL options: `?vo=0` turns narration off; `?vorate=2` plays it faster.
 
-**Developer mode: `?dev=1`.** Players never see it. A panel at the foot of the stage jumps to any screen (Title, story, Hook, Triangle Workshop, How to play), to any of the six tasks (the tasks before it are built at once) or to the Ending; ◀ / ▶ step one task. "Skip to end" builds the whole bridge and plays the ending, and the Triangle Workshop shows its screen list (as `?debug=1`). `?dev=1&start=gameplay&task=4` opens task 4 right after Play.
+**Developer mode: `?dev=1`.** Players never see it. A panel at the foot of the stage jumps to any screen (Title, Opening, Triangle Workshop, How to play), to any of the six tasks (the tasks before it are built at once) or to the Ending; ◀ / ▶ step one task. "Skip to end" builds the whole bridge and plays the ending, and the Triangle Workshop shows its screen list (as `?debug=1`). `?dev=1&start=gameplay&task=4` opens task 4 right after Play.
 
 ## Structure
 
@@ -77,7 +77,7 @@ styles/               tokens, base, layout, components, gameplay, animations, re
 js/app.js             boot: preload, wire modules, register screens
 js/core/              game state, loop, motion helpers, camera, input, audio (synthesised SFX), voice (narration), screens
 js/gameplay/          crane (state machine), claw, triangles, placement, bridge, level engine, builder, environment, FX
-js/screens/           title, story (G0.1, G0.2), how-to-play, gameplay, completion
+js/screens/           title, intro (the opening), learning, how-to-play, gameplay, completion
 js/data/              copy (PDF text), levels, triangles (measured sprites), triangle geometry, bridge geometry, layout, vo-lines
 tools/                build.py (bundle), build_dist.py (compressed production build), qa/ (play-through, cross-device screenshots), vo/ (narration recorder + script)
 assets/               images (see docs/ASSETS.md), audio/vo (narration clips)

@@ -10,18 +10,6 @@ export const COPY = Object.freeze({
     start: 'Start',
   },
   screens: {
-    meetBuilder: {
-      code: 'G0.1',
-      title: 'Meet the Builder',
-      line: "I have all these triangular frames, but I can't remember which ones go where!",
-      cta: 'Next',
-    },
-    helpNeeded: {
-      code: 'G0.2',
-      title: 'Your Help Is Needed',
-      line: 'Can you help me choose the right frames?',
-      cta: 'Next',
-    },
     howToPlay: {
       code: 'G0.3',
       title: 'How to Play',
@@ -43,20 +31,62 @@ export const COPY = Object.freeze({
     title: 'CRANE CONTROLS',
     pick: 'PICK',
     drop: 'DROP',
+    /** What a screen reader says for each control: the keys by what they do to the hook, the action by its state. */
+    aria: {
+      region: 'Crane controls',
+      pad: 'Move the hook',
+      up: 'Raise the hook',
+      down: 'Lower the hook',
+      left: 'Move the hook left',
+      right: 'Move the hook right',
+      pick: 'Pick up the frame under the hook',
+      pickOff: 'Pick up a frame: first move the hook over a frame and lower it',
+      drop: 'Drop the frame here',
+      dropReady: 'Drop the frame on the glowing spot',
+      keyboard: 'Keyboard: the arrow keys or W, A, S, D move the hook. Space picks up or drops.',
+    },
   },
+  /** One short line for the step the learner is on. It appears on the task strip only when they have stayed on a
+   *  step for a while, or pressed the action button before it could do anything. */
   hints: {
-    moveToFrame: 'Move the crane over a frame.',
-    pressPick: 'Press PICK to lift this frame.',
-    carryToMark: 'Carry the frame to the glowing spot on the bridge.',
-    pressDrop: 'Press DROP to place it.',
-    returnFrame: 'Press DROP to put the frame back.',
-    building: 'The crew is building…',
-    collapsing: 'Hold on…',
-    rebuild: "Let's rebuild from the start.",
+    position: 'Move the hook over a frame.',
+    lower: 'Lower the hook onto the frame.',
+    raise: 'Raise the hook above the frame.',
+    pick: 'Press PICK to lift this frame.',
+    align: 'Move the frame over the glowing spot.',
+    lowerFrame: 'Lower the frame onto the deck.',
+    drop: 'Press DROP to place the frame.',
+    missed: 'That was not on the spot. Line the frame up with the glowing spot, then press DROP.',
   },
   feedback: {
     correct: 'Great choice!',
     incorrect: 'That frame does not fit.',
+    /** Why a frame is not the one asked for, from its own measurements: what this frame shows (by its kind)… */
+    observe: {
+      equilateral: ([a]) => `All three sides are ${a}.`,
+      isosceles: (labels) => {
+        const equal = labels.find((label, i) => labels.indexOf(label) !== i);
+        const other = labels.find((label) => label !== equal);
+        return `Two sides are ${equal} and one is ${other}.`;
+      },
+      scalene: ([a, b, c]) => `The sides are ${a}, ${b} and ${c}: all different.`,
+      acute: ([a, b, c]) => `The angles are ${a}, ${b} and ${c}: all smaller than 90°.`,
+      right: () => 'This triangle has a 90° angle.',
+      obtuse: (labels) => `This triangle has an angle of ${labels.reduce((big, label) => (parseFloat(label) > parseFloat(big) ? label : big))}: greater than 90°.`,
+    },
+    /** …and what the task needs (by the kind it asks for). */
+    need: {
+      isosceles: 'We need exactly two equal sides.',
+      equilateral: 'We need three equal sides.',
+      scalene: 'We need three different sides.',
+      acute: 'We need every angle smaller than 90°.',
+      right: 'We need one 90° angle.',
+      obtuse: 'We need one angle greater than 90°.',
+    },
+  },
+  frames: {
+    /** A frame's accessible description: its place in the row and the measurements written on it. */
+    describe: (number, evidence) => `Frame ${number}: ${evidence.property === 'sides' ? 'sides' : 'angles'} ${evidence.labels.slice(0, 2).join(', ')} and ${evidence.labels[2]}`,
   },
   progress: (current, total) => `Task ${current} of ${total}`,
 });

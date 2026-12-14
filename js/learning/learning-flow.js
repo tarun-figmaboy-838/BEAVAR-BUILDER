@@ -53,7 +53,7 @@ const COLUMN = Object.freeze({ left: 960, top: 96 });   // the answers / tags co
 const SIDE_ORDER = [0, 2, 1];              // left, right, bottom
 const CORNER_ORDER = [0, 2, 1];            // top, right, left: clockwise
 const FAIL_LIMIT = 3;                      // the third completed wrong try brings the help
-const DRAG_FAIL_LIMIT = 2;                 // a drag: the second miss brings the worked answer, shown and explained
+const DRAG_FAIL_LIMIT = FAIL_LIMIT;        // a drag too: the third real miss brings the worked answer, shown and explained (L-04)
 /** The word of a drag's explanation on which its reason lights up (the equal lengths, the corner). */
 const EXPLAIN_CUE = Object.freeze({ isosceles: 'same length', equilateral: 'same length', right: 'square corner', obtuse: 'wider' });
 /** A shape that meets each drag goal, if the help cannot find a nearby one (never expected). */
@@ -90,7 +90,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   let current = null;
   let state = 'ENTERING';
   let feedbackState = 'ready';
-  let prepared = null;           // how the screen got its triangle: 'kept', 'morphed' (too small to keep), 'new' (QA)
+  let prepared = null;           // how the screen got its triangle: 'kept' (the same one) or 'new' (QA)
   let live = {};                             // widgets of the running screen, for the QA hooks
   let dock = null;                           // the answer tags that carry over L19 → L22
   let plan = null;                           // the recap's bridge plan and its cards, kept by the handoff
@@ -258,25 +258,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       return want.every((v, i) => Math.abs(v - have[i]) <= Math.max(2, v * 0.02));
     };
     const keepable = screen.keep && shown && (screen.requires ? classificationOf(screen.requires) === screen.requires : sameShape());
-    if (keepable && screen.kind === 'drag' && screen.goal) {
-      // A kept shape far from the goal (a flat isosceles under an equilateral apex) would need the camera so far out
-      // that the shape sits small at the foot of an empty sheet: it eases into the screen's own start shape instead,
-      // framed big (user: "shape look very small").
-      const shapeK = cameraFor(room, canvas.points, screen).k;
-      const goalK = cameraFor(room, framed(screen, canvas.points), screen).k;
-      if (goalK < shapeK * 0.8) {
-        prepared = 'morphed';
-        const pts = layoutFromSpec(screen.triangle, { ...WORLD_CENTRE, pxPerCm: canvas.pxPerCm });
-        canvas.setVisible(startVisibility(screen), { merge: false });
-        await Promise.all([
-          canvas.morphTo(pts, { duration: 950, signal: signal() }),
-          canvas.moveCamera(cameraFor(room, framed(screen, pts), screen), { duration: 950, signal: signal() }),
-        ]);
-        return;
-      }
-    }
     if (keepable) {
-      // The same triangle: only the camera moves to frame it for this screen.
+      // The same triangle, never reshaped (bug sheet L-03: L08's 5 / 5 / 6 cm stayed 5 / 5 / 6 into L09, where a
+      // fallback once eased it into 5 / 5 / 5.3): only the camera moves, framing it and where its goal lies.
       prepared = 'kept';
       canvas.setVisible(startVisibility(screen), { merge: false });
       await canvas.moveCamera(cameraFor(room, framed(screen, canvas.points), screen), { duration: 950, signal: signal() });
@@ -457,11 +441,12 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     canvas.clearFigures();
   }
 
-  /* ---------- Drags: attempts, feedback, the worked answer after two ---------- */
+  /* ---------- Drags: attempts, feedback, the worked answer after three ---------- */
   /**
-   * One drag task. A completed release that misses the goal counts as a try; the first is spoken to (what to look
-   * at) and the way is shown again; the second brings "Let me show you.": the help moves the corner, then the drag
-   * screen explains why it works. Returns { assisted, attempts, index } (index: the corner that was moved).
+   * One drag task. A completed release that moved a corner and misses the goal counts as a try (a tap, or a gesture
+   * the device cancelled, does not); each miss is spoken to (what to look at) and the way is shown again; the third
+   * brings "Let me show you.": the help moves the corner, then the drag screen explains why it works (bug sheet L-04:
+   * three tries, as every other task). Returns { assisted, attempts, index } (index: the corner that was moved).
    */
   async function dragTask(screen) {
     const goal = screen.goal;
@@ -482,7 +467,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         canvas.setDrag({
           enabled: true, goal, bounds: DRAG_BOUNDS, silentSnaps: Boolean(screen.silentSnaps),
           onPick: () => { setFeedback('interacting'); },
-          onRelease: (m, info) => { if (info.moved || info.goalMet) resolveRelease(info); },
+          onRelease: (m, info) => { if (!info.cancelled && (info.moved || info.goalMet)) resolveRelease(info); },
         });
         const info = await withSignal(released, signal());
         canvas.setDrag({ enabled: false });
@@ -823,7 +808,8 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       await settle(screen.narration);
     },
 
-    /** CFU01: every triangle on the bench, three trays below; a wrong tray is spoken to; help after three. */
+    /** CFU01: one deck of triangle cards, swiped one by one into three trays below (two cards each); a wrong tray
+     *  is spoken to; help after three misses on a card. */
     async sort(screen) {
       setState('DEMONSTRATING');
       const misses = new Map();
@@ -858,9 +844,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       });
       live.sorter = sorter;
       sorter.setEnabled(false);
-      // The deal first: a soft card-flick per card as each lands (ws-deal, 120 ms apart); then the question is asked
-      // over the dealt cards; then they can be sorted.
-      screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 120));
+      // The deal first: a soft card-flick per card as each lands on the deck (ws-deck-deal, 110 ms apart); then the
+      // question is asked over the deck; then the cards can be swiped.
+      screen.cards.forEach((_, i) => setTimeout(() => audio.play('pop', { pitch: 2 ** ((2 * i) / 12) }), reduced() ? 0 : 380 + i * 110));
       await withSignal(sorter.entered, signal());
       await narrate(screen.narration);
       setState('INTERACTING');
@@ -1142,39 +1128,21 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     },
 
     /**
-     * What we learned, built into the bridge plan, kind by kind: on the spoken name the bridge's triangles of that
-     * kind are pencilled in; on the rule they light in its colour and the reason is written on one of them, where it
-     * stands in the bridge (its lengths in metres, or its angles). Once said, the kind's card is made on that triangle
-     * and flies down into its slot in the row. On the closing line the rest of the frame is drawn and on "both" the
-     * row hops. Plan and cards stay for the handoff, where the cards can be tapped to see an explanation again.
+     * What we learned, kind by kind, each in focus: the sheet blurs and the kind's card stands big in the middle with
+     * its example triangle; the name and rule are said and written on the card, the triangle's marks and values
+     * appearing one by one; then the triangle jumps out of the card, takes the shape of the kind's triangle in the
+     * bridge plan below as it flies and sets there (the kind's other triangles are pencilled in and all light), and the card goes to its place in the row
+     * at the top. On the closing line the rest of the frame is drawn and on "both" the row hops. Plan and cards stay
+     * for the handoff, where the cards can be tapped to see an explanation again.
      */
     async recap(screen) {
       setState('DEMONSTRATING');
       const view = recapView(screen.items);
       plan = view;
       await narrate(screen.narration);
-      for (const [i, item] of screen.items.entries()) {
-        let building = Promise.resolve();
-        const note = view.bridge.explain(item.tone);
-        await narrate(`${item.name}. ${item.text}`, { cues: [
-          { phrase: item.name, run: () => { building = view.bridge.drawKind(item.tone, { audio }); } },
-          { phrase: item.text.split(' ')[0], run: () => {
-            building = building.then(() => {
-              view.bridge.focus(item.tone);
-              return note.reveal({ audio });
-            });
-          } },
-        ] });
-        await withSignal(building, signal());
-        await pause(450);
-        // Collected: the card is made on the triangle and flies down into its slot.
-        note.fade();
-        audio.play('whoosh');
-        await withSignal(view.recap.collect(i, view.bridge.pointOf(item.tone)), signal());
-        audio.play('pop');
-        audio.play('chime', { pitch: 2 ** ((2 * i) / 12) });
-        burstOn(board.overlayEl, view.recap.cards[i], { count: 12, spread: 110 });
-        await pause(200);
+      for (const i of screen.items.keys()) {
+        await explainKind(view, i);
+        await pause(250);
       }
       view.bridge.focus(null);
       await narrate(screen.closing, { cues: [
@@ -1198,14 +1166,12 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         view.bridge.focus(null);
         view.recap.unlight();
         drawing = view.bridge.drawRest({ audio, ms: 110 });      // a recap left early: its frame is completed first
-        // Room for the call to action: the plan eases a little smaller and the cards move up under it.
-        view.bridge.setScale(BRIDGE_PLAN.roomy.scale);
-        view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop);
+        // Room for the call to action at the foot: the plan eases a little smaller, up under the cards.
+        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { top: BRIDGE_PLAN.roomy.top });
       } else {
         view = recapView(LEARNING_SCREENS.find((s) => s.kind === 'recap').items);
         view.recap.collectAll();
-        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { ms: 0 });
-        view.recap.moveTo(BRIDGE_PLAN.roomy.cardsTop, { ms: 0 });
+        view.bridge.setScale(BRIDGE_PLAN.roomy.scale, { top: BRIDGE_PLAN.roomy.top, ms: 0 });
         drawing = view.bridge.draw({ audio, perMemberMs: 110 });
       }
       await narrate(first, { focus: 'triangle frames' });
@@ -1231,32 +1197,71 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     },
   };
 
-  /** The recap's plan and its row of cards (a tapped card says its kind again on the bridge). */
+  /** The recap's plan and its row of cards (a tapped card explains its kind again, in focus). */
   function recapView(items) {
     const bridge = createBridgeDrawing({ overlayEl: board.overlayEl });
-    const view = { bridge, items, recap: null };
+    const view = { bridge, items, recap: null, replaying: false };
     view.recap = createRecapBoard({ overlayEl: board.overlayEl, items, onTap: (i) => replayKind(view, i) });
     live.bridge = bridge;
     live.recap = view.recap;
     return view;
   }
-  /** A collected card tapped: its kind lights on the bridge, the reason is written on its triangle and said again. */
-  async function replayKind(view, i) {
-    const mine = ++replays;
+  /**
+   * One kind in focus (see recap). `again`: a collected card tapped: it comes out of its place in the row, the line is
+   * said without changing the screen's state (the handoff keeps waiting for its call to action), and its triangle
+   * jumps back onto the plan, which already has it.
+   */
+  async function explainKind(view, i, { again = false } = {}) {
     const item = view.items[i];
+    const sig = signal();
+    const line = `${item.name}. ${item.text}`;
+    const cues = [];
+    let explaining = Promise.resolve();
+    // The rule is said and written in the narration strip, clear above the blur; the card holds the triangle.
+    const card = view.recap.focus(i, { fromRow: again });
+    cues.push({ phrase: item.name, run: () => card.showName() });
+    cues.push({ phrase: item.text.split(' ')[0], run: () => { explaining = card.showRule({ audio }); } });
+    try {
+      audio.play('whoosh');
+      await withSignal(card.opened, sig);
+      if (again) await withSignal(board.narrate(line, { cues, focus: item.name }).finished, sig);
+      else await narrate(line, { cues, focus: item.name });
+      await withSignal(explaining, sig);
+      await pause(again ? 700 : 550);
+      audio.play('whoosh');
+      await withSignal(card.jump(view.bridge.panel(item.tone).points), sig);
+      // Set in its place: a stamp, the kind lights on the plan, a pop of confetti there.
+      audio.play('stamp');
+      audio.play('chime', { pitch: 2 ** ((2 * i) / 12) });
+      view.bridge.focus(item.tone);
+      burst(board.overlayEl, view.bridge.pointOf(item.tone), { count: 14, spread: 110 });
+      const building = again ? Promise.resolve() : view.bridge.landKind(item.tone, { audio });
+      await withSignal(card.toSlot(), sig);
+      audio.play('pop');
+      await withSignal(building, sig);
+    } finally {
+      card.dispose();
+    }
+  }
+  /** A collected card tapped (the handoff): its kind explained again, in focus. */
+  async function replayKind(view, i) {
+    if (view.replaying) return;
+    view.replaying = true;
     const back = board.narrationText;
     audio.play('uiTap');
-    view.recap.light(i);
-    view.bridge.focus(item.tone);
-    const note = view.bridge.explain(item.tone);
-    const line = board.narrate(`${item.name}. ${item.text}`, { cues: [{ phrase: item.text.split(' ')[0], run: () => { note.reveal({ audio }); } }] });
-    await line.finished.catch(() => {});
-    await wait(reduced() ? 0 : 1400);
-    if (mine !== replays) return;
-    note.fade();
-    view.recap.unlight();
-    view.bridge.focus(null);
-    board.showText(back);
+    view.recap.setTappable(false);
+    try {
+      await explainKind(view, i, { again: true });
+    } catch (error) {
+      if (!isAbortError(error)) console.error('[learning] recap replay', error);
+    } finally {
+      view.replaying = false;
+      if (!stopped && view.bridge.element.isConnected) {
+        view.bridge.focus(null);
+        view.recap.setTappable(true);
+        board.showText(back);
+      }
+    }
   }
 
   /** The tags of L19 → L22: kept across the screens; a debug jump into the middle makes the ones already answered. */

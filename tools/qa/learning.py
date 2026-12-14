@@ -1,14 +1,16 @@
 """Automated play-through of the Triangle Workshop (the learning section) with real mouse input.
 
 Run:  python3 tools/qa/learning.py [output-dir] [STOP_AT=screen-id]
-Opens the game, presses Play, watches the hook, then plays every lesson screen with real mouse input:
+Opens the game, presses Play, watches the opening (I01-I05), then plays every lesson screen with real mouse input:
   questions and classifiers: a wrong answer first (spoken feedback, the option stays out), then the right one;
-  drags: L07 and CFU04 fail twice on purpose (the worked answer: the help moves a corner and explains; marked helped),
+  drags: L07 and CFU04 fail three times on purpose (the worked answer: the help moves a corner and explains; marked
+         helped); on L07 a gesture the device cancels first (not counted, the corner goes back),
          L09 fails once then succeeds (praise, not helped), L15 gets a wild drag off the board first;
   the sort: a wrong tray, a tap-then-tap placement and drags; the multi-select: a wrong set and an incomplete set;
   the labelling board: a wrong triangle first; the handoff: the call to action into the game.
 Checks the one-geometry rule (a kept triangle never changes between screens; the camera may), the attempt
 records, overlapping UI and design rules at every screenshot, resizes mid-lesson, and fails on any console error.
+After the lesson: no Learn again, the D key does nothing for a learner, and a reload carries on at the saved screen.
 Screenshots go to test-results/learning/.
 """
 import json
@@ -26,7 +28,8 @@ OUT = sys.argv[1] if len(sys.argv) > 1 and "=" not in sys.argv[1] else os.path.j
 STOP_AT = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("STOP_AT=")), None)
 os.makedirs(OUT, exist_ok=True)
 PORT, DEBUG_PORT = 8795, 9339
-GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&start=learning&qa=1"
+GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&qa=1"
+PROGRESS_KEY = "bridge-builder.progress.v1"
 
 # The answer keys, typed in again here so the content map is checked against a second source.
 CORRECT = {
@@ -34,7 +37,7 @@ CORRECT = {
     "CFU05": ["Scalene", "Obtuse-Angled"],
 }
 WRONG = {"L05": "Two sides are equal", "L12": "One angle is right angle", "L19": "Scalene", "L20": "Acute-Angled", "CFU05": "Isosceles"}
-SORT_ANSWERS = {"A": "isosceles", "B": "scalene", "C": "equilateral", "D": "isosceles"}
+SORT_ANSWERS = {"A": "isosceles", "B": "scalene", "C": "equilateral", "D": "isosceles", "E": "scalene", "F": "equilateral"}
 MULTI_CORRECT = ["A", "D"]
 LABEL_ANSWERS = {"scalene": "P", "right": "P", "isosceles": "Q", "obtuse": "Q"}
 TEACH_KINDS = {"draw", "count", "types", "measureSides", "bridgeAngles", "measureAngles", "compare90", "discover", "recall", "dualTags", "recap"}
@@ -44,8 +47,8 @@ def _arg_set(name, default):
     return default if raw is None else {x for x in raw.split(",") if x}
 
 
-FAIL_THREE = _arg_set("FAIL_THREE", {"L07", "CFU04"})   # drags missed until the help takes over (two misses)
-DRAG_HELP_AFTER = 2
+FAIL_THREE = _arg_set("FAIL_THREE", {"L07", "CFU04"})   # drags missed until the help takes over (three misses)
+DRAG_HELP_AFTER = 3
 FAIL_ONCE = _arg_set("FAIL_ONCE", {"L09"})              # one wrong drag, then the learner's own success
 # The same triangle carries over between these screens: its corners must not change (the camera may move).
 KEEP_PAIRS = {("L03", "L04"), ("L04", "L05"), ("L05", "L06"), ("L06", "L07"), ("L08", "L09"), ("T01", "L11"), ("L11", "L12"), ("L12", "L13"), ("L13", "L14"), ("L14", "L15"), ("L19", "L20"), ("L20", "L21"), ("L21", "L22")}
@@ -87,7 +90,7 @@ OVERLAP_JS = """
   const isWrapper = (el) => { const r = el.getBoundingClientRect(); return ob && r.width > ob.width * 0.85 && r.height > ob.height * 0.85; };
   const leaves = (el) => (isWrapper(el) ? [...el.children].flatMap(leaves) : [el]);
   card.querySelectorAll('.ws-overlay > *').forEach((el) => {
-    if (el.matches('.ws-bridge, .ws-ghost, .ws-bit')) return;           // confetti pieces fly over everything
+    if (el.matches('.ws-bridge, .ws-ghost, .ws-bit, .ws-focus')) return;   // confetti flies over everything; the focus card stands over a blurred sheet
     leaves(el).forEach((x) => {
       if (!visible(x) || x.matches('.ws-ghost')) return;
       const b = x.getBoundingClientRect();
@@ -100,6 +103,8 @@ OVERLAP_JS = """
     if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
     const sorted = (x, y) => x.el.matches('.ws-sort-card.is-sorted') && y.el.matches('.ws-tray');      // a sorted card sits in its tray
     if (sorted(a, b) || sorted(b, a)) continue;
+    const deck = (x) => x.el.matches('.ws-sort-card:not(.is-sorted)');                                  // the deck is a stack by design
+    if (deck(a) && deck(b)) continue;
     if (a.el.matches('.ws-sort-card.is-dragging, .ws-tag.is-dragging') || b.el.matches('.ws-sort-card.is-dragging, .ws-tag.is-dragging')) continue;
     const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     if (w > 4 && h > 4) hits.push(`${a.tag}"${a.text}" x ${b.tag}"${b.text}" ${Math.round(w)}x${Math.round(h)}px`);
@@ -302,6 +307,23 @@ def play_drag(lesson, state):
         m = after["measured"]
         check(min(m["cm"]) > 1.0 and min(m["deg"]) > 9, f"{sid}: a wild drag off the board leaves a usable triangle (sides {[round(v, 1) for v in m['cm']]} cm, angles {[round(v) for v in m['deg']]}°)")
         lesson.wait(lambda s: s["state"] == "INTERACTING", 30, f"{sid} interactive again after a counted miss")
+    if sid == "L07":
+        # A gesture the device breaks off (pointercancel) is not a try (L-04): nothing counted, the corner goes back.
+        lesson.wait(lambda s: s["state"] == "INTERACTING", 30, f"{sid} ready for a cancelled gesture")
+        before = lesson.state()
+        miss = page.evaluate("window.__learning.missTarget(0)", await_promise=False)
+        page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": miss["from"]["x"], "y": miss["from"]["y"], "button": "none"})
+        page.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": miss["from"]["x"], "y": miss["from"]["y"], "button": "left", "clickCount": 1})
+        for i in range(1, 9):
+            page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": miss["from"]["x"] + (miss["to"]["x"] - miss["from"]["x"]) * i / 8, "y": miss["from"]["y"] + (miss["to"]["y"] - miss["from"]["y"]) * i / 8, "button": "left", "buttons": 1})
+            page.pump(0.03)
+        page.evaluate("(() => { const g = document.querySelector('g.is-dragging'); g && g.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true })); })()", await_promise=False)
+        page.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": miss["to"]["x"], "y": miss["to"]["y"], "button": "left", "clickCount": 1})
+        page.pump(0.8)
+        after = lesson.state()
+        back = all(abs(before["points"][i][j] - after["points"][i][j]) < 0.01 for i in range(3) for j in range(2))
+        check(lesson.result(sid).get("attempts", 0) == before["results"].get(sid, {}).get("attempts", 0) and after["feedback"] != "incorrect" and back,
+              f"{sid}: a cancelled gesture is not a try and the corner goes back (attempts {lesson.result(sid).get('attempts', 0)}, feedback {after['feedback']})")
     prior = lesson.result(sid).get("attempts", 0)          # L15's wild drag is a real, counted try
     misses = max(0, (DRAG_HELP_AFTER if sid in FAIL_THREE else 1 if sid in FAIL_ONCE else 0) - prior)
     for n in range(misses):
@@ -315,12 +337,12 @@ def play_drag(lesson, state):
             st = lesson.state()
             check(st["tone"] in ("retry", None) and lesson.result(sid).get("attempts") == prior + 1, f"{sid}: a wrong drag is spoken to and counted (attempts {lesson.result(sid).get('attempts')})")
     if sid in FAIL_THREE:
-        helped = lesson.wait(lambda s: s["feedback"] == "assisted", 30, f"{sid} help after two tries")
+        helped = lesson.wait(lambda s: s["feedback"] == "assisted", 30, f"{sid} help after three tries")
         page.pump(1.2)
         lesson.shot(f"{sid}-help")
         done = lesson.wait(lambda s: s["state"] in ("NARRATING", "REINFORCING", "WAITING_FOR_INPUT", "TRANSITIONING") and s["feedback"] == "assisted" and s["results"].get(sid, {}).get("correct"), 40, f"{sid} helped result")
         r = done["results"][sid]
-        check(r.get("assisted") is True and r.get("attempts") == DRAG_HELP_AFTER, f"{sid}: the second miss brings the worked answer; recorded as helped after 2 tries ({r})")
+        check(r.get("assisted") is True and r.get("attempts") == DRAG_HELP_AFTER, f"{sid}: the third miss brings the worked answer; recorded as helped after 3 tries ({r})")
         lesson.wait(lambda s: "vertex" in (s.get("narration") or "") or s["id"] != sid, 30, f"{sid} the explanation")
         page.pump(1.6)
         lesson.shot(f"{sid}-explained")
@@ -379,8 +401,8 @@ def play(lesson):
                 st = lesson.wait(lambda s: s["state"] not in ("ENTERING",), 30, f"{sid} prepared")
                 a, b = last[prev]["points"], st["points"]
                 same = all(abs(a[i][j] - b[i][j]) < 0.01 for i in range(3) for j in range(2))
-                # A kept shape too small to frame on a drag screen eases into the screen's own start shape (L09).
-                check(same or st.get("prepared") == "morphed", f"{prev} -> {sid}: the same triangle carries over, corners unchanged (one geometry)")
+                # Never reshaped between screens, whatever the framing needs (L-03: L08 -> L09 kept 5 / 5 / 6).
+                check(same and st.get("prepared") == "kept", f"{prev} -> {sid}: the same triangle carries over, corners unchanged (one geometry; {st.get('prepared')})")
                 if (prev, sid) == ("L11", "L12"):
                     page.pump(1.2)
                     k1, k2 = last[prev]["camera"]["k"], lesson.state()["camera"]["k"]
@@ -420,14 +442,20 @@ def play(lesson):
                 lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-tri .ws-angle__query:not(.ws-hidden)').length === 3", await_promise=False), 60, "T01: a ? in each corner")
                 lesson.shot("T01-question-marks")
             if kind == "recap":
-                # Kind by kind: the reason is written on its triangle in the bridge plan, then its card flies into its slot.
-                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-bridge__note .ws-note-part.is-shown')", await_promise=False), 60, "RECAP: a reason written on the bridge")
-                page.pump(0.3)
-                lesson.shot("RECAP-explained-on-bridge")
+                # Kind by kind, in focus: the sheet blurs, the card stands big in the middle with its name plate and its
+                # triangle's values; the rule is said and written in the narration strip, clear over the blur; then the
+                # triangle sets on the bridge and the card goes to its place in the row.
+                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-focus .ws-focus__name.is-shown') && !!document.querySelector('.ws-focus .ws-note-part.is-shown')", await_promise=False), 60, "RECAP: a kind explained on its card, in focus")
+                check(page.evaluate("(() => { const n = document.querySelector('.ws-narration'); const plate = document.querySelector('.ws-focus .ws-focus__name'); return !!n && !n.hidden && !!plate && n.textContent.includes(plate.textContent.trim()); })()", await_promise=False), "RECAP: the rule is in the narration strip while the card is in focus")
+                page.pump(0.6)
+                lesson.shot("RECAP-explained-in-focus")
+                check(page.evaluate("(() => { const c = document.querySelector('.ws-focus__card').getBoundingClientRect(), o = document.querySelector('.ws-overlay').getBoundingClientRect(); return Math.abs((c.left + c.right) / 2 - (o.left + o.right) / 2) < 4; })()", await_promise=False), "RECAP: the card in focus stands in the middle")
+                lesson.wait(lambda s: page.evaluate("!!document.querySelector('.ws-bridge__panel.is-lit')", await_promise=False), 60, "RECAP: the triangle set on the bridge")
                 lesson.wait(lambda s: page.evaluate("document.querySelectorAll('.ws-recap-card.is-collected').length === 6", await_promise=False), 180, "RECAP: all six cards collected")
                 page.pump(0.8)
                 lesson.shot("RECAP-collected")
-                check(page.evaluate("document.querySelectorAll('.ws-recap-card:not([hidden])').length === 6", await_promise=False), "RECAP: six cards in the row under the bridge plan")
+                check(page.evaluate("document.querySelectorAll('.ws-recap-card:not([hidden])').length === 6", await_promise=False), "RECAP: six cards in the row over the bridge plan")
+                check(page.evaluate("(() => { const cards = [...document.querySelectorAll('.ws-recap-card')].map((c) => c.getBoundingClientRect().bottom); const b = document.querySelector('.ws-bridge__members').getBoundingClientRect(); return Math.max(...cards) < b.top; })()", await_promise=False), "RECAP: the bridge plan below the cards")
             check(page.evaluate("!document.querySelector('.guide, .ws-next, .workshop__header, .ws-reference')", await_promise=False), f"{sid}: no beaver, next button, header or reference card on the blueprint")
             final = lesson.wait(lambda s: s["state"] in ("REINFORCING", "TRANSITIONING") or s["id"] != sid, 120, f"{sid} read out")
             if final["id"] == sid:
@@ -554,18 +582,20 @@ def play(lesson):
             check(card is not None, "SUMMARY: the collected cards can be tapped")
             if card:
                 page.click(card["x"], card["y"])
-                lesson.wait(lambda s: "isosceles. two sides are equal" in (s.get("narration") or "").lower() and page.evaluate("!!document.querySelector('.ws-bridge__note .ws-figure__label.is-shown') && !!document.querySelector('.ws-recap-card--isosceles.is-lit')", await_promise=False), 30, "SUMMARY: the tapped card explained again")
+                lesson.wait(lambda s: "isosceles. two sides are equal" in (s.get("narration") or "").lower() and page.evaluate("!!document.querySelector('.ws-focus.ws-recap-card--isosceles .ws-figure__label.is-shown')", await_promise=False), 30, "SUMMARY: the tapped card explained again, in focus")
                 page.pump(0.6)
                 lesson.shot("SUMMARY-card-replay")
-                check(page.evaluate("[...document.querySelectorAll('.ws-bridge__note .ws-figure__label')].map((t) => t.textContent).sort().join(',') === '11 m,19 m,19 m'", await_promise=False), "SUMMARY: the isosceles panel's lengths on the bridge (19 m, 19 m, 11 m)")
+                check(page.evaluate("[...document.querySelectorAll('.ws-focus .ws-figure__label')].map((t) => t.textContent).sort().join(',') === '5 cm,5 cm,6 cm'", await_promise=False), "SUMMARY: the isosceles example's lengths on its card (5 cm, 5 cm, 6 cm)")
+                lesson.wait(lambda s: page.evaluate("!document.querySelector('.ws-focus')", await_promise=False), 30, "SUMMARY: the replay ends and the card is back in its place")
             lesson.click_button(lambda b: "build the bridge" in b["text"].lower(), "Build the bridge")
-            # The sheet stays open on the table; the crew's huddle comes back over it (the outro).
-            page.wait_for("!!document.querySelector('.ws-intro--outro')", timeout=20, label="the huddle comes back over the sheet")
-            page.pump(0.5)
-            lesson.shot("SUMMARY-outro")
-            page.wait_for("!!document.querySelector('.howto-card, .learning-replay')", timeout=60, label="the game (or the replay button) after the workshop")
+            # The sheet and the table fade and the site comes back: the crane's how-to-play in the game, the
+            # operator's closing line on its own. Never the lesson again (L-02).
+            page.wait_for("!!document.querySelector('.howto-card') || (document.querySelector('.speech-bubble__text .visually-hidden')?.textContent || '').includes('Great work')", timeout=60, label="the game (or the closing line) after the workshop")
             page.pump(1.2)
             lesson.shot("back-to-game")
+            check(page.evaluate("!document.querySelector('.learning-replay') && ![...document.querySelectorAll('button')].some((b) => /learn again/i.test(b.textContent))", await_promise=False), "L-02: no Learn again after the lesson")
+            saved = page.evaluate(f"localStorage.getItem('{PROGRESS_KEY}')", await_promise=False)
+            check(saved is None or json.loads(saved) == {"stage": "crane", "task": 0}, f"L-02: the lesson is done in the saved place ({saved})")
             check(page.evaluate("!document.querySelector('.workshop') && !document.querySelector('.learning-backdrop')", await_promise=False), "the blueprint and the worktable are gone once the scene resumes")
             check(page.evaluate("!!document.querySelector('#crane .builder:not([hidden])')", await_promise=False), "the beaver is back in the cab")
             after_lesson(lesson)
@@ -589,30 +619,36 @@ def after_lesson(lesson):
     page.pump(0.3)
     back = page.evaluate(mute, await_promise=False)
     check(before == "false" and toggled == "true" and back == "false", f"mute: the sound button mutes and unmutes ({before} -> {toggled} -> {back})")
-    if not page.evaluate("!!document.querySelector('.learning-replay')", await_promise=False):
-        print("  note: no replay button (the game took over); replay not tested here")
-        return
-    lesson.shot("replay-button")
-    page.click_selector(".learning-replay")
-    page.wait_for("!!document.querySelector('.workshop.is-up')", timeout=40, label="the blueprint again after Learn again")
-    lesson.wait(lambda s: s["id"] == "L01", 20, "replay starts at L01")
-    check(lesson.state()["id"] == "L01", "replay: Learn again runs the lesson from L01")
-    # The review panel: the D key opens it; the list jumps, Back and Next step one screen.
-    page.key("d", "KeyD")
-    page.wait_for("!!document.querySelector('.ws-debug')", timeout=10, label="the review panel (D key)")
-    page.evaluate("(() => { const s = document.querySelector('.ws-debug select'); s.value = 'L22'; s.dispatchEvent(new Event('change')); })()", await_promise=False)
-    lesson.wait(lambda s: s["id"] == "L22", 20, "jump to L22")
+    # Carrying on after a reload (L-02): a learner on L08 reloads and presses Play; the lesson opens on L08, no opening.
+    jump = GAME_URL + ("&" if "?" in GAME_URL else "?") + "start=learning&lesson=L08"
+    open_at(page, jump)
+    page.click_selector(".start-button")
+    lesson.wait(lambda s: s["id"] == "L08" and s["state"] in ("NARRATING", "WAITING_FOR_INPUT", "INTERACTING", "DEMONSTRATING"), 60, "L08 by its review link")
     page.pump(1.0)
-    lesson.shot("debug-L22")
-    page.click_selector('.ws-debug [data-act="next"]')
-    lesson.wait(lambda s: s["id"] == "CFU05", 20, "Next -> CFU05")
-    page.click_selector('.ws-debug [data-act="back"]')
-    lesson.wait(lambda s: s["id"] == "L22", 20, "Back -> L22")
-    tags = lesson.state()["tags"]
-    check(lesson.state()["id"] == "L22" and tags == ["Isosceles", "Right-Angled"], f"debug: list jump, Next and Back land on the right screens; L22 rebuilds its tags ({tags})")
+    # The review panel is a reviewer's aid only (A-06): the D key does nothing for a learner.
     page.key("d", "KeyD")
     page.pump(0.4)
-    check(page.evaluate("!document.querySelector('.ws-debug')", await_promise=False), "debug: the D key closes the panel")
+    check(page.evaluate("!document.querySelector('.ws-debug')", await_promise=False), "A-06: the D key opens no review panel without ?debug=1")
+    # The stage never scrolls inside its frame (L-05): nothing is clipped at the top.
+    check(page.evaluate("document.getElementById('stage').scrollTop === 0 && document.scrollingElement.scrollTop === 0", await_promise=False), "L-05: the stage is not scrolled")
+    saved = page.evaluate(f"localStorage.getItem('{PROGRESS_KEY}')", await_promise=False)
+    check(saved and json.loads(saved) == {"stage": "lesson", "lesson": "L08"}, f"the screen the learner is on is saved ({saved})")
+    open_at(page, GAME_URL)
+    page.click_selector(".start-button")
+    page.wait_for("!!document.querySelector('.workshop.is-up')", timeout=40, label="the blueprint after the reload")
+    bubble = page.evaluate("document.querySelector('.speech-bubble__text .visually-hidden')?.textContent || ''", await_promise=False)
+    lesson.wait(lambda s: s["id"] is not None, 30, "the lesson after the reload")
+    check(lesson.state()["id"] == "L08" and "bridge to build" not in bubble, f"L-02: after a reload Play carries on at L08, not the opening ({lesson.state()['id']})")
+    page.pump(0.8)
+    lesson.shot("resumed-L08")
+
+
+def open_at(page, url):
+    page.navigate("data:text/html,next", timeout=20)
+    page.navigate(url, timeout=40)
+    page.wait_for("!document.getElementById('loader')", timeout=40, label="loader removed")
+    page.wait_for("!!document.querySelector('.title-scene .start-button')", timeout=20, label="Play")
+    page.pump(1.2)
 
 
 def open_game(profile):
@@ -647,20 +683,18 @@ def run():
         page.click_selector(".start-button")
         page.pump(0.6)
         lesson.shot("00-title-push-in")
-        # The hook: a frame is tried on the bridge, does not fit and drops into the canal; he needs to learn first.
-        page.wait_for("!!document.querySelector('.claw-cargo .triangle')", timeout=40, label="the operator lifts a frame")
-        page.pump(0.8)
-        lesson.shot("00-hook-lifting")
-        page.wait_for("!!document.querySelector('.triangle.is-rejected, .triangle.is-falling')", timeout=40, label="the frame does not fit")
-        page.pump(0.6)
-        lesson.shot("00-hook-does-not-fit")
-        page.wait_for("(document.querySelector('.speech-bubble__text .visually-hidden')?.textContent || '').includes('learn about triangles')", timeout=60, label="the hook line")
-        page.pump(1.0)
-        lesson.shot("00-hook-learn-first")
-        page.wait_for("(document.querySelector('.speech-bubble__text .visually-hidden')?.textContent || '').includes('explore triangles')", timeout=60, label="Let's explore triangles!")
-        page.pump(0.6)
-        lesson.shot("00-hook-explore")
+        # The opening (L-01): four lines from the cab, each over its moment, moving on by itself; no frame is tried.
+        said = "(document.querySelector('.speech-bubble__text .visually-hidden')?.textContent || '')"
+        for key, words in (("I01", "bridge to build"), ("I02", "triangular frames"), ("I03", "look different"), ("I04", "tell them apart")):
+            page.wait_for(f"{said}.includes({json.dumps(words)})", timeout=40, label=f"the opening, {key}")
+            page.pump(0.9)
+            lesson.shot(f"00-{key}")
+            check(page.evaluate("!document.querySelector('.triangle.is-rejected, .triangle.is-falling, .claw-cargo .triangle')", await_promise=False), f"{key}: no frame is tried or dropped")
+        # I05 on the blueprint, then L01.
         page.wait_for("!!document.querySelector('.workshop.is-up')", timeout=40, label="the board is up")
+        page.wait_for("(document.querySelector('.ws-narration__text')?.textContent || '').includes('closer look')", timeout=30, label="the opening, I05 on the sheet")
+        page.pump(0.6)
+        lesson.shot("00-I05")
         check(page.evaluate("!!document.querySelector('#crane .builder[hidden]') && !!document.querySelector('.learning-backdrop.is-on')", await_promise=False), "the scene settles on the worktable: cab empty, worktable on")
         play(lesson)
     except Exception as error:

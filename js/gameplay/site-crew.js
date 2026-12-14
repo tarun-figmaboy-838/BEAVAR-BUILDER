@@ -3,12 +3,15 @@ import { wait, prefersReducedMotion } from '../core/motion.js';
 import { BRIDGE_GEOMETRY } from '../data/bridge-geometry.js';
 
 /**
- * The site crew on the bridge deck: two workers who fit every frame the crane sets down, the way a real
- * steel crew does. They stay off the bridge until a frame lands, then step on from the quays and hurry over to it. The welder
- * kneels at its left foot, drops his visor and welds the rising girder to its gusset plate (a flickering arc,
- * sparks spraying, the bead glowing as it cools); the fitter tightens the bolts on its right foot with a big
- * wrench; then the welder gives a thumbs-up and they walk back to their posts. A frame that does not fit: the
- * weld spits and will not take, and they get off the bridge (onto the quays) before it sways and falls.
+ * The site crew on the bridge deck: two workers who fasten every frame that goes into the bridge, the way a
+ * real steel crew does. They stay off the bridge until the right frame has been set down (the installation
+ * phase), then step on from the quays and hurry over. The welder kneels where a frame's left girder comes down
+ * to the deck, drops his visor and welds it (a flickering arc, sparks spraying, the bead glowing as it cools);
+ * the fitter tightens the bolts where its right girder comes down, with a big wrench. A task that puts the
+ * same triangle in several places has a frame in each of them, and every one is fastened before it becomes
+ * part of the bridge: with one or two frames both of them work on each; with more they share the frames out
+ * (the welder takes the left half of the span, the fitter the right). Then a thumbs-up and back to the quays.
+ * A wrong frame is never fitted: it goes into the canal and the crew stay where they are.
  *
  * They walk on the road plates, a step behind the slab's front edge where the frames stand, with a soft contact
  * shadow under their boots. Scale: a worker stands about 76 stage px, a truss panel is about four of them (a
@@ -19,7 +22,9 @@ import { BRIDGE_GEOMETRY } from '../data/bridge-geometry.js';
 const CELL = 88;                                   // sprite cell on stage (px)
 const FEET = 0.973;                                // the boots' line in a cell
 const GROUND = BRIDGE_GEOMETRY.deckY - 7;          // on the road plates, a step behind the frames' feet
-const SPEED = 300;                                 // stage px per second: they hurry over
+const SPEED = 380;                                 // stage px per second: they hurry over
+const WORK_BUDGET_MS = 4800;                       // the time one worker has for all his frames in a task
+const WORK_MS = Object.freeze({ min: 760, max: 1300 });
 const POSTS = Object.freeze({ welder: 380, wrench: 1540 });                       // waiting on the deck
 const QUAYS = Object.freeze({ welder: BRIDGE_GEOMETRY.spanLeft - 80, wrench: BRIDGE_GEOMETRY.spanRight + 80 });   // off the bridge
 const TORCH = Object.freeze([0.793, 0.77]);       // the torch tip while he welds (cell share, facing right)
@@ -130,45 +135,58 @@ export function createSiteCrew({ layerEl, fx, audio }) {
     await wait(ms, signal);
   }
 
-  /**
-   * The welder: kneels left of the frame's left foot, where the girder rising from it meets the torch's height,
-   * and welds it to the plate. `passes` 2: a good weld and a thumbs-up; 1: it spits and will not take.
-   */
-  async function weld(worker, [fx0, fy0], [ax, ay], passes, signal) {
-    const tipY = GROUND - (FEET - TORCH[1]) * CELL;
-    const t = Math.max(0, Math.min(1, (fy0 - tipY) / Math.max(1, fy0 - ay)));
-    const seamX = fx0 + (ax - fx0) * t;
-    await walkTo(worker, seamX + 1 - TORCH[0] * CELL, signal);
-    pose(worker, 'kneel', { left: false });
-    await wait(380, signal);
-    const good = passes > 1;
-    for (let i = 0; i < passes; i += 1) {
-      const ms = good ? 1150 : 720;
-      pose(worker, 'weld', { left: false });
-      fx.arc?.(seamX, tipY, { ms, sputter: !good });
-      audio.play('weld', { duration: ms / 1000, sputter: !good });
-      await wait(ms, signal);
-      pose(worker, 'kneel', { left: false });
-      await wait(good ? 240 : 420, signal);
+  const TORCH_Y = GROUND - (FEET - TORCH[1]) * CELL;    // the height the torch works at
+  const JAW_Y = GROUND - (FEET - JAW[1]) * CELL;        // the height the wrench jaw closes at
+
+  /** Where a frame's girders cross height `y` (stage x of each crossing; a level girder is never crossed). */
+  function crossings(points, y) {
+    const xs = [];
+    for (let i = 0; i < 3; i += 1) {
+      const [ax, ay] = points[i];
+      const [bx, by] = points[(i + 1) % 3];
+      if (Math.abs(ay - by) < 0.5) continue;
+      const t = (y - ay) / (by - ay);
+      if (t >= 0 && t <= 1) xs.push(ax + (bx - ax) * t);
     }
-    if (good) {
-      pose(worker, 'done', { left: false });
-      await wait(650, signal);
-    }
+    return xs;
   }
 
-  /** The wrench hand: stands right of the frame's right foot and tightens the bolt on its rising beam. */
-  async function tighten(worker, [rx, ry], [ax, ay], turns, signal) {
-    const jawY = GROUND - (FEET - JAW[1]) * CELL;
-    const t = Math.max(0, Math.min(1, (ry - jawY) / Math.max(1, ry - ay)));
-    const beamX = rx + (ax - rx) * t;                 // the beam rising from the right foot, at the jaw's height
-    const left = beamX + 3 - JAW[0] * CELL;
-    await walkTo(worker, left, signal);
+  /**
+   * Where the two of them work on a frame standing at `points`: on its own steel, at the height of their tools.
+   * The seam is where its leftmost girder passes the torch, the bolt where its rightmost girder passes the
+   * wrench, so the tools always touch the frame whatever its shape (standing on a side or on a corner).
+   */
+  function anchorsFor(points) {
+    const foot = points.reduce((low, point) => (point[1] > low[1] ? point : low), points[0]);
+    const seam = crossings(points, TORCH_Y);
+    const bolt = crossings(points, JAW_Y);
+    return {
+      centre: (points[0][0] + points[1][0] + points[2][0]) / 3,
+      seamX: seam.length ? Math.min(...seam) : foot[0],
+      boltX: bolt.length ? Math.max(...bolt) : foot[0],
+    };
+  }
+
+  /** The welder kneels left of the seam, torch tip on it, and runs one bead along it. */
+  async function weld(worker, seamX, ms, signal) {
+    await walkTo(worker, seamX + 1 - TORCH[0] * CELL, signal);
+    pose(worker, 'kneel', { left: false });
+    await wait(200, signal);
+    pose(worker, 'weld', { left: false });
+    fx.arc?.(seamX, TORCH_Y, { ms });
+    audio.play('weld', { duration: ms / 1000 });
+    await wait(ms, signal);
+    pose(worker, 'kneel', { left: false });
+    await wait(140, signal);
+  }
+
+  /** The fitter stands right of the girder, jaw on its bolt, and pulls the wrench. */
+  async function tighten(worker, boltX, ms, signal) {
+    await walkTo(worker, boltX + 3 - JAW[0] * CELL, signal);
     pose(worker, 'turn', { left: true });
-    await wait(turns * 840, signal);
-    pose(worker, 'done', { left: true });
+    await wait(ms, signal);
     audio.play('bolt');
-    await wait(260, signal);
+    await wait(140, signal);
   }
 
   return {
@@ -185,30 +203,56 @@ export function createSiteCrew({ layerEl, fx, audio }) {
       }
     },
     /**
-     * A frame stands on the deck at `corners` (stage px): they come and fit it. `hits`: 2 for a frame that fits
-     * (two weld passes, a thumbs-up), 1 for one that will not (the weld spits). Resolves when both have finished.
+     * Frames stand in the bridge at `frames` (each: three corners in stage px; the first is the one the crane
+     * set down). The crew come and fasten every one of them. `onFastened(index)` is called the moment a frame
+     * is done (the bridge locks it in then); what it returns is awaited before this resolves.
      */
-    async fit(corners, { hits = 2, signal } = {}) {
+    async fasten(frames, { signal, onFastened } = {}) {
       arrive();
-      if (!crew.welder || !crew.wrench) return;
-      const feet = [...corners].sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => a[0] - b[0]);
-      const apex = corners.find((p) => !feet.includes(p)) ?? corners[0];
+      const { welder, wrench } = crew;
+      const jobs = frames.map((points, index) => ({ index, ...anchorsFor(points) }));
+      if (!welder || !wrench || prefersReducedMotion()) {
+        await Promise.all(jobs.map((job) => onFastened?.(job.index)));
+        return;
+      }
+      const leftToRight = [...jobs].sort((a, b) => a.centre - b.centre);
+      const together = jobs.length <= 2;
+      // One or two frames: both of them work on each (they start at opposite ends and cross over).
+      // More: they share the frames out by the half of the span each comes from, so no frame is left out.
+      let forWelder = together ? leftToRight : leftToRight.filter((job) => job.centre < 960);
+      let forWrench = together ? [...leftToRight].reverse() : leftToRight.filter((job) => job.centre >= 960).reverse();
+      if (!forWelder.length) forWelder = [forWrench.pop()];
+      if (!forWrench.length) forWrench = [forWelder.pop()];
+      const needed = together ? 2 : 1;
+      const done = new Map();
+      const locks = [];
+      const finish = (job) => {
+        done.set(job.index, (done.get(job.index) ?? 0) + 1);
+        if (done.get(job.index) === needed) locks.push(Promise.resolve(onFastened?.(job.index)));
+      };
+      const share = (list) => Math.max(WORK_MS.min, Math.min(WORK_MS.max, WORK_BUDGET_MS / list.length));
       await Promise.all([
-        weld(crew.welder, feet[0], apex, hits, signal),
-        tighten(crew.wrench, feet[1], apex, Math.max(1, hits - 1), signal),
+        (async () => {
+          for (const job of forWelder) {
+            await weld(welder, job.seamX, share(forWelder), signal);
+            finish(job);
+          }
+          pose(welder, 'done', { left: false });
+        })(),
+        (async () => {
+          for (const job of forWrench) {
+            await tighten(wrench, job.boltX, share(forWrench), signal);
+            finish(job);
+          }
+          pose(wrench, 'done', { left: true });
+        })(),
       ]);
+      await Promise.all(locks);
+      await wait(420, signal);                 // the thumbs-up, seen
     },
     /** The work is done: back to their quays and off the bridge until the next frame lands. */
     async toPosts({ signal } = {}) {
       await Promise.all(Object.values(crew).map((worker) => leave(worker, signal)));
-    },
-    /** Off the bridge onto the quays (before a wrong frame brings the truss down). */
-    async clearDeck({ signal } = {}) {
-      await Promise.all(Object.values(crew).map(async (worker) => {
-        worker.trip += 1;
-        await walkTo(worker, QUAYS[worker.who] - CELL / 2, signal);
-        pose(worker, 'stand', { left: worker.who === 'wrench' });
-      }));
     },
   };
 }

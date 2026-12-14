@@ -47,22 +47,22 @@
       <!-- Screen overlays: title banner, builder bubble, how-to card, completion. -->
       <div id="overlays" class="overlays"></div>
 
-      <!-- Crane controls: the four direction keys on the left (LEFT / RIGHT along the jib, UP / DOWN in depth);
-           one action button on the right that reads PICK and flips to DROP once a frame is on the hook. -->
-      <section id="controls" class="controls" aria-label="Crane controls" hidden>
+      <!-- Crane controls: the four direction keys on the left (LEFT / RIGHT along the jib, UP / DOWN raise and
+           lower the hook); one action button on the right that reads PICK and flips to DROP once a frame is on the hook. -->
+      <!-- Every label and word here is filled in from js/data/copy.js (js/core/input-manager.js). -->
+      <section id="controls" class="controls" hidden>
         <div class="dpad-dock">
-          <div id="dpad" class="dpad" role="group" aria-label="Move the crane">
-            <span class="dpad__plate" aria-hidden="true"></span>
-            <button class="dpad__key dpad__key--up" type="button" tabindex="-1" data-direction="up" aria-label="Send the hook back toward the bridge"><span class="dpad__cap" aria-hidden="true"></span></button>
-            <button class="dpad__key dpad__key--right" type="button" tabindex="-1" data-direction="right" aria-label="Move the crane right"><span class="dpad__cap" aria-hidden="true"></span></button>
-            <button class="dpad__key dpad__key--down" type="button" tabindex="-1" data-direction="down" aria-label="Bring the hook forward to the yard"><span class="dpad__cap" aria-hidden="true"></span></button>
-            <button class="dpad__key dpad__key--left" type="button" tabindex="-1" data-direction="left" aria-label="Move the crane left"><span class="dpad__cap" aria-hidden="true"></span></button>
+          <div id="dpad" class="dpad" role="group">
+            <button class="dpad__key dpad__key--up" type="button" tabindex="-1" data-direction="up"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--right" type="button" tabindex="-1" data-direction="right"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--down" type="button" tabindex="-1" data-direction="down"><span class="dpad__cap" aria-hidden="true"></span></button>
+            <button class="dpad__key dpad__key--left" type="button" tabindex="-1" data-direction="left"><span class="dpad__cap" aria-hidden="true"></span></button>
           </div>
         </div>
         <div class="action-dock">
-          <button id="action-button" class="action-button" type="button" data-mode="pick" aria-label="Pick the triangle" disabled>
-            <span class="action-button__face action-button__face--pick" aria-hidden="true"><span class="action-disc action-disc--pick" data-icon="pick"><span class="action-disc__label">Pick</span></span></span>
-            <span class="action-button__face action-button__face--drop" aria-hidden="true"><span class="action-disc action-disc--drop" data-icon="drop"><span class="action-disc__label">Drop</span></span></span>
+          <button id="action-button" class="action-button" type="button" data-mode="pick" data-ready="false" aria-disabled="true">
+            <span class="action-button__face action-button__face--pick" aria-hidden="true"><span class="action-disc action-disc--pick" data-icon="pick"><span class="action-disc__label"></span></span></span>
+            <span class="action-button__face action-button__face--drop" aria-hidden="true"><span class="action-disc action-disc--drop" data-icon="drop"><span class="action-disc__label"></span></span></span>
           </button>
         </div>
       </section>

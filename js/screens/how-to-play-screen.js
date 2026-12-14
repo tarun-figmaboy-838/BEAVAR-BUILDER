@@ -3,22 +3,21 @@ import { createSequenceScope, wait, playClassAnimation, isAbortError, prefersRed
 import { bridgeSeatTarget } from '../gameplay/placement-controller.js';
 import { depthScale, screenToFront } from '../gameplay/depth-projection.js';
 import { CRANE_LAYOUT } from '../data/layout.js';
-import { padPlateArt, ARROW_ICON, CLAW_ICONS } from '../core/pad-plate.js';
+import { ARROW_ICON, ACTION_ICONS } from '../core/control-art.js';
 
 const DEMO_PILE_INDEX = 3;              // the tall frame in the yard
 const DEMO_TARGET = { x: 960 }; // the middle hotspot (PDF p6 marks spots on the deck)
 
-/** Each step shows the real control it teaches, small: the arrow pad, the amber PICK key, the navy DROP key. */
+/** Each step shows the real control it teaches, small: the four arrow keys, the PICK key, the DROP key. */
 const STEP_CHIPS = [
   `<span class="howto-chip howto-chip--move">
-     <span class="howto-pad__plate">${padPlateArt()}</span>
      <span class="howto-pad__key howto-pad__key--up">${ARROW_ICON}</span>
      <span class="howto-pad__key howto-pad__key--left">${ARROW_ICON}</span>
      <span class="howto-pad__key howto-pad__key--right">${ARROW_ICON}</span>
      <span class="howto-pad__key howto-pad__key--down">${ARROW_ICON}</span>
    </span>`,
-  `<span class="howto-chip howto-chip--pick"><span class="action-disc action-disc--pick">${CLAW_ICONS.pick}</span></span>`,
-  `<span class="howto-chip howto-chip--drop"><span class="action-disc action-disc--drop">${CLAW_ICONS.drop}</span></span>`,
+  `<span class="howto-chip howto-chip--pick"><span class="action-disc action-disc--pick">${ACTION_ICONS.pick}</span></span>`,
+  `<span class="howto-chip howto-chip--drop"><span class="action-disc action-disc--drop">${ACTION_ICONS.drop}</span></span>`,
 ];
 
 /** G0.3 How to Play: each instruction is demonstrated with the real crane and the real controls, input gated. */
@@ -112,7 +111,7 @@ export function createHowToPlayScreen({ els, voice, camera, crane, triangles, br
     await wait(380, signal);
     cardPress('pick');
     await input.demoPress('pick');
-    await crane.pickUp({ ...item, id: 'demo', grabStageX: grab.x, grabStageY: grab.y }, { signal });
+    await crane.pickUp(item, { grab, signal });
     input.setActionState({ mode: 'drop', enabled: false });            // the button flips to DROP
     triangles.hidePlatform();
     await sayStep(2);

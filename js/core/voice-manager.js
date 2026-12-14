@@ -10,6 +10,10 @@ const VO_DIR = 'assets/audio/vo/';
 /** A twentieth of a second of silence: unlocks audio on tablets without ever sounding a real line. */
 const SILENT_CLIP = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 const WORDS_PER_SECOND = 2.6;
+/** How long a clip may take to start (or to go on after a stall) before its line goes on without it. */
+const CLIP_LOAD_LIMIT_MS = 5000;
+/** Slack after the end of a playing clip before it counts as stuck. */
+const CLIP_END_SLACK_MS = 1200;
 const PREFERRED_SPEECH_LANGS = ['en-IN', 'en-GB', 'en-US', 'en'];
 
 function normalize(text) {
@@ -88,22 +92,43 @@ export function createVoiceManager({ audio }) {
         clearTimeout(watchdog);
         onStart();                 // never leave a caption waiting for a voice that did not come
         if (myToken === token) {
-          element.onplaying = element.onended = element.onerror = null;
+          element.onplaying = element.onended = element.onerror = element.onwaiting = null;
+          try {
+            element.pause();       // a clip let go (late, or stuck) must not sound later over the next line
+          } catch {
+            /* nothing to pause */
+          }
           audio.duck(false);
           settleCurrent = null;
         }
         resolve(spoke);
       };
+      // Two clocks, not one (bug sheet A-04). Loading gets its own limit, so a slow clip is never cut short at the end
+      // for the time it spent arriving; once it plays, the limit is what is left of it. Only a clip that does not
+      // come (or stops mid-way) is let go, and its line is then shown at a reading pace.
+      const waitForSound = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => finish(started), CLIP_LOAD_LIMIT_MS);
+      };
+      const untilEnd = () => {
+        clearTimeout(watchdog);
+        const left = Math.max(0, clip.seconds - (element.currentTime || 0)) / rate;
+        watchdog = setTimeout(() => finish(true), left * 1000 + CLIP_END_SLACK_MS);
+      };
       settleCurrent = () => finish(started);
       element.onplaying = () => {
         if (myToken !== token) return;
-        started = true;
-        onStart();
-        audio.duck(true);
+        if (!started) {
+          started = true;
+          onStart();
+          audio.duck(true);
+        }
+        untilEnd();
       };
+      element.onwaiting = () => myToken === token && waitForSound();
       element.onended = () => myToken === token && finish(true);
       element.onerror = () => myToken === token && finish(started);
-      watchdog = setTimeout(() => finish(started), (clip.seconds / rate) * 1000 + 900);
+      waitForSound();
       try {
         element.src = sourceFor(clip);
         element.playbackRate = rate;
@@ -196,7 +221,7 @@ export function createVoiceManager({ audio }) {
       settleCurrent = null;
       token += 1;
       if (element) {
-        element.onplaying = element.onended = element.onerror = null;
+        element.onplaying = element.onended = element.onerror = element.onwaiting = null;
         try {
           element.pause();
         } catch {

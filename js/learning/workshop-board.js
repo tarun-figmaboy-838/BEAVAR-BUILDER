@@ -7,6 +7,7 @@ import { LEARNING_COPY } from './learning-content.js';
 import { revealWords } from '../gameplay/feedback-controller.js';
 import { playClassAnimation, wait, prefersReducedMotion } from '../core/motion.js';
 import { VO_WORD_TIMES } from '../data/vo-word-times.js';
+import { blueprintSheetSvg } from './blueprint-sheet.js';
 
 /** Stage-space geometry of the card and its parts. */
 export const BOARD = Object.freeze({
@@ -50,7 +51,7 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
   root.setAttribute('aria-label', LEARNING_COPY.workshopTitle);
   root.innerHTML = `
     <div class="workshop__card">
-      <div class="workshop__paper" aria-hidden="true"><span class="workshop__tape workshop__tape--tl"></span><span class="workshop__tape workshop__tape--tr"></span><span class="workshop__tape workshop__tape--bl"></span><span class="workshop__tape workshop__tape--br"></span></div>
+      <div class="workshop__paper" aria-hidden="true">${blueprintSheetSvg(BOARD.width, BOARD.height)}<span class="workshop__tape workshop__tape--tl"></span><span class="workshop__tape workshop__tape--tr"></span><span class="workshop__tape workshop__tape--bl"></span><span class="workshop__tape workshop__tape--br"></span></div>
       <div class="ws-narration" role="status" aria-live="polite" hidden>
         <p class="ws-narration__text"></p>
       </div>
@@ -114,10 +115,6 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
       await wait(reduced() ? 0 : TAPE_MS, signal).catch(() => {});
       root.classList.remove('is-taping');
       root.classList.add('is-up');
-    },
-    /** The lesson is done: the sheet stays open on the table while the huddle comes back over it (the outro). */
-    async lower({ signal } = {}) {
-      await wait(reduced() ? 0 : 200, signal).catch(() => {});
     },
     setState(name) {
       root.dataset.state = name;
