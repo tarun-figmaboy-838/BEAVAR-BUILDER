@@ -9,6 +9,7 @@ import { wait, tween, easings, playClassAnimation, prefersReducedMotion } from '
 const DROP_MS = 950;
 const LAND_AT = 0.62;
 const SURFACE_MS = 1100;
+const DROP_GAP = 520;      // one by one (the user): the next frame starts falling as the one before lands
 
 /**
  * `onSurface()` fires as the pontoon breaks the water, `onLand(x, y)` as each frame lands on it (stage px): the
@@ -119,10 +120,10 @@ export function createTriangleController({ platformEl, placedLayerEl, onSurface,
         const option = createOption(id, slotIndex);
         options.set(id, option);
         insertInSlotOrder(option);
-        enter(option.element, added * 170, option);            // each falls from the sky and lands with a plonk
+        enter(option.element, added * DROP_GAP, option);       // each falls from the sky and lands with a plonk, one by one
         added += 1;
       });
-      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * 170 + 120);
+      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * DROP_GAP + 120);
     },
     async clearOptions() {
       const elements = [...options.values()].map((option) => option.element);
@@ -254,8 +255,13 @@ export function createTriangleController({ platformEl, placedLayerEl, onSurface,
       for (const other of options.values()) other.element.classList.remove('is-focused');
     },
     /** The yard slides away once a frame is lifted, so the bridge takes the whole view. */
-    hidePlatform() {
+    hidePlatform({ instant = false } = {}) {
+      if (instant) platformEl.classList.add('is-snapping');      // under the water at once (a screen that opens on it surfacing)
       platformEl.classList.add('is-away');
+      if (instant) {
+        void platformEl.offsetWidth;
+        platformEl.classList.remove('is-snapping');
+      }
     },
     /** The load heads into the scene: the foreground yard slides out of the bottom of the frame. */
     recedePlatform() {
@@ -277,7 +283,7 @@ export function createTriangleController({ platformEl, placedLayerEl, onSurface,
         placeAtHome(item);
         optionsLayer.appendChild(item.element);
         pile.push(item);
-        enter(item.element, index * 90);
+        enter(item.element, index * DROP_GAP, item);            // each falls onto the pontoon, one by one, as the task frames do
       });
     },
     pileItems() {

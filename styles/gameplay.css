@@ -142,7 +142,7 @@
   transform-origin: 50% 100%;
   animation: frame-glow 1s ease-in-out infinite;
 }
-.triangle--option.is-entering { animation: option-drop-in 950ms both; }   /* falls from the sky, squashes, bounces */
+.triangle--option.is-entering, .triangle--pile.is-entering { animation: option-drop-in 950ms both; }   /* falls from the sky, squashes, bounces */
 .triangle--option.is-leaving { animation: option-slide-out 380ms var(--ease-in) forwards; }
 .triangle--option.is-focus-pulse { animation: option-focus 720ms var(--ease-out) 1; }
 .triangle--option.is-returning { animation: option-settle 420ms var(--ease-out) 1; }

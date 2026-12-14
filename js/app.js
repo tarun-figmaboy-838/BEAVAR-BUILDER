@@ -283,6 +283,7 @@ async function boot() {
       fx.puff(x + 46, y + 4, { drift: 18 });
     },
   });
+  triangles.hidePlatform({ instant: true });          // under the water from the start: it only ever appears by surfacing
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
   // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
   const placement = createPlacementController({ triangles, cssScale: () => stageScale });

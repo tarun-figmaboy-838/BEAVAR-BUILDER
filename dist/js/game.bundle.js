@@ -3833,6 +3833,7 @@ const { wait, tween, easings, playClassAnimation, prefersReducedMotion } = __req
 const DROP_MS = 950;
 const LAND_AT = 0.62;
 const SURFACE_MS = 1100;
+const DROP_GAP = 520;      // one by one (the user): the next frame starts falling as the one before lands
 
 /**
  * `onSurface()` fires as the pontoon breaks the water, `onLand(x, y)` as each frame lands on it (stage px): the
@@ -3943,10 +3944,10 @@ function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand
         const option = createOption(id, slotIndex);
         options.set(id, option);
         insertInSlotOrder(option);
-        enter(option.element, added * 170, option);            // each falls from the sky and lands with a plonk
+        enter(option.element, added * DROP_GAP, option);       // each falls from the sky and lands with a plonk, one by one
         added += 1;
       });
-      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * 170 + 120);
+      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * DROP_GAP + 120);
     },
     async clearOptions() {
       const elements = [...options.values()].map((option) => option.element);
@@ -4078,8 +4079,13 @@ function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand
       for (const other of options.values()) other.element.classList.remove('is-focused');
     },
     /** The yard slides away once a frame is lifted, so the bridge takes the whole view. */
-    hidePlatform() {
+    hidePlatform({ instant = false } = {}) {
+      if (instant) platformEl.classList.add('is-snapping');      // under the water at once (a screen that opens on it surfacing)
       platformEl.classList.add('is-away');
+      if (instant) {
+        void platformEl.offsetWidth;
+        platformEl.classList.remove('is-snapping');
+      }
     },
     /** The load heads into the scene: the foreground yard slides out of the bottom of the frame. */
     recedePlatform() {
@@ -4101,7 +4107,7 @@ function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand
         placeAtHome(item);
         optionsLayer.appendChild(item.element);
         pile.push(item);
-        enter(item.element, index * 90);
+        enter(item.element, index * DROP_GAP, item);            // each falls onto the pontoon, one by one, as the task frames do
       });
     },
     pileItems() {
@@ -7436,11 +7442,13 @@ function createIntroScreen({ camera, triangles, bridge, feedback, builder, crew,
     const { signal } = scope;                 // this visit's: a later visit gets its own
     try {
       const [bridgeLine, framesLine] = COPY.opening;
+      triangles.hidePlatform({ instant: true });            // under the water until it surfaces below
       await camera.reset(600, signal).catch(() => {});
       builder.show();
       crew?.show();
+      // The pontoon comes up out of the water first, then the frames fall onto it one after another (never just appear).
+      await triangles.enterPlatform?.();
       triangles.showIntroPile();
-      triangles.enterPlatform?.();
       await wait(700, signal);
       // I01: the job, over the bridge's empty spots.
       bridge.showDemoSpots?.();
@@ -7616,6 +7624,7 @@ function createHowToPlayScreen({ els, voice, camera, crane, triangles, bridge, i
   return {
     async enter() {
       camera.reset(1300).catch(() => {});
+      triangles.showPlatform();                         // (already up after the opening; surfaces if this screen opens first)
       builder.show();
       buildCard();
       bridge.showDemoSpots();
@@ -8108,6 +8117,7 @@ async function boot() {
       fx.puff(x + 46, y + 4, { drift: 18 });
     },
   });
+  triangles.hidePlatform({ instant: true });          // under the water from the start: it only ever appears by surfacing
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
   // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
   const placement = createPlacementController({ triangles, cssScale: () => stageScale });

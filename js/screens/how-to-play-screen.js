@@ -145,6 +145,7 @@ export function createHowToPlayScreen({ els, voice, camera, crane, triangles, br
   return {
     async enter() {
       camera.reset(1300).catch(() => {});
+      triangles.showPlatform();                         // (already up after the opening; surfaces if this screen opens first)
       builder.show();
       buildCard();
       bridge.showDemoSpots();
