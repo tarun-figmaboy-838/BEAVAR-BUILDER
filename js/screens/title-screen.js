@@ -1,5 +1,5 @@
 import { wait, prefersReducedMotion } from '../core/motion.js';
-import { burst } from '../learning/workshop-juice.js';
+import { burst } from '../gameplay/confetti.js';
 import { createTitleSign } from './title-sign.js';
 
 const TITLE = 'Bridge Builder';

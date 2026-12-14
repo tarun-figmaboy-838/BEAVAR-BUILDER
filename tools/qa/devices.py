@@ -5,7 +5,7 @@ stage on screen, no scrolling).
 Run:  python3 tools/qa/devices.py [output-dir] [device-name-filter]     GAME_ROOT=dist tests the production build
 Needs the Python Playwright package with its Chromium and WebKit browsers installed. Silent: Chromium runs with
 --mute-audio, and every page starts muted (the game's own stored mute, and Web Audio routed into a zero gain),
-because WebKit has no mute switch. The opening and the lesson have their own test (learning.py).
+because WebKit has no mute switch. The opening is in the play-through (playthrough.py).
 """
 import json
 import os

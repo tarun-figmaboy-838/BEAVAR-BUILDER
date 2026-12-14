@@ -1,5 +1,5 @@
 import { prefersReducedMotion } from '../core/motion.js';
-import { burst } from '../learning/workshop-juice.js';
+import { burst } from '../gameplay/confetti.js';
 
 /**
  * The title sign (Figma AI: BRIDGE BUILDER on a riveted navy girder under a camelback truss) is set down on the bare

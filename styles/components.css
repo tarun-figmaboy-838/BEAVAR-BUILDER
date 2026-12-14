@@ -352,7 +352,6 @@
   padding: 8px 12px; border-radius: 14px; background: rgba(9, 29, 51, 0.88); border: 2px solid rgba(255, 255, 255, 0.5);
   color: var(--bp-paper-light); font: 700 18px/1 var(--font-ui); pointer-events: auto;
 }
-.dev-panel.is-raised { bottom: 86px; }
 .dev-panel__tag { padding: 4px 8px; border-radius: 6px; background: var(--bp-amber); color: #12305a; letter-spacing: 1.5px; }
 .dev-panel__btn { width: 44px; height: 40px; border: 2px solid #fff; border-radius: 999px; background: #2d69ad; color: #fff; font: inherit; cursor: pointer; }
 .dev-panel__select { height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #fff; background: #0f2f57; color: #fff; font: 600 18px/1 var(--font-ui); cursor: pointer; }

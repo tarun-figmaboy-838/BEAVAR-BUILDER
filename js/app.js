@@ -1,4 +1,4 @@
-import { DEBUG_MODE, SKIP_TO_END_BUTTON, LEARNING_SECTION, DEV_MODE } from './config.js';
+import { DEBUG_MODE, SKIP_TO_END_BUTTON, DEV_MODE } from './config.js';
 import { STAGE } from './data/layout.js';
 import { LEVELS } from './data/levels.js';
 import { createGameState } from './core/game-state.js';
@@ -30,11 +30,7 @@ import { createIntroScreen } from './screens/intro-screen.js';
 import { createHowToPlayScreen } from './screens/how-to-play-screen.js';
 import { createGameplayScreen } from './screens/gameplay-screen.js';
 import { createCompletionScreen, ENDING_IMAGES } from './screens/completion-screen.js';
-import { createLearningScreen } from './screens/learning-screen.js';
-import { createProgressStore } from './learning/progress-store.js';
-import { LEARNING_SCREENS } from './learning/learning-content.js';
-import { BOARD } from './learning/workshop-board.js';
-import { WIDGET_IMAGES } from './learning/workshop-widgets.js';
+import { createProgressStore } from './core/progress-store.js';
 
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
@@ -71,7 +67,6 @@ const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
   ...ENDING_IMAGES,
-  ...(LEARNING_SECTION ? [BOARD.backdrop, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
 function queryElements() {
@@ -79,7 +74,7 @@ function queryElements() {
   return {
     viewport: byId('viewport'), stage: byId('stage'), world: byId('world'), shake: byId('shake'),
     water: byId('water'), bridge: byId('bridge'), placed: byId('placed'), crew: byId('crew'), platform: byId('platform'),
-    crane: byId('crane'), fx: byId('fx'), workshop: byId('workshop'), hud: byId('hud'), overlays: byId('overlays'),
+    crane: byId('crane'), fx: byId('fx'), hud: byId('hud'), overlays: byId('overlays'),
     controls: byId('controls'), mute: byId('mute'), debug: byId('debug'), loader: byId('loader'),
   };
 }
@@ -149,7 +144,6 @@ function wireSkipToEnd(context) {
 const DEV_SCREENS = [
   ['title', 'Title'],
   ['intro', 'Opening'],
-  ...(LEARNING_SECTION ? [['learning', 'Triangle Workshop']] : []),
   ['how-to-play', 'How to play'],
 ];
 function wireDevPanel(context) {
@@ -175,7 +169,6 @@ function wireDevPanel(context) {
   const show = () => {
     const name = screenManager.currentName;
     select.value = name === 'gameplay' ? `task:${gameState.get().currentLevelIndex}` : name === 'complete' ? 'complete' : `screen:${name}`;
-    panel.classList.toggle('is-raised', name === 'learning');          // above the workshop's own screen list
   };
   gameState.subscribe(show);
 
@@ -295,33 +288,31 @@ async function boot() {
   gameState.subscribe((state) => builder.setGameState(state));
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
-  // Where the learner got to (bug sheet L-02): the lesson screen, then each crane task once it is built; a reload
-  // carries on from there, and the finished bridge clears it.
-  const progress = createProgressStore({ lessonIds: LEARNING_SCREENS.map((screen) => screen.id), taskCount: LEVELS.length });
+  // Where the player got to (bug sheet L-02): each crane task once it is built; a reload carries on from there, and
+  // the finished bridge clears it.
+  const progress = createProgressStore({ taskCount: LEVELS.length });
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
     onCheckpoint: (next) => progress.save({ stage: 'crane', task: next }),
     onComplete: () => { progress.clear(); return screenManager.go('complete'); },
   });
 
-  // ?start=learning (or any screen name) goes there straight from Play: a review aid and the QA entry point.
+  // ?start=how-to-play (or any screen name) goes there straight from Play: a review aid and the QA entry point.
   const urlStart = new URLSearchParams(location.search).get('start');
-  /** Where Play goes: a review start; else the saved place (the lesson screen, or the crane task with the tasks
-   *  before it built; task 1 opens with how to play); else the opening. Asked at the tap. */
+  /** Where Play goes: a review start; else the saved place (the crane task with the tasks before it built; task 1
+   *  opens with how to play); else the opening. Asked at the tap. */
   const startScreen = () => {
     if (urlStart) return { name: urlStart };
     const saved = progress.load();
-    if (saved?.stage === 'lesson' && LEARNING_SECTION) return { name: 'learning', payload: { lesson: saved.lesson } };
     if (saved?.stage === 'crane') {
       levelEngine.startFrom(saved.task);
       return { name: saved.task > 0 ? 'gameplay' : 'how-to-play' };
     }
-    return { name: LEARNING_SECTION ? 'intro' : 'how-to-play' };
+    return { name: 'intro' };
   };
   const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, progress, startScreen };
   screenManager.register('title', createTitleScreen(context));
-  screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: LEARNING_SECTION ? 'learning' : 'how-to-play' })));
-  screenManager.register('learning', afterLater(createLearningScreen(context)));
+  screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: 'how-to-play' })));
   screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));
   screenManager.register('gameplay', afterLater(createGameplayScreen(context)));
   screenManager.register('complete', afterLater(createCompletionScreen(context)));

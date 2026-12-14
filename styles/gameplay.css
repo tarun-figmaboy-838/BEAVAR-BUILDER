@@ -476,3 +476,18 @@
 .fx-bit { position: absolute; z-index: 40; pointer-events: none; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); will-change: transform, opacity; }
 .fx-bit--dot { border-radius: 50%; }
 .fx-bit--star { border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 36%, 100% 38%, 69% 60%, 80% 100%, 50% 76%, 20% 100%, 31% 60%, 0 38%, 38% 36%); }
+
+/* ----- The crew on site (js/gameplay/site-crew.js) ----- */
+.sprite-actor { position: absolute; background-size: 200% 200%; background-repeat: no-repeat; pointer-events: none; }
+.site-worker { filter: drop-shadow(0 3px 2px rgba(10, 24, 40, 0.28)); }
+/* a soft contact shadow on the road plates under the boots (its own element, under the sprite), so they stand on
+   the deck, not in front of it */
+.site-worker-shadow {
+  position: absolute; width: 50px; height: 7px; margin: -3.5px 0 0 -25px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(20, 28, 40, 0.45), rgba(20, 28, 40, 0.2) 60%, rgba(20, 28, 40, 0));
+}
+
+/* ----- The title's confetti (js/gameplay/confetti.js) ----- */
+.confetti-bit { position: absolute; z-index: 30; pointer-events: none; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); will-change: transform, opacity; }
+.confetti-bit--dot { border-radius: 50%; }
+.confetti-bit--star { border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 36%, 100% 38%, 69% 60%, 80% 100%, 50% 76%, 20% 100%, 31% 60%, 0 38%, 38% 36%); }

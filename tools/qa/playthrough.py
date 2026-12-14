@@ -2,7 +2,8 @@
 
 Run:  python3 tools/qa/playthrough.py [output-dir]
 Needs the bundled Chromium (see cdp.DEFAULT_CHROME or set CHROME=/path/to/chrome).
-Starts at how to play (?start=how-to-play): the opening and the lesson have their own test, tools/qa/learning.py.
+Starts from Play like a player: the opening (the operator's two lines), how to play, the six tasks, the ending.
+The game has no lesson (that is its own site): the test checks none appears.
 PORT=8796 serves on another port (8787 is the usual local server).
 """
 import json
@@ -17,7 +18,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "test-results")
 os.makedirs(OUT, exist_ok=True)
 PORT, DEBUG_PORT = int(os.environ.get("PORT", 8787)), 9333
-GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&start=how-to-play"
+GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4"
+OPENING = ["We've got a bridge to build!", "We'll use these triangular frames to build it."]
 CORRECT = ["isosceles", "equilateral", "scalene", "acute", "right", "obtuse"]
 GROUPS = {"sides": ["isosceles", "scalene", "equilateral"], "angles": ["acute", "obtuse", "right"]}
 INSTRUCTIONS = [
@@ -199,15 +201,22 @@ def run():
         check(abs(sign[0] - 480) <= 4 and abs(sign[1] - 510) <= 6 and sign[2] == 0 and sign[3] == 0, f"the title sign has landed on the deck and is still (left, bottom, running animations, dust): {sign}")
         check(not page.evaluate("!!document.querySelector('.title-mark__name, .title-banner')", await_promise=False), "the title is the logo art (no text wordmark)")
 
-        # ---- Play goes to how to play (?start=how-to-play; the opening and the lesson are in learning.py) ----
-        # The card's closing line can come and go between two polls (narration off), so a recorder keeps it.
-        page.evaluate("new MutationObserver(() => { const f = document.querySelector('.howto-card__footer'); if (f) window.__howtoFooter = f.textContent; }).observe(document.body, { subtree: true, childList: true })", await_promise=False)
+        # ---- Play goes to the opening, then how to play; never a lesson ----
+        # The card's closing line and the opening's bubbles can come and go between two polls (narration off), so a
+        # recorder keeps them.
+        page.evaluate("window.__lines = []; new MutationObserver(() => { const f = document.querySelector('.howto-card__footer'); if (f) window.__howtoFooter = f.textContent; const b = document.querySelector('.speech-bubble__text .visually-hidden'); const t = b && b.textContent.trim(); if (t && window.__lines[window.__lines.length - 1] !== t) window.__lines.push(t); if (document.querySelector('.workshop, .learning-backdrop, .ws-narration')) window.__lesson = true; }).observe(document.body, { subtree: true, childList: true, characterData: true })", await_promise=False)
         game.click(".start-button")
         game.wait(lambda s: not s["start"], 20, "title screen left after Play")
         check(not page.evaluate("!!document.querySelector('.title-scene')", await_promise=False), "title scene removed after Play")
+        game.wait(lambda s: len(page.evaluate("window.__lines", await_promise=False)) >= 1, 30, "the opening's first line")
+        page.pump(1.0)
+        game.shot("opening")
 
         # ---- How to play (advances on its own) ----
-        state = game.wait(lambda s: page.evaluate("!!document.querySelector('.howto-card')", await_promise=False), 30, "G0.3 card")
+        state = game.wait(lambda s: page.evaluate("!!document.querySelector('.howto-card')", await_promise=False), 60, "G0.3 card")
+        lines = page.evaluate("window.__lines", await_promise=False)
+        check(lines[:2] == OPENING, f"the opening: the operator's two lines, then how to play ({lines})")
+        check(not page.evaluate("!!window.__lesson", await_promise=False), "no lesson in the game (blueprint, worktable or lesson strip never shown)")
         page.pump(3.5)
         game.shot("how-to-play-demo-move")
         page.pump(4.0)

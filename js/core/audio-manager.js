@@ -59,79 +59,6 @@ function makeNoise(context, out, buffer) {
 
 /* ---- One-shot cues ---- */
 const SOUNDS = {
-  // The lesson's sounds (js/learning): pen, tape measure, protractor, paper, plates, the climbing chime.
-  chime: {
-    loud: true,
-    minInterval: 0.4,
-    play: ({ tone, t0 }) => {
-      tone({ t0, type: 'sine', freq: 1318, duration: 0.7, gain: 0.08, release: 0.6 });
-      tone({ t0: t0 + 0.09, type: 'sine', freq: 1975, duration: 0.8, gain: 0.06, release: 0.7 });
-    },
-  },
-  paperUnfold: {
-    minInterval: 1,
-    play: ({ noise, tone, t0 }) => {
-      for (let i = 0; i < 9; i += 1) noise({ t0: t0 + i * 0.1, duration: 0.12, gain: 0.05 + Math.random() * 0.04, filter: 'bandpass', freq: 1300 + Math.random() * 1600, q: 0.8, release: 0.08 });
-      noise({ t0: t0 + 1, duration: 0.16, gain: 0.1, filter: 'lowpass', freq: 600, release: 0.12 });
-      tone({ t0: t0 + 1, type: 'sine', freq: 110, freqEnd: 70, duration: 0.12, gain: 0.08 });
-    },
-  },
-  pencil: {
-    minInterval: 0.05,
-    play: ({ noise, t0, options }) => {
-      const seconds = Math.max(0.12, Math.min(1.4, options?.seconds ?? 0.4));
-      const grains = Math.max(2, Math.round(seconds / 0.07));
-      for (let i = 0; i < grains; i += 1) {
-        noise({ t0: t0 + (i * seconds) / grains, duration: 0.09, gain: 0.03 + Math.random() * 0.025, filter: 'bandpass', freq: 2800 + Math.random() * 900, q: 1.1, attack: 0.01, release: 0.06 });
-      }
-    },
-  },
-  protractorSlide: {
-    minInterval: 0.3,
-    play: ({ noise, t0 }) => noise({ t0, duration: 0.5, gain: 0.05, filter: 'lowpass', freq: 1100, freqEnd: 700, attack: 0.05, release: 0.25 }),
-  },
-  protractorSweep: {
-    minInterval: 0.3,
-    play: ({ tone, noise, t0, options }) => {
-      const seconds = Math.max(0.3, Math.min(1.6, options?.seconds ?? 1));
-      tone({ t0, type: 'sine', freq: 520, freqEnd: 880, duration: seconds, gain: 0.025, attack: 0.05, release: 0.2 });
-      for (let i = 0; i < Math.round(seconds / 0.09); i += 1) noise({ t0: t0 + i * 0.09, duration: 0.012, gain: 0.03, filter: 'highpass', freq: 4500 });
-    },
-  },
-  stamp: {
-    minInterval: 0.12,
-    play: ({ tone, noise, t0 }) => {
-      tone({ t0, type: 'sine', freq: 170, freqEnd: 72, duration: 0.12, gain: 0.2 });
-      noise({ t0, duration: 0.06, gain: 0.12, filter: 'lowpass', freq: 1000 });
-    },
-  },
-  tapeIn: {
-    minInterval: 0.3,
-    play: ({ noise, tone, t0 }) => {
-      noise({ t0, duration: 0.34, gain: 0.07, filter: 'bandpass', freq: 1200, freqEnd: 3200, q: 1.4, release: 0.1 });
-      noise({ t0: t0 + 0.36, duration: 0.03, gain: 0.22, filter: 'bandpass', freq: 1900, q: 2 });
-      tone({ t0: t0 + 0.36, type: 'sine', freq: 180, freqEnd: 90, duration: 0.08, gain: 0.12 });
-    },
-  },
-  tapeLock: {
-    minInterval: 0.1,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.025, gain: 0.2, filter: 'bandpass', freq: 2500, q: 2.5 });
-      tone({ t0, type: 'square', freq: 1150, freqEnd: 900, duration: 0.03, gain: 0.03 });
-    },
-  },
-  tapeOut: {
-    minInterval: 0.3,
-    play: ({ tone, noise, t0, options }) => {
-      const seconds = Math.max(0.3, Math.min(1.6, options?.seconds ?? 1));
-      tone({ t0, type: 'sawtooth', freq: 150, freqEnd: 230, duration: seconds, gain: 0.018, release: 0.2 });
-      const clicks = Math.round(seconds / 0.045);
-      for (let i = 0; i < clicks; i += 1) {
-        const at = t0 + seconds * Math.pow(i / clicks, 1.4);
-        noise({ t0: at, duration: 0.018, gain: 0.05 * (1 - (i / clicks) * 0.5), filter: 'bandpass', freq: 3400, q: 2.2, attack: 0.002, release: 0.012 });
-      }
-    },
-  },
   /** Spot confetti: a party-popper pop (a puff of noise and a quick upward chirp). */
   pop: {
     minInterval: 0.08,
@@ -145,18 +72,6 @@ const SOUNDS = {
     minInterval: 0.2,
     play: ({ tone, t0 }) => {
       [2093, 2637, 3136, 4186].forEach((freq, i) => tone({ t0: t0 + i * 0.06, type: 'sine', freq, duration: 0.16, gain: 0.035, release: 0.14 }));
-    },
-  },
-  /** A checkpoint is passed: a short brassy fanfare, bigger than one right answer. */
-  fanfare: {
-    loud: true,
-    minInterval: 1.5,
-    play: ({ tone, t0 }) => {
-      [[392, 0, 0.12], [523, 0.12, 0.12], [659, 0.24, 0.12], [784, 0.36, 0.5]].forEach(([freq, at, d]) => {
-        tone({ t0: t0 + at, type: 'square', freq, duration: d, gain: 0.05, release: d * 0.6 });
-        tone({ t0: t0 + at, type: 'triangle', freq: freq * 2, duration: d, gain: 0.05, release: d * 0.6 });
-      });
-      [523, 659, 784, 1046].forEach((freq) => tone({ t0: t0 + 0.36, type: 'sine', freq, duration: 1.0, gain: 0.05, release: 0.8 }));
     },
   },
 
@@ -196,15 +111,6 @@ const SOUNDS = {
     },
   },
   /* ---- The opening ceremony and the town on the new bridge ---- */
-  /** A soft footstep (pitch varies a little, so a walk does not sound like a metronome). */
-  step: {
-    minInterval: 0.12,
-    play: ({ noise, tone, t0, options }) => {
-      const v = options?.variant ?? 0;
-      noise({ t0, duration: 0.05, gain: 0.08, filter: 'lowpass', freq: 520 + (v % 2) * 90 });
-      tone({ t0, type: 'sine', freq: 110 + (v % 2) * 14, freqEnd: 70, duration: 0.06, gain: 0.06 });
-    },
-  },
   /** A friendly two-tone car horn. */
   horn: {
     minInterval: 0.6,
@@ -241,43 +147,6 @@ const SOUNDS = {
       noise({ t0, duration: 1.6, gain: 0.12, filter: 'bandpass', freq: 900, freqEnd: 1500, q: 0.7, attack: 0.25, release: 0.9 });
       noise({ t0: t0 + 0.1, duration: 1.3, gain: 0.07, filter: 'bandpass', freq: 2400, freqEnd: 2000, q: 1.2, attack: 0.2, release: 0.8 });
       [523, 659, 784, 1047].forEach((f, i) => tone({ t0: t0 + 0.05 + i * 0.11, type: 'triangle', freq: f, duration: 0.32, gain: 0.07, release: 0.2 }));
-    },
-  },
-  /* ---- Triangle Workshop (js/learning): quiet, short, never over the narration ---- */
-  /** A measurement lands on its tag: a tape click and a small bright tone. */
-  measure: {
-    minInterval: 0.15,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.03, gain: 0.14, filter: 'bandpass', freq: 3200, q: 2 });
-      tone({ t0: t0 + 0.02, type: 'sine', freq: 880, freqEnd: 1180, duration: 0.14, gain: 0.07, release: 0.1 });
-    },
-  },
-  /** A corner picked up to drag. */
-  vertexPick: { minInterval: 0.15, play: ({ tone, t0 }) => tone({ t0, type: 'sine', freq: 520, freqEnd: 700, duration: 0.08, gain: 0.06 }) },
-  /** Two sides become equal: a double click that settles. */
-  snapEqual: {
-    minInterval: 0.2,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.025, gain: 0.14, filter: 'bandpass', freq: 2400, q: 2 });
-      tone({ t0, type: 'triangle', freq: 660, duration: 0.07, gain: 0.07 });
-      tone({ t0: t0 + 0.08, type: 'triangle', freq: 880, duration: 0.12, gain: 0.07, release: 0.1 });
-    },
-  },
-  /** A right angle locks in: a firmer click with a ping. */
-  snapRight: {
-    minInterval: 0.2,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.035, gain: 0.2, filter: 'bandpass', freq: 1900, q: 2 });
-      tone({ t0, type: 'square', freq: 440, freqEnd: 330, duration: 0.06, gain: 0.05 });
-      tone({ t0: t0 + 0.05, type: 'sine', freq: 1320, duration: 0.3, gain: 0.06, release: 0.26 });
-    },
-  },
-  /** A wrong pick: a soft, neutral two-note nudge (no buzzer). */
-  softNo: {
-    minInterval: 0.4,
-    play: ({ tone, t0 }) => {
-      tone({ t0, type: 'sine', freq: 392, freqEnd: 370, duration: 0.14, gain: 0.07 });
-      tone({ t0: t0 + 0.16, type: 'sine', freq: 330, freqEnd: 311, duration: 0.2, gain: 0.07, release: 0.15 });
     },
   },
   /** An arrow key: a short plastic click, pitched per direction so the four keys sound distinct. */

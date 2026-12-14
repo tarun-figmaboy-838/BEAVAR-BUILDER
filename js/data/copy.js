@@ -18,6 +18,11 @@ export const COPY = Object.freeze({
       cta: "Let's do a practice round first!",
     },
   },
+  /** The opening (js/screens/intro-screen.js): the operator in his cab tells the job, then how to play. */
+  opening: Object.freeze([
+    "We've got a bridge to build!",
+    "We'll use these triangular frames to build it.",
+  ]),
   builderName: 'Builder',
   completion: {
     banner: 'Excellent work! Our bridge is complete.',

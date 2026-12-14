@@ -1,19 +1,16 @@
 import { createSequenceScope, wait, isAbortError } from '../core/motion.js';
-import { LEARNING_COPY } from '../learning/learning-content.js';
+import { COPY } from '../data/copy.js';
 
 /**
- * The opening (bug sheet L-01), on the live site before the lesson. The operator in his cab tells the job one line
- * at a time, each over what it is about, and moves on by himself once a line has been said and its moment played:
+ * The opening (bug sheet L-01), on the live site. The operator in his cab tells the job one line at a time, each
+ * over what it is about, and moves on by himself once a line has been said and its moment played:
  *   I01 "We've got a bridge to build!"                    he cheers; the bridge's empty spots glow on the deck;
- *   I02 "We'll use these triangular frames to build it."  he points; the frames in the yard lift one by one;
- *   I03 "Wait! These triangles look different!"           he looks worried; the frames lift again, slower;
- *   I04 "How can we tell them apart?"                     he wonders.
- * Then the lesson opens on the worktable: the blueprint unrolls with I05 ("Let's take a closer look!") and L01 follows
- * (js/screens/learning-screen.js). The camera stays on the whole site, so the cab, the bridge and the yard are all in
- * view and every bubble's tail ends on the operator. Replaces the old opening, where a frame was tried on the
- * bridge and fell into the canal.
+ *   I02 "We'll use these triangular frames to build it."  he points; the frames in the yard lift one by one.
+ * Then how to play. The game has no lesson (that is its own site): the opening only sets up the crane job. The camera
+ * stays on the whole site, so the cab, the bridge and the yard are all in view and every bubble's tail ends on the
+ * operator.
  */
-export function createIntroScreen({ camera, triangles, bridge, feedback, builder, crew, screenManager, nextScreen = 'learning' }) {
+export function createIntroScreen({ camera, triangles, bridge, feedback, builder, crew, screenManager, nextScreen = 'how-to-play' }) {
   const scope = createSequenceScope();
 
   /** One line from the cab: the bubble's tail on the operator, gone once it has been said. Stops if the screen is left. */
@@ -30,7 +27,7 @@ export function createIntroScreen({ camera, triangles, bridge, feedback, builder
   async function run() {
     const { signal } = scope;                 // this visit's: a later visit gets its own
     try {
-      const [bridgeLine, framesLine, differentLine, apartLine] = LEARNING_COPY.intro;
+      const [bridgeLine, framesLine] = COPY.opening;
       await camera.reset(600, signal).catch(() => {});
       builder.show();
       crew?.show();
@@ -47,14 +44,6 @@ export function createIntroScreen({ camera, triangles, bridge, feedback, builder
       const frames = triangles.focusPulseSequence(signal).catch(() => {});
       await say(framesLine, signal);
       await frames;
-      // I03: they are not all the same.
-      builder.worry();
-      const again = triangles.focusPulseSequence(signal).catch(() => {});
-      await say(differentLine, signal);
-      await again;
-      // I04: the question the lesson answers.
-      builder.worry();
-      await say(apartLine, signal);
       if (screenManager.currentName === 'intro') screenManager.go(nextScreen);
     } catch (error) {
       if (!isAbortError(error)) console.error('[intro]', error);
