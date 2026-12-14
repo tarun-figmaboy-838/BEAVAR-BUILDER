@@ -137,10 +137,10 @@ test('every option is drawn from exact vertices, top corner first, with the nota
     assert.equal(frame.vertices[0][1], Math.min(...frame.vertices.map((v) => v[1])), `${id}: first vertex must be the top corner the claw grabs`);
     assert.ok(frame.marks, `${id}: marks`);
   }
-  // ticks mark equal sides only: one tick on each of the equal ones, none on a side nothing else matches
+  // ticks show equal and unequal: equal sides share a tick count, every other length has its own
   assert.deepEqual(TRIANGLES.equilateral.marks.ticks, [1, 1, 1]);
-  assert.deepEqual([...TRIANGLES.isosceles.marks.ticks].sort(), [0, 1, 1]);
-  assert.deepEqual(TRIANGLES.scalene.marks.ticks, [0, 0, 0]);
+  assert.deepEqual([...TRIANGLES.isosceles.marks.ticks].sort(), [1, 1, 2]);
+  assert.deepEqual([...TRIANGLES.scalene.marks.ticks].sort(), [1, 2, 3]);
   assert.ok(TRIANGLES.right.marks.square !== undefined, 'the right frame has its right-angle square');
   assert.equal(TRIANGLES.acute.marks.square, undefined);
   assert.equal(TRIANGLES.obtuse.marks.square, undefined);
@@ -211,8 +211,13 @@ test('marks and numbers each have their own place: no number touches steel, a pl
     assert.deepEqual(labels.map((label) => label.text), [...evidence.labels], `${id}: the numbers are the frame's own evidence, in order`);
 
     // marks only where they belong
-    const equalSides = evidence.property === 'sides' ? evidence.lengths.filter((v, i, all) => all.some((o, k) => k !== i && o === v)).length : 0;
-    assert.equal(drawn.ticks.length > 0, equalSides > 0, `${id}: ticks only on equal sides`);
+    // every side of a side task carries ticks (equal sides the same count, unequal sides different counts); none
+    // on an angle task
+    if (evidence.property === 'sides') {
+      const counts = marks.ticks;
+      evidence.lengths.forEach((v, i) => evidence.lengths.forEach((w, k) => assert.equal(counts[i] === counts[k], v === w, `${id}: sides ${i} and ${k} share ticks exactly when they are equal`)));
+      assert.equal(drawn.ticks.length, counts.reduce((sum, n) => sum + n, 0), `${id}: every tick drawn`);
+    } else assert.equal(drawn.ticks.length, 0, `${id}: no ticks on an angle frame`);
     assert.equal(drawn.arcs.length + (drawn.square ? 1 : 0), evidence.property === 'angles' ? 3 : 0, `${id}: one corner mark per angle`);
     assert.equal(!!drawn.square, evidence.property === 'angles' && evidence.degrees.includes(90), `${id}: the square only in a 90° corner`);
     for (const [p, q] of drawn.ticks) {

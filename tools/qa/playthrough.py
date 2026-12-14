@@ -316,24 +316,34 @@ def run():
         check(built_1 > 0, f"task 1 builds its panel ({built_1} beams)")
         game.shot("task2-ready")
 
-        # Task 2: DROP anywhere over the bridge, away from the spot: the crane takes the frame onto its spot itself
-        # and it is judged as usual, so the right frame builds the panel.
+        # Task 2: DROP away from the spot (the user's rule: drop anywhere; the wrong place drops it in the water). The
+        # claw lets go where it is, the frame falls into the canal, nothing is built or judged, and task 2 starts again
+        # with that frame back in the yard; then it is set on its spot as usual.
         game.wait(lambda s: not s["platformAway"] and len(s["options"]) == 3, 15, "task 2 platform")
         game.pick(CORRECT[1])
         state = game.state()
         check(state["dropEnabled"] and not state["dropReady"] and not state["socketAligned"], "carrying away from the spot: DROP works there, not green")
         game.drop()
-        page.pump(1.0)
-        game.shot("task2-drop-anywhere")
-        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[2] and s["crane"] in ("idle", "moving", "alignedWithTriangle"), 60, "task 3 ready after a drop away from the spot")
+        page.pump(0.9)
+        game.shot("task2-drop-off-spot")
+        state = game.state()
+        check(state["carried"] is None and state["builtMembers"] == built_1, "DROP away from the spot: the claw lets go and the frame falls toward the water, nothing built")
+        page.pump(0.5)
+        game.shot("task2-splash")
+        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[1] and s["crane"] in ("idle", "moving", "alignedWithTriangle") and len(s["options"]) == 3 and not s["platformAway"], 30, "task 2 asked again with the frame back in the yard")
+        check(state["builtMembers"] == built_1 and state["carried"] is None, f"off the spot nothing is built or judged; task 2 starts again ({state['builtMembers']} beams)")
+        game.pick(CORRECT[1])
+        game.carry_to_socket()
+        game.drop()
+        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[2] and s["crane"] in ("idle", "moving", "alignedWithTriangle"), 60, "task 3 ready")
         built_2, bolts_2 = state["builtMembers"], state["bolts"]
-        check(built_2 > built_1, f"DROP away from the spot places the frame: task 2 builds its panel ({built_1} -> {built_2} beams)")
+        check(built_2 > built_1, f"on its spot the frame is placed: task 2 builds its panel ({built_1} -> {built_2} beams)")
         game.shot("task3-ready")
 
-        # Task 3, a wrong frame dropped away from the spot after two installed panels (bug sheet C2-11 / QA-02): it
-        # is taken onto the spot and judged; the bridge is not touched, only the frame is rejected, and task 3
-        # (not task 1) is asked again.
+        # Task 3, a wrong frame set on the spot after two installed panels (bug sheet C2-11 / QA-02): the bridge is
+        # not touched, only the frame is rejected, and task 3 (not task 1) is asked again.
         game.pick("isosceles")
+        game.carry_to_socket()
         game.drop()
         page.pump(2.4)
         game.shot("task3-wrong-reaction")

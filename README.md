@@ -1,6 +1,6 @@
 # Bridge Builder: Triangles
 
-A crane game for grade 8. The beaver builder runs a tower crane over a canal. The learner picks the triangle frame each task asks for and drops it on the glowing spot under the place it fits. The frame resizes in place to fill that panel, a copy grows into every other panel of the same type, and the panels keep their PDF p7 colour (green equilateral, blue isosceles, purple scalene, red right, yellow obtuse, orange acute). A wrong frame makes the bridge sway and collapse, and construction starts again from task 1, as the source deck says.
+A crane game for grade 8. The beaver builder runs a tower crane over a canal. The learner picks the triangle frame each task asks for and drops it on the glowing spot under the place it fits. The frame resizes in place to fill that panel, a copy grows into every other panel of the same type, and the panels keep their PDF p7 colour (green equilateral, blue isosceles, purple scalene, red right, yellow obtuse, orange acute). DROP works anywhere over the canal: on the glowing spot the frame is set down and checked; anywhere else the claw lets go, the frame falls into the water with a splash, and the same task starts again with that frame back in the yard. A wrong frame on the spot is shaken off into the canal and the same task is asked again; what is built stays built.
 
 ## Play
 
@@ -25,8 +25,8 @@ Run `python3 tools/qa/builder_animation.py` for animation-state and reduced-moti
 ## Controls
 
 - **Joystick (bottom-left):** drag it, or use the arrow keys / WASD. Left and right move the trolley; up and down raise and lower the hook.
-- Each correct frame is drawn in code as an exact smaller copy of the bridge panel it fits (same shape and orientation), so after the drop it only grows in place. Frames are riveted steel girders like the bridge's own members, without notation marks (`SHOW_PDF_MARKS` in `js/data/triangles.js` turns the PDF's tick marks and angle marks back on). When a frame fits, each corner is welded in with a flash, a shockwave ring and flying sparks.
-- **Action button (bottom-right):** reads PICK when the claw is empty and flips to DROP while a frame is carried. It lights up only when it can be used. Space presses it.
+- Each correct frame is drawn in code as an exact smaller copy of the bridge panel it fits (same shape and orientation), so after the drop it only grows in place. Frames are riveted steel girders like the bridge's own members. Tick marks show which sides are equal (the same number of ticks) and which are not (a different number), and angle frames show their angles in degrees. When a frame fits, each corner is welded in with a flash, a shockwave ring and flying sparks.
+- **Action button (bottom-right):** reads PICK when the claw is empty and flips to DROP while a frame is carried. It lights up only when it can be used: orange for PICK and DROP, green when the frame is over its spot, grey while it can do nothing. The keys are flat CSS caps with navy icons (no images). Space presses it.
 - Frames and the glowing spot are not tappable: the crane is driven only with the joystick and the action button.
 - The ♪ button mutes all sound, music included. The background music is a cheerful looping tune synthesised in `js/core/audio-manager.js` (no music file ships); it starts with the Start tap, sits under the narration and pauses in a hidden tab.
 

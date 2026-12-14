@@ -1815,9 +1815,10 @@ const COPY = Object.freeze({
     lower: 'Lower the hook onto the frame.',
     raise: 'Raise the hook above the frame.',
     pick: 'Press PICK to lift this frame.',
-    align: 'Press DROP to place the frame on the bridge.',
-    lowerFrame: 'Press DROP to place the frame on the bridge.',
+    align: 'Move the frame over the glowing spot.',
+    lowerFrame: 'Lower the frame onto the glowing spot.',
     drop: 'Press DROP to place the frame.',
+    missedSpot: 'Splash! Drop it on the glowing spot.',
   },
   feedback: {
     correct: 'Great choice!',
@@ -1855,18 +1856,10 @@ const COPY = Object.freeze({
 });
 __define('js/core/control-art.js', function () {
 /**
- * The crane controls' art: one family of chunky glossy round push buttons (Figma AI, assets/images/ui/ctl-*.png:
- * a domed cap lit from the top, a darker lip under it, a navy outline), with the icons drawn live on top as white
- * shapes with a navy outline, so they read on every cap colour and in every state.
- *   ctl-key-yellow     the four direction keys
- *   ctl-action-orange  PICK, and DROP while the frame is not yet on its spot
- *   ctl-action-green   DROP when the frame stands on the spot (ready)
- *   ctl-action-grey    the action key while there is nothing it can do
- * The caps are drawn by styles/components.css. On every cap the face (the part above the lip) is centred at FACE_Y
- * of the art's height: icons sit there.
+ * The crane controls' icons, drawn live in SVG. The keys themselves are flat CSS game keys (styles/components.css:
+ * a solid face over a darker lip); the icons are solid navy (`--ink`), so they read on every key colour and state.
+ * Each icon still carries an edge layer (`.ctl-icon__edge`), which the flat keys do not draw.
  */
-const FACE_Y = 0.46;
-
 /** An outlined icon: each shape twice, a wide navy edge under the white face. */
 function outlined(viewBox, shapes) {
   return `<svg viewBox="${viewBox}" aria-hidden="true" focusable="false">
@@ -1885,7 +1878,7 @@ const ACTION_ICONS = Object.freeze({
   pick: outlined('0 0 48 48', '<circle class="ctl-icon__line" cx="27" cy="7" r="4.5"/><path class="ctl-icon__line" d="M27 11.5v19a9.5 9.5 0 0 1-19 0v-5"/>'),
   drop: outlined('0 0 48 48', '<path class="ctl-icon__line" d="M24 5v27M13.5 22 24 32.5 34.5 22"/><path class="ctl-icon__line icon-deck" d="M8.5 42.5h31"/>'),
 });
-  return { FACE_Y, ARROW_ICON, ACTION_ICONS };
+  return { ARROW_ICON, ACTION_ICONS };
 });
 __define('js/core/input-manager.js', function () {
 const { CONTROLS_LAYOUT } = __require('js/data/layout.js');
@@ -3074,28 +3067,19 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
     },
 
     /**
-     * DROP anywhere over the bridge, away from the spot: the crane takes the load the rest of the way itself,
-     * over its spot and down onto the deck, then places it as placeOnSpot does (and resolves the same way).
+     * DROP away from the spot (the user's rule: drop anywhere, nothing carries it to the spot): the claw opens and
+     * lets the frame go right where it is. Resolves with { option, left, top, scale } (where it was let go) or null;
+     * the level then lets it fall into the canal, so the player sees at once that it was the wrong place.
      */
-    async deliverToSpot(target, { signal, onPhase } = {}) {
-      if (!carried) return null;
-      onPhase?.('guide');
-      await withSequence(async () => {
-        const seat = target(depthScale(motion.depth));
-        const spot = screenToFront({ x: seat.x, y: seat.y, z: motion.depth });
-        // Let down low away from the spot: up to the carrying height first, so the frame never slides across the
-        // deck through the panels already standing there.
-        const low = motion.y > (CRANE_LAYOUT.restY + spot.y) / 2;
-        if (low && Math.abs(spot.x - motion.x) > 24) {
-          audio.play('winchUp');
-          await hoistTo(CRANE_LAYOUT.restY, { signal, duration: 480, ease: easings.outCubic });
-        }
-        await glideTo(spot.x, { signal, ease: easings.inOutCubic });
-        await settleSway(signal, 300);
-        audio.play('winchDown');
-        await hoistTo(spot.y - 2, { signal, duration: 640, ease: easings.outCubic });
+    letGo({ signal } = {}) {
+      return withSequence(async () => {
+        if (!carried) return null;
+        await settleSway(signal, 160);
+        setState(S.RELEASING);
+        audio.play('clawOpen');
+        await claw.open();
+        return release();
       });
-      return this.placeOnSpot(target, { signal, onPhase });
     },
 
     /** Cinematics (hook, how-to demo): the whole delivery played by itself: carry out, line up, lower, place.
@@ -3273,14 +3257,16 @@ function evidenceFor(group, panel) {
   return Object.freeze({ property: 'angles', degrees: Object.freeze(degrees), labels: Object.freeze(degrees.map(formatAngle)), kind: kindByAngles(degrees) });
 }
 
-/** The notation that goes with the evidence: the same ticks on sides of the same displayed length (none on a side
- *  no other side matches), an arc in every corner, the square in the 90° corner. */
+/** The notation that goes with the evidence: every displayed length has its own number of ticks, so equal sides
+ *  carry the same ticks and unequal sides different ones (user: "use marking to show equal and not equal"); the
+ *  shared length takes one tick, the others two and three, shortest first. An arc in every corner, the square in
+ *  the 90° corner. */
 function marksFor(evidence) {
   if (evidence.property === 'sides') {
     const { lengths } = evidence;
-    const shared = lengths.map((value, i) => lengths.some((other, k) => k !== i && other === value));
-    const groups = [...new Set(lengths.filter((_, i) => shared[i]))];
-    return { ticks: lengths.map((value, i) => (shared[i] ? groups.indexOf(value) + 1 : 0)) };
+    const count = (value) => lengths.filter((other) => other === value).length;
+    const order = [...new Set(lengths)].sort((a, b) => count(b) - count(a) || a - b);
+    return { ticks: lengths.map((value) => order.indexOf(value) + 1) };
   }
   const square = evidence.degrees.indexOf(90);
   return square >= 0 ? { square, arcs: [0, 1, 2].filter((i) => i !== square) } : { arcs: [0, 1, 2] };
@@ -5215,8 +5201,9 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  *
  * Two predicates decide everything the player can do (placement-controller.js): `pickState` lights a frame and
  * enables PICK together; `placeState` turns the spot and DROP green together. DROP works the whole time a frame
- * hangs over the bridge: pressed anywhere away from the spot, the crane takes the frame onto its spot itself, and
- * it is judged the same way. A wrong frame never undoes the bridge: the same task is asked again.
+ * hangs over the bridge: pressed away from the spot, the frame drops onto the deck where it is, then floats back up
+ * to the hook so the player can try again (the user's rule: the crane never carries it to the spot by itself).
+ * A wrong frame never undoes the bridge: the same task is asked again.
  */
 function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
   const scope = createSequenceScope();
@@ -5452,17 +5439,19 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     syncUi();
   }
 
-  /** DROP: on the spot, the frame is set down and judged; anywhere else over the bridge, the crane first takes it
-   *  onto the spot. One press does one thing: the controls are locked until the result has played. */
+  /** DROP: on the spot, the frame is set down and judged; anywhere else, the claw lets it go and it falls into the
+   *  canal (the user's rule: the player sees it was the wrong place), and the same task starts again with that frame
+   *  back in the yard. One press does one thing: the controls are locked until it has played. */
   async function releaseLoad() {
     const place = releasable();
     if (!place) return;
     const carried = crane.carried;
     busy = true;
-    followingLoad = false;
     lockInput();
+    followingLoad = false;
     try {
-      await placeOnBridge(carried, { guided: !place.ready });
+      if (place.ready) await placeOnBridge(carried);
+      else await missSpot();
     } catch (error) {
       if (!isAbortError(error)) await recover(error);
     } finally {
@@ -5471,15 +5460,34 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     syncUi();
   }
 
-  /** `guided`: DROP was pressed away from the spot, so the crane carries the frame onto it first. */
-  async function placeOnBridge(option, { guided = false } = {}) {
+  /** Let go away from the glowing spot: the frame drops into the water with a splash, nothing is built or judged,
+   *  and the task starts again (what is built stays built). */
+  async function missSpot() {
+    gameState.update({ transition: 'level:miss' });
+    const signal = scope.signal;
+    const released = await crane.letGo({ signal });
+    if (!released) throw new Error('the crane could not let the frame go');
+    triangles.placeInWorld(released.option, released.left, released.top, released.scale);
+    bridge.setSocketAligned(false);
+    builder.worry();
+    feedback.setHint(COPY.hints.missedSpot);
+    const sinking = sinkFrame(released.option);
+    await crane.liftAway({ signal });
+    homeTrip = crane.returnHome({ signal }).catch(() => {});
+    await sinking;
+    await wait(reduced() ? 0 : 500, signal);
+    await cameraShots.resetCamera(500);
+    await startLevel(currentLevelIndex);
+  }
+
+  /** The frame is on its spot: it is set down and judged. */
+  async function placeOnBridge(option) {
     const level = currentLevel();
     const socket = placement.activeStage.socket;
     const target = (scale) => placement.bridgeTarget(option, scale);
     const steps = {
       signal: scope.signal,
       onPhase(step) {
-        if (step === 'guide') fireAndForget(cameraShots.focusBridgeTarget(socket));
         if (step === 'align') bridge.setSocketAligned(true);
         if (step === 'lower') {
           bridge.setSocketLanding(true);
@@ -5491,7 +5499,7 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
         }
       },
     };
-    const released = await (guided ? crane.deliverToSpot(target, steps) : crane.placeOnSpot(target, steps));
+    const released = await crane.placeOnSpot(target, steps);
     if (!released) throw new Error('the crane could not set the frame down');
     triangles.placeInWorld(option, released.left, released.top, released.scale);
     await triangles.seat(option);
@@ -7810,10 +7818,6 @@ const { createCompletionScreen, ENDING_IMAGES } = __require('js/screens/completi
 const CRITICAL_IMAGES = [
   ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform-v2.webp',
-  'assets/images/ui/ctl-key-yellow.webp',
-  'assets/images/ui/ctl-action-orange.webp',
-  'assets/images/ui/ctl-action-green.webp',
-  'assets/images/ui/ctl-action-grey.webp',
   'assets/images/ui/round-navy.webp',
   'assets/images/bridge/pier-v2.webp',
   'assets/images/bridge/deck-tile-v2.webp',

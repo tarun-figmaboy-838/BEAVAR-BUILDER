@@ -94,14 +94,16 @@ function evidenceFor(group, panel) {
   return Object.freeze({ property: 'angles', degrees: Object.freeze(degrees), labels: Object.freeze(degrees.map(formatAngle)), kind: kindByAngles(degrees) });
 }
 
-/** The notation that goes with the evidence: the same ticks on sides of the same displayed length (none on a side
- *  no other side matches), an arc in every corner, the square in the 90° corner. */
+/** The notation that goes with the evidence: every displayed length has its own number of ticks, so equal sides
+ *  carry the same ticks and unequal sides different ones (user: "use marking to show equal and not equal"); the
+ *  shared length takes one tick, the others two and three, shortest first. An arc in every corner, the square in
+ *  the 90° corner. */
 function marksFor(evidence) {
   if (evidence.property === 'sides') {
     const { lengths } = evidence;
-    const shared = lengths.map((value, i) => lengths.some((other, k) => k !== i && other === value));
-    const groups = [...new Set(lengths.filter((_, i) => shared[i]))];
-    return { ticks: lengths.map((value, i) => (shared[i] ? groups.indexOf(value) + 1 : 0)) };
+    const count = (value) => lengths.filter((other) => other === value).length;
+    const order = [...new Set(lengths)].sort((a, b) => count(b) - count(a) || a - b);
+    return { ticks: lengths.map((value) => order.indexOf(value) + 1) };
   }
   const square = evidence.degrees.indexOf(90);
   return square >= 0 ? { square, arcs: [0, 1, 2].filter((i) => i !== square) } : { arcs: [0, 1, 2] };

@@ -601,28 +601,19 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
     },
 
     /**
-     * DROP anywhere over the bridge, away from the spot: the crane takes the load the rest of the way itself,
-     * over its spot and down onto the deck, then places it as placeOnSpot does (and resolves the same way).
+     * DROP away from the spot (the user's rule: drop anywhere, nothing carries it to the spot): the claw opens and
+     * lets the frame go right where it is. Resolves with { option, left, top, scale } (where it was let go) or null;
+     * the level then lets it fall into the canal, so the player sees at once that it was the wrong place.
      */
-    async deliverToSpot(target, { signal, onPhase } = {}) {
-      if (!carried) return null;
-      onPhase?.('guide');
-      await withSequence(async () => {
-        const seat = target(depthScale(motion.depth));
-        const spot = screenToFront({ x: seat.x, y: seat.y, z: motion.depth });
-        // Let down low away from the spot: up to the carrying height first, so the frame never slides across the
-        // deck through the panels already standing there.
-        const low = motion.y > (CRANE_LAYOUT.restY + spot.y) / 2;
-        if (low && Math.abs(spot.x - motion.x) > 24) {
-          audio.play('winchUp');
-          await hoistTo(CRANE_LAYOUT.restY, { signal, duration: 480, ease: easings.outCubic });
-        }
-        await glideTo(spot.x, { signal, ease: easings.inOutCubic });
-        await settleSway(signal, 300);
-        audio.play('winchDown');
-        await hoistTo(spot.y - 2, { signal, duration: 640, ease: easings.outCubic });
+    letGo({ signal } = {}) {
+      return withSequence(async () => {
+        if (!carried) return null;
+        await settleSway(signal, 160);
+        setState(S.RELEASING);
+        audio.play('clawOpen');
+        await claw.open();
+        return release();
       });
-      return this.placeOnSpot(target, { signal, onPhase });
     },
 
     /** Cinematics (hook, how-to demo): the whole delivery played by itself: carry out, line up, lower, place.

@@ -36,10 +36,6 @@ import { createCompletionScreen, ENDING_IMAGES } from './screens/completion-scre
 const CRITICAL_IMAGES = [
   ...TITLE_IMAGES,                 // the start screen: the site art, the logo, Play, the crew
   'assets/images/bridge/yard-platform-v2.png',
-  'assets/images/ui/ctl-key-yellow.png',
-  'assets/images/ui/ctl-action-orange.png',
-  'assets/images/ui/ctl-action-green.png',
-  'assets/images/ui/ctl-action-grey.png',
   'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier-v2.png',
   'assets/images/bridge/deck-tile-v2.png',

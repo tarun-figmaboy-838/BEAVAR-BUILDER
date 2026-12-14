@@ -151,16 +151,16 @@
 /* The step's control chip: the real control, small. */
 .howto-chip { position: relative; flex: none; width: 66px; height: 66px; display: grid; place-items: center; transition: transform 160ms var(--ease-out); }
 .howto-chip.is-pressed { animation: chip-press 380ms var(--ease-out) 1; }
-.howto-chip .action-disc { width: 62px; height: 62px; padding-bottom: 5px; margin: 0; gap: 0; filter: drop-shadow(0 2px 3px rgba(6, 24, 48, 0.35)); }
+.howto-chip .action-disc { width: 62px; height: 56px; margin: 0; gap: 0; border-radius: 16px; box-shadow: 0 5px 0 var(--lip); }
 .howto-chip .action-disc svg { width: 32px; height: 32px; }
 /* Move chip: the four arrow keys, small; the key the demo is using goes down. */
 .howto-pad__key {
-  position: absolute; width: 25px; height: 25px; display: grid; place-items: center; padding-bottom: 2px; box-sizing: border-box;
-  background: url("../assets/images/ui/ctl-key-yellow.png") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 1.5px 1.5px rgba(6, 24, 48, 0.35));
-  transition: translate 90ms, filter 90ms;
+  position: absolute; width: 25px; height: 23px; display: grid; place-items: center;
+  border-radius: 7px; background: var(--key-face); box-shadow: 0 2.5px 0 var(--key-lip);
+  transition: translate 90ms;
 }
 .howto-pad__key svg { width: 14px; height: 14px; overflow: visible; }
+.howto-chip { --ink: #14305c; --key-face: #ffc928; --key-lip: #c88a00; }
 .howto-pad__key--up { left: 20.5px; top: 0; }
 .howto-pad__key--down { left: 20.5px; top: 41px; }
 .howto-pad__key--left { left: 0; top: 20.5px; }
@@ -169,7 +169,7 @@
 .howto-pad__key--right svg { rotate: 90deg; }
 .howto-pad__key--down svg { rotate: 180deg; }
 .howto-chip--move[data-dir="left"] .howto-pad__key--left, .howto-chip--move[data-dir="right"] .howto-pad__key--right,
-.howto-chip--move[data-dir="up"] .howto-pad__key--up, .howto-chip--move[data-dir="down"] .howto-pad__key--down { translate: 0 1.5px; filter: brightness(1.06); }
+.howto-chip--move[data-dir="up"] .howto-pad__key--up, .howto-chip--move[data-dir="down"] .howto-pad__key--down { translate: 0 2px; }
 /* The builder's line under the steps: a note (the lesson's assist tone), not a button. */
 .howto-card__footer {
   margin: 16px 0 0; padding: 12px 18px 13px; border-radius: 6px; border-left: 6px solid var(--bp-amber);
@@ -229,74 +229,85 @@
 }
 
 /* ---------- Controls: the direction keys (left) and the action key (right) ----------
-   One family of chunky glossy round push buttons (Figma AI, assets/images/ui/ctl-*.png; js/core/control-art.js):
-   a domed cap lit from the top, a darker lip under it, a navy outline. Icons and words are white with a navy
-   outline and a little extrusion, so they read on every cap. Every state change is on the pressed key's own cap,
-   so pressing one key never moves another. The pad is a 360 px cross of four 124 px keys with 40 px between
-   them; each key's target reaches 10 px past its cap. */
+   Simple, flat game keys (user: "make simple and gamify, not bumpy, fix the colour contrast"): a solid face over a
+   darker lip, navy icons and words, no gloss, no outline, no ring. A press sinks the face into its lip (only the
+   face moves: transform), and it springs back. Every state change is on the pressed key's own face, so pressing one
+   key never moves another. The pad is a 360 px cross of four 124 px keys with 40 px between them; each key's target
+   reaches 10 px past its face. Contrast: navy on the yellow keys 8.4:1, on orange 5.6:1, on green 6.5:1; the off
+   key's slate on grey 5.6:1. */
 .dpad-dock { position: absolute; left: 10px; bottom: 12px; transform-origin: 0 100%; scale: var(--control-boost, 1); }
 .controls.is-entering .dpad-dock { animation: dock-enter-left 620ms var(--ease-out) both; }
 .controls.is-entering .action-dock { animation: dock-enter-right 620ms var(--ease-out) both; }
-.dpad { position: relative; width: 360px; height: 360px; touch-action: none; }
+.dpad { position: relative; width: 360px; height: 360px; touch-action: none; --ink: #14305c; --key-face: #ffc928; --key-lip: #c88a00; }
 .dpad__key {
   position: absolute; width: 124px; height: 124px; padding: 0; margin: 0;
-  border: 0; background: none; border-radius: 50%; cursor: pointer; touch-action: none;
+  border: 0; background: none; border-radius: 30px; cursor: pointer; touch-action: none;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.dpad__key::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+.dpad__key::before { content: ''; position: absolute; inset: -10px; border-radius: 36px; }
+/* The lip: the key's darker underside, which stays put while the face sinks into it. */
+.dpad__key::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 110px; border-radius: 30px;
+  background: var(--key-lip); box-shadow: 0 8px 12px rgba(6, 24, 48, 0.3);
+}
 .dpad__key--up { left: 118px; top: 2px; }
 .dpad__key--down { left: 118px; top: 234px; }
 .dpad__key--left { left: 2px; top: 118px; }
 .dpad__key--right { left: 234px; top: 118px; }
 .dpad__cap {
-  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
-  padding-bottom: 10px; box-sizing: border-box;          /* the arrow sits on the cap's face, above its lip (control-art.js FACE_Y) */
-  background: url("../assets/images/ui/ctl-key-yellow.png") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 8px 7px rgba(6, 24, 48, 0.36));
-  transition: translate 240ms cubic-bezier(0.34, 1.9, 0.5, 1), scale 240ms cubic-bezier(0.34, 1.9, 0.5, 1), filter 90ms;   /* springs back */
+  position: absolute; left: 0; right: 0; top: 0; height: 110px; z-index: 1; display: grid; place-items: center; pointer-events: none;
+  border-radius: 30px; background: var(--key-face); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5);
+  transition: translate 240ms cubic-bezier(0.34, 1.9, 0.5, 1);   /* springs back */
 }
-.dpad__cap svg { width: 66px; height: 66px; overflow: visible; }
+.dpad__cap svg { width: 60px; height: 60px; overflow: visible; }
 .dpad__key--right .dpad__cap svg { rotate: 90deg; }
 .dpad__key--down .dpad__cap svg { rotate: 180deg; }
 .dpad__key--left .dpad__cap svg { rotate: -90deg; }
-/* Pressed: that key alone goes down into its lip, squashes a little and brightens; it springs back on release. */
-.dpad__key.is-pressed .dpad__cap { translate: 0 5px; scale: 0.95; filter: drop-shadow(0 2px 2px rgba(6, 24, 48, 0.4)) brightness(1.06); transition-duration: 50ms; }
+/* Pressed: that key's face goes down into its lip; it springs back on release. */
+.dpad__key.is-pressed .dpad__cap { translate: 0 9px; transition-duration: 50ms; }
 @media (hover: hover) {
-  .dpad__key:hover:not(.is-pressed) .dpad__cap { filter: drop-shadow(0 8px 7px rgba(6, 24, 48, 0.36)) brightness(1.05); }
+  .dpad__key:hover:not(.is-pressed) .dpad__cap { translate: 0 2px; }
 }
 .dpad__key:focus-visible { outline: none; }
-.dpad__key:focus-visible .dpad__cap { scale: 1.06; filter: drop-shadow(0 8px 7px rgba(6, 24, 48, 0.36)) brightness(1.1); }
+.dpad__key:focus-visible .dpad__cap { translate: 0 3px; }
 .dpad.is-locked .dpad__key { cursor: default; }
-.dpad.is-locked .dpad__key:not(.is-pressed) .dpad__cap { filter: drop-shadow(0 6px 6px rgba(6, 24, 48, 0.3)) saturate(0.8) brightness(0.93); }   /* the crane is busy: still yellow, just quieter */
+.dpad.is-locked { --key-face: #f2cf6a; --key-lip: #b99343; }   /* the crane is busy: still yellow, just quieter */
 /* An idle invitation: the side keys bob once in a while until one is pressed (never the whole pad). */
 .dpad.is-inviting .dpad__key--left { animation: key-invite-left 2.2s ease-in-out infinite; }
 .dpad.is-inviting .dpad__key--right { animation: key-invite-right 2.2s ease-in-out infinite; }
 
-/* Icons on the caps (js/core/control-art.js): a wide navy edge under a white face. */
-.ctl-icon__edge { fill: #14305c; stroke: #14305c; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
-.ctl-icon__face { fill: #fff; stroke: none; }
-.ctl-icon__edge .ctl-icon__line { fill: none; stroke-width: 11.5; }
-.ctl-icon__face .ctl-icon__line { fill: none; stroke: #fff; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+/* Icons on the keys (js/core/control-art.js): solid navy (the old navy edge is not drawn). */
+.ctl-icon__edge { display: none; }
+.ctl-icon__face { fill: var(--ink); stroke: none; }
+.ctl-icon__face .ctl-icon__line { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The action key (bottom-right, clear of the yard platform at x 1610): PICK while the hook is empty, flipping
    over to DROP once a frame is on the hook (and back after the drop). Four states that differ by more than colour:
-     off          grey cap, sunk low, quiet icon               (pressing it only shakes its head and says why)
-     PICK         orange cap, raised, the crane's hook
-     DROP         orange cap, a frame coming down: lets the frame go wherever it hangs
-     DROP ready   green cap, lifted higher, the deck drawn under the frame
+     off          grey face, sunk low into its lip, slate icon     (pressing it only shakes its head and says why)
+     PICK         orange face, the crane's hook
+     DROP         orange face, a frame coming down
+     DROP ready   green face, lifted higher, the deck drawn under the frame
    Feedback is immediate: pressed within one frame (50 ms down into its lip), one small pop when it wakes. */
 .action-dock { position: absolute; right: 40px; bottom: 30px; transform-origin: 100% 100%; scale: var(--control-boost, 1); }
 .action-button {
   position: relative; display: block; width: 220px; height: 226px; padding: 0;
-  border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation;
+  border: 0; border-radius: 48px; background: none; cursor: pointer; touch-action: manipulation;
   perspective: 900px; -webkit-tap-highlight-color: transparent;
+  --face: #ff8a1f; --lip: #c55f00; --ink: #14305c;
 }
-/* The whole dock is the target, a little beyond the drawn cap, so a thumb that lands on its edge still counts. */
-.action-button::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+.action-button[data-ready="true"] .action-button__face--drop { --face: #3ccf6e; --lip: #1f8f45; --ink: #0d2c4f; }
+.action-button[aria-disabled="true"] { --face: #d7dde5; --lip: #9aa6b5; --ink: #46546a; }
+/* The whole dock is the target, a little beyond the drawn key, so a thumb that lands on its edge still counts. */
+.action-button::before { content: ''; position: absolute; inset: -14px; border-radius: 56px; }
 .action-button__face {
-  position: absolute; inset: 0; display: grid; place-items: center;
+  position: absolute; inset: 0;
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
   transition: transform 520ms var(--ease-back), visibility 0s linear 120ms;
+}
+/* The lip under each face's key: it stays put while the key sinks into it. */
+.action-button__face::before {
+  content: ''; position: absolute; left: 2px; top: 22px; width: 216px; height: 196px; border-radius: 48px;
+  background: var(--lip); box-shadow: 0 12px 16px rgba(6, 24, 48, 0.32);
 }
 .action-button__face--drop { transform: rotateY(180deg); }
 .action-button[data-mode="drop"] .action-button__face--pick { transform: rotateY(-180deg); }
@@ -304,40 +315,28 @@
 .action-button[data-mode="pick"] .action-button__face--drop,
 .action-button[data-mode="drop"] .action-button__face--pick { visibility: hidden; }
 .action-disc {
-  position: relative; width: 216px; height: 216px; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  padding-bottom: 18px; box-sizing: border-box;          /* icon and word centred on the cap's face, above its lip */
-  background: url("../assets/images/ui/ctl-action-orange.png") center / 100% 100% no-repeat; color: #fff;
-  filter: drop-shadow(0 14px 14px rgba(6, 24, 48, 0.4));
-  font: 900 32px/1 var(--font-ui); letter-spacing: 2px; text-transform: uppercase;
-  /* a navy outline and a little extrusion under the word (text-shadow: works on every browser the game supports) */
-  text-shadow: 3px 0 #14305c, -3px 0 #14305c, 0 3px #14305c, 0 -3px #14305c, 2px 2px #14305c, -2px 2px #14305c, 2px -2px #14305c, -2px -2px #14305c, 0 5px 0 #14305c;
-  transition: translate 90ms var(--ease-out), filter 160ms;
+  position: relative; width: 216px; height: 196px; border-radius: 48px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  box-sizing: border-box; background: var(--face); color: var(--ink);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.42);
+  font: 900 34px/1 var(--font-ui); letter-spacing: 2px; text-transform: uppercase;
+  transition: translate 90ms var(--ease-out);
 }
-.action-disc svg { width: 72px; height: 72px; overflow: visible; }
+.action-button .action-disc { position: absolute; left: 2px; top: 8px; }
+.action-disc svg { width: 70px; height: 70px; overflow: visible; }
 .action-disc__label { margin-right: -2px; }                                    /* (the last letter's spacing) */
 .action-disc .icon-deck { opacity: 0; transition: opacity 160ms; }
 /* Ready: the frame stands on the spot. Green, lifted, and the icon shows the deck it lands on. */
-.action-button[data-ready="true"] .action-disc--drop {
-  background-image: url("../assets/images/ui/ctl-action-green.png");
-  translate: 0 -5px; filter: drop-shadow(0 20px 16px rgba(6, 24, 48, 0.42));
-}
+.action-button[data-ready="true"] .action-disc--drop { translate: 0 -4px; }
 .action-button[data-ready="true"] .icon-deck { opacity: 1; }
-/* Off: nothing it can do yet. Grey, sunk low (hardly any shadow), its icon and word quiet but readable. */
+/* Off: nothing it can do yet. Grey, sunk low into its lip, its icon and word quiet but readable. */
 .action-button[aria-disabled="true"] { cursor: default; }
-.action-button[aria-disabled="true"] .action-disc {
-  background-image: url("../assets/images/ui/ctl-action-grey.png"); color: #eef1f5;
-  text-shadow: 3px 0 #56657a, -3px 0 #56657a, 0 3px #56657a, 0 -3px #56657a, 2px 2px #56657a, -2px 2px #56657a, 2px -2px #56657a, -2px -2px #56657a;
-  translate: 0 5px; filter: drop-shadow(0 4px 5px rgba(6, 24, 48, 0.28));
-}
-.action-button[aria-disabled="true"] .ctl-icon__edge { fill: #56657a; stroke: #56657a; }
-.action-button[aria-disabled="true"] .ctl-icon__face { fill: #eef1f5; }
-.action-button[aria-disabled="true"] .ctl-icon__face .ctl-icon__line { stroke: #eef1f5; }
-.action-button.is-pressed .action-disc { translate: 0 7px; scale: 0.96; filter: drop-shadow(0 4px 5px rgba(6, 24, 48, 0.45)) brightness(0.97); transition-duration: 50ms; }
+.action-button[aria-disabled="true"] .action-disc { translate: 0 9px; }
+.action-button.is-pressed .action-disc { translate: 0 12px; transition-duration: 50ms; }
 .action-button.is-ready .action-disc { animation: button-ready 420ms var(--ease-out) 1; }
 .action-button.is-refusing .action-disc { animation: button-refuse 300ms var(--ease-out) 1; }
 .action-button:focus-visible { outline: none; }
-.action-button:focus-visible .action-disc { filter: drop-shadow(0 14px 14px rgba(6, 24, 48, 0.4)) brightness(1.1); }
+.action-button:focus-visible .action-disc { translate: 0 3px; }
 @media (prefers-reduced-motion: reduce) {
   .action-button__face { transition: none; }
   .action-button.is-ready .action-disc, .action-button.is-refusing .action-disc { animation: none; }

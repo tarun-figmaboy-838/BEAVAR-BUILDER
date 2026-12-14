@@ -1,16 +1,8 @@
 /**
- * The crane controls' art: one family of chunky glossy round push buttons (Figma AI, assets/images/ui/ctl-*.png:
- * a domed cap lit from the top, a darker lip under it, a navy outline), with the icons drawn live on top as white
- * shapes with a navy outline, so they read on every cap colour and in every state.
- *   ctl-key-yellow     the four direction keys
- *   ctl-action-orange  PICK, and DROP while the frame is not yet on its spot
- *   ctl-action-green   DROP when the frame stands on the spot (ready)
- *   ctl-action-grey    the action key while there is nothing it can do
- * The caps are drawn by styles/components.css. On every cap the face (the part above the lip) is centred at FACE_Y
- * of the art's height: icons sit there.
+ * The crane controls' icons, drawn live in SVG. The keys themselves are flat CSS game keys (styles/components.css:
+ * a solid face over a darker lip); the icons are solid navy (`--ink`), so they read on every key colour and state.
+ * Each icon still carries an edge layer (`.ctl-icon__edge`), which the flat keys do not draw.
  */
-export const FACE_Y = 0.46;
-
 /** An outlined icon: each shape twice, a wide navy edge under the white face. */
 function outlined(viewBox, shapes) {
   return `<svg viewBox="${viewBox}" aria-hidden="true" focusable="false">

@@ -58,9 +58,10 @@ export const COPY = Object.freeze({
     lower: 'Lower the hook onto the frame.',
     raise: 'Raise the hook above the frame.',
     pick: 'Press PICK to lift this frame.',
-    align: 'Press DROP to place the frame on the bridge.',
-    lowerFrame: 'Press DROP to place the frame on the bridge.',
+    align: 'Move the frame over the glowing spot.',
+    lowerFrame: 'Lower the frame onto the glowing spot.',
     drop: 'Press DROP to place the frame.',
+    missedSpot: 'Splash! Drop it on the glowing spot.',
   },
   feedback: {
     correct: 'Great choice!',
