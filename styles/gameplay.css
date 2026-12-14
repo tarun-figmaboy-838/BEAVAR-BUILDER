@@ -457,6 +457,10 @@
 
 /* ---------- City wildlife (js/gameplay/wildlife.js): dogs on the walkways, ducks on the canal, a leaping fish ---------- */
 .wildlife { position: absolute; inset: 0; pointer-events: none; }
+/* Far: over the moving water's canvas (z 1, earlier in the page), under the bridge. Near: over the bridge, cut off at
+   the stone quay blocks' inner faces (x 224 and 1696), so the near ducks slip behind them. */
+.wildlife--far { z-index: 1; }
+.wildlife--near { z-index: 2; clip-path: inset(0 224px 0 224px); }
 .wl { position: absolute; left: 0; top: 0; background-repeat: no-repeat; transform-origin: 50% 100%; will-change: transform; }
 .wl-dog { filter: drop-shadow(0 3px 2px rgba(40, 30, 20, 0.28)); }
 /* A soft wake trailing from the waterline behind each duck (mirrors with the duck). */

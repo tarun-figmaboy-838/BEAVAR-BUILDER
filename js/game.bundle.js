@@ -5218,7 +5218,7 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  * hangs over the bridge: pressed anywhere away from the spot, the crane takes the frame onto its spot itself, and
  * it is judged the same way. A wrong frame never undoes the bridge: the same task is asked again.
  */
-function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
+function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
   let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
@@ -5556,7 +5556,6 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     audio.play('tada');
     // The checkpoint: this task is built, and stays built whatever happens next.
     gameState.update({ bridgeProgress: currentLevelIndex + 1 });
-    onCheckpoint?.(currentLevelIndex + 1);
     await wait(380, signal);
     if (currentLevelIndex === LEVEL_COUNT - 1) {
       active = false;
@@ -5965,14 +5964,21 @@ function loadWaterTexture(onReady) {
 __define('js/gameplay/wildlife.js', function () {
 /**
  * City wildlife around the site, pure ambience (no input, no sound, off under reduced motion):
- *  - a dog on each bank's walkway, trotting away into the distance and back, sniffing at each end;
- *  - a mallard family paddling across the far canal behind the bridge, and a pair on the near water now and then;
- *  - the odd fish leaping out of the near water with a splash.
+ *  - a dog on each bank's walkway, trotting away into the distance and back, pausing at each end;
+ *  - a mallard family paddling laps of the far canal behind the bridge, turning round short of the walls, and a
+ *    pair on the near water now and then, slipping in and out from behind the stone quay blocks;
+ *  - the odd fish leaping out of the near water with a splash;
+ *  - a far flock of pigeons crossing the sky now and then;
+ *  - two pigeons that live on the crane: they sit on the cab roof and on the jib's lower beam, peck and turn round,
+ *    flap off when the trolley comes near or the jib swings out, and land again somewhere safe.
  * Perspective: a point on the water or the quays at screen row y is drawn at depth(y) times its size on the bridge's
  * road (y 665, where the crew stand at their nominal size); everything recedes toward the vanishing point (960, 486).
- * The far animals live in a layer under the bridge (they pass behind deck and truss), the near ones above it.
+ * Layers: the far animals and the flock sit over the moving water (its canvas) and under the bridge, so they pass
+ * behind deck, piers and truss; the near water's animals sit over the bridge, cut off at the quay blocks' faces; the
+ * crane's pigeons are the crane layer's last child, so they sit on the crane and hide with it.
  */
 const { prefersReducedMotion } = __require('js/core/motion.js');
+const { PIER_LAYOUT } = __require('js/data/layout.js');
 const HORIZON = 486;
 const VANISH_X = 960;
 const ROAD = 665;
@@ -5986,16 +5992,34 @@ const ART = Object.freeze({
   duck: { src: 'assets/images/wildlife/duck.png', w: 129, h: 71, frames: 2 },
   duckling: { src: 'assets/images/wildlife/duckling.png', w: 100, h: 62, frames: 1 },
   fish: { src: 'assets/images/wildlife/fish.png', w: 98, h: 122, frames: 1 },
+  /** tools/make_bird_sprites.py: every frame has its anchor (between the feet, or where they would be in flight)
+   *  on the same point of the cell, (ax, ay). */
+  pigeon: { src: 'assets/images/wildlife/pigeon.png', w: 108, h: 117, frames: 6, ax: 63.6, ay: 112.4 },
 });
-const SIZE = Object.freeze({ dog: 66 / 141, duck: 62 / 129, duckling: 31 / 100, fish: 42 / 122 });
+const SIZE = Object.freeze({ dog: 66 / 141, duck: 62 / 129, duckling: 31 / 100, fish: 42 / 122, pigeon: 0.56 });
+const POSE = Object.freeze({ perched: 0, pecking: 1, landing: 2, up: 3, glide: 4, down: 5 });
+const FLAP = Object.freeze([POSE.up, POSE.glide, POSE.down, POSE.glide]);
 
 /** The walkway path (left bank; the right bank is its mirror image): along the quay toward the vanishing point. */
 const WALK = Object.freeze({ nearY: 612, farY: 547, nearX: 300, seconds: 13, stepMs: 140 });
-const FAR_WATER = Object.freeze({ y: 608, left: 650, right: 1270, speed: 26 });
-const NEAR_WATER = Object.freeze({ y: 778, left: 250, right: 1670, speed: 26 });
-const PIERS = [345, 960, 1575];
+/** The far canal: laps out along one lane and back along a nearer one, with a tight turn short of each wall. */
+const FAR_WATER = Object.freeze({ y: 604, laneGap: 12, left: 692, right: 1228, turnX: 14, speed: 26 });
+/** The near water between the stone quay blocks, whose inner faces stand at x 224 and 1696. */
+const NEAR_WATER = Object.freeze({ y: 778, left: 224, right: 1696, speed: 26 });
+const PIERS = PIER_LAYOUT.xs;
+/** Where the crane's pigeons can sit (stage px, the feet's line): the cab roof, and the jib's lower beam. */
+const ROOF_Y = 132;
+const JIB_Y = 91;
+const PERCHES = Object.freeze([
+  { x: 92, y: ROOF_Y, jib: false }, { x: 214, y: ROOF_Y, jib: false },
+  ...[360, 540, 720, 900, 1080, 1260, 1440, 1620].map((x) => ({ x, y: JIB_Y, jib: true })),
+]);
+const TROLLEY_SCARE = 230;   // a bird on the jib leaves when the trolley's centre comes this close
+const TROLLEY_CLEAR = 330;   // and only lands on the jib this far from it
+const FLIGHT_SPEED = 380;    // px per second along the way
 
 const random = (min, max) => min + Math.random() * (max - min);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 function sprite(layer, art, className) {
   const el = document.createElement('div');
@@ -6017,7 +6041,21 @@ function frame(el, art, index) {
   el.style.backgroundPosition = art.frames > 1 ? `${(index / (art.frames - 1)) * 100}% 0` : '0 0';
 }
 
-/** A dog on one bank: away (three-quarter back view) to the far end, a sniff, back (front view), a sniff, and so on. */
+/** A pigeon at its anchor (x, y), scale k, facing right (face 1) or left (-1), on a pose of the strip. */
+function pigeon(layer, className) {
+  const el = sprite(layer, ART.pigeon, `wl-bird ${className}`);
+  el.style.transformOrigin = `${ART.pigeon.ax}px ${ART.pigeon.ay}px`;
+  let shown = -1;
+  return {
+    el,
+    draw(x, y, k, face, pose) {
+      el.style.transform = `translate(${(x - ART.pigeon.ax).toFixed(1)}px, ${(y - ART.pigeon.ay).toFixed(1)}px) scale(${(face * k).toFixed(4)}, ${k.toFixed(4)})`;
+      if (pose !== shown) { shown = pose; frame(el, ART.pigeon, pose); }
+    },
+  };
+}
+
+/** A dog on one bank: away (three-quarter back view) to the far end, a pause, back (front view), a pause, and so on. */
 function createDog(layer, side, startAway) {
   const el = sprite(layer, ART.dogAway, 'wl-dog');
   const zNear = 1 / depth(WALK.nearY);
@@ -6053,42 +6091,95 @@ function createDog(layer, side, startAway) {
   };
 }
 
-/**
- * A mallard and her ducklings in a line, paddling from bank to bank on one row of water, resting at each side.
- * They fade in and out at the banks (as if from behind the quay corners).
- */
-function createDuckFamily(layer, water, ducklings, { restMs = [3000, 6000], startLeft = true, firstDelay = 0 } = {}) {
-  const d = depth(water.y);
+/** A mallard and her ducklings; draw() puts each at its point ({ x, y, dir }) on the water, bobbing. */
+function duckFamily(layer, ducklings) {
   const mother = sprite(layer, ART.duck, 'wl-duck');
   const young = Array.from({ length: ducklings }, () => sprite(layer, ART.duckling, 'wl-duck wl-duck--young'));
-  const spacing = 52 * d;
-  let goingRight = startLeft;
-  let x = startLeft ? water.left : water.right;
-  let restUntil = performance.now() + firstDelay;
   let quackUntil = 0;
   let nextQuack = performance.now() + random(3000, 7000);
-  const fade = (px) => Math.max(0, Math.min(1, Math.min(px - water.left + 40, water.right + 40 - px) / 60));
+  return {
+    count: ducklings,
+    draw(now, lead, trail) {
+      if (now >= nextQuack) { quackUntil = now + 320; nextQuack = now + random(4000, 9000); }
+      const d = depth(lead.y);
+      frame(mother, ART.duck, now < quackUntil ? 1 : 0);
+      place(mother, ART.duck, lead.x, lead.y + Math.sin(now / 420) * 0.9 * d, SIZE.duck * d, lead.dir < 0);
+      young.forEach((el, i) => {
+        const p = trail[i];
+        const dy = depth(p.y);
+        place(el, ART.duckling, p.x, p.y + Math.sin(now / 300 + i * 1.7) * 0.8 * dy, SIZE.duckling * dy, p.dir < 0);
+      });
+    },
+  };
+}
+
+/**
+ * The far family's laps: out along the far lane, a tight half-turn short of the wall, back along a nearer lane,
+ * a half-turn at the other end, and round again; a rest after each turn. The ducklings follow her own track, so they
+ * swing round the turns behind her instead of vanishing into the walls.
+ */
+function createDuckLaps(layer, water, ducklings) {
+  const family = duckFamily(layer, ducklings);
+  const ry = water.laneGap / 2;
+  const yc = water.y + ry;
+  const straight = water.right - water.left;
+  const turn = Math.PI * Math.sqrt((water.turnX ** 2 + ry ** 2) / 2);
+  const lap = 2 * (straight + turn);
+  /** The point s px round the lap (0 = the far lane's left end), with its heading. */
+  const at = (s) => {
+    let t = ((s % lap) + lap) % lap;
+    if (t < straight) return { x: water.left + t, y: water.y, dir: 1 };
+    t -= straight;
+    if (t < turn) {
+      const a = -Math.PI / 2 + Math.PI * (t / turn);
+      return { x: water.right + water.turnX * Math.cos(a), y: yc + ry * Math.sin(a), dir: a < 0 ? 1 : -1 };
+    }
+    t -= turn;
+    if (t < straight) return { x: water.right - t, y: water.y + water.laneGap, dir: -1 };
+    t -= straight;
+    const a = Math.PI / 2 + Math.PI * (t / turn);
+    return { x: water.left + water.turnX * Math.cos(a), y: yc + ry * Math.sin(a), dir: a < Math.PI ? -1 : 1 };
+  };
+  const spacing = 52 * depth(water.y);
+  let s = spacing * (ducklings + 1) + 30;
+  let restUntil = 0;
+  let restAt = straight + turn;              // the end of the next turn
   return (now, dt) => {
     if (now >= restUntil) {
-      x += (goingRight ? 1 : -1) * water.speed * d * dt / 1000;
-      const end = goingRight ? water.right + (ducklings + 1) * spacing : water.left - (ducklings + 1) * spacing;
-      if (goingRight ? x >= end : x <= end) {
-        goingRight = !goingRight;
+      s += water.speed * depth(water.y) * dt / 1000;
+      if (s >= restAt) {
+        restUntil = now + random(2500, 6000);
+        restAt += straight + turn;
+      }
+    }
+    family.draw(now, at(s), Array.from({ length: ducklings }, (_, i) => at(s - spacing * (i + 1))));
+  };
+}
+
+/**
+ * The near pair: they swim out from behind one quay block, across the canal and in behind the other, wait out of
+ * sight, and come back. The layer is cut off at the blocks' faces, so they pass behind the stone.
+ */
+function createDuckCrossing(layer, water, ducklings, { restMs, firstDelay }) {
+  const family = duckFamily(layer, ducklings);
+  const d = depth(water.y);
+  const spacing = 52 * d;
+  const half = (ART.duck.w * SIZE.duck * d) / 2 + 6;
+  let dir = -1;
+  let x = water.right + half;                  // just out of sight behind the right-hand block
+  let restUntil = performance.now() + firstDelay;
+  return (now, dt) => {
+    if (now >= restUntil) {
+      x += dir * water.speed * d * dt / 1000;
+      const lastX = x - dir * spacing * ducklings;
+      if (dir < 0 ? lastX + half <= water.left : lastX - half >= water.right) {
+        dir = -dir;                            // turn round out of sight, and wait
+        x = dir > 0 ? water.left - half : water.right + half;
         restUntil = now + random(...restMs);
       }
     }
-    if (now >= nextQuack) { quackUntil = now + 320; nextQuack = now + random(4000, 9000); }
-    const flip = !goingRight;
-    const bob = Math.sin(now / 420) * 0.9 * d;
-    mother.style.opacity = fade(x).toFixed(2);
-    frame(mother, ART.duck, now < quackUntil ? 1 : 0);
-    place(mother, ART.duck, x, water.y + bob, SIZE.duck * d, flip);
-    young.forEach((el, i) => {
-      const yx = x - (goingRight ? 1 : -1) * spacing * (i + 1);
-      const ybob = Math.sin(now / 300 + i * 1.7) * 0.8 * d;
-      el.style.opacity = fade(yx).toFixed(2);
-      place(el, ART.duckling, yx, water.y + ybob, SIZE.duckling * d, flip);
-    });
+    const trail = Array.from({ length: ducklings }, (_, i) => ({ x: x - dir * spacing * (i + 1), y: water.y, dir }));
+    family.draw(now, { x, y: water.y, dir }, trail);
   };
 }
 
@@ -6139,22 +6230,190 @@ function scheduleFish(layer) {
   setTimeout(leap, random(2500, 5000));
 }
 
+/** Wing beats: each bird has its own beat length and phase, and glides now and then. */
+function wings(now, bird) {
+  if (now < bird.glideUntil) return POSE.glide;
+  if (now >= bird.nextGlide) {
+    bird.glideUntil = now + random(450, 1000);
+    bird.nextGlide = bird.glideUntil + random(1800, 4200);
+  }
+  return FLAP[Math.floor((now + bird.phase) / bird.beatMs) % FLAP.length];
+}
+
+/** Now and then a small far flock crosses the sky, out of step and loosely spaced, behind the crane and the bridge. */
+function createFlock(layer) {
+  let birds = [];
+  let next = performance.now() + random(4000, 8000);
+  const launch = (now) => {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const y = random(150, 300);
+    const speed = random(105, 145);
+    const k = random(0.17, 0.23);
+    return Array.from({ length: Math.floor(random(3, 6)) }, (_, i) => {
+      const lag = i === 0 ? 0 : i * random(28, 46);
+      return {
+        body: pigeon(layer, 'wl-bird--far'),
+        x: dir > 0 ? -70 - lag : 1990 + lag,
+        y: y + (i === 0 ? 0 : random(-24, 24)),
+        dir, speed: speed * random(0.94, 1.06), k: k * random(0.88, 1.1),
+        beatMs: random(68, 92), phase: random(0, 400), glideUntil: 0, nextGlide: now + random(800, 3000),
+      };
+    });
+  };
+  return (now, dt) => {
+    if (!birds.length) {
+      if (now >= next) birds = launch(now);
+      return;
+    }
+    birds.forEach((b) => {
+      b.x += b.dir * b.speed * dt / 1000;
+      const pose = wings(now, b);
+      const lift = pose === POSE.glide ? 0 : Math.sin((now + b.phase) / b.beatMs * Math.PI / 2) * 1.5;
+      b.body.draw(b.x, b.y + lift, b.k, b.dir, pose);
+    });
+    const gone = birds.filter((b) => (b.dir > 0 ? b.x > 2000 : b.x < -80));
+    if (gone.length === birds.length) {
+      birds.forEach((b) => b.body.el.remove());
+      birds = [];
+      next = now + random(14000, 30000);
+    }
+  };
+}
+
+/**
+ * The crane's pigeons. Each sits on a perch (pecking, turning round), leaves when the trolley comes near or the jib
+ * swings out over the bridge (or just because, after a while), and flies an arc to a free perch that is safe, or off
+ * the screen to come back later. `taken` holds the perches sat on or flown to, so two birds never share one.
+ */
+function createCranePigeon(layer, taken, craneProbe, startPerch) {
+  const body = pigeon(layer, 'wl-bird--crane');
+  const k = SIZE.pigeon;
+  const bird = { beatMs: 72, phase: random(0, 300), glideUntil: 0, nextGlide: Infinity };
+  let mode = 'perched';
+  let perch = startPerch;
+  let x = PERCHES[perch].x;
+  let y = PERCHES[perch].y;
+  let face = Math.random() < 0.5 ? 1 : -1;
+  let flight = null;
+  let peckUntil = 0;
+  let nextPeck = 0;
+  let nextTurn = 0;
+  let leaveAt = 0;
+  let returnAt = 0;
+  taken.add(perch);
+
+  const crane = () => craneProbe() || { x: Infinity, depth: 0 };
+  const safe = (i) => !PERCHES[i].jib || (crane().depth < 0.01 && Math.abs(crane().x - PERCHES[i].x) > TROLLEY_CLEAR);
+  const scared = (i) => PERCHES[i].jib && (crane().depth > 0.005 || Math.abs(crane().x - PERCHES[i].x) < TROLLEY_SCARE);
+  const choose = (fromX) => {
+    const free = PERCHES.map((_, i) => i).filter((i) => !taken.has(i) && safe(i) && Math.abs(PERCHES[i].x - fromX) > 90);
+    return free.length ? pick(free) : null;
+  };
+  const settle = (now) => {
+    peckUntil = 0;
+    nextPeck = now + random(1500, 4500);
+    nextTurn = now + random(4000, 10000);
+    leaveAt = now + random(14000, 30000);
+  };
+  /** An arc from here to (tx, ty), rising above both ends, a little longer for a longer way. */
+  const fly = (now, target, tx, ty) => {
+    const dist = Math.hypot(tx - x, ty - y);
+    flight = {
+      x0: x, y0: y, x1: tx, y1: ty, target,
+      cx: (x + tx) / 2, cy: Math.max(-30, Math.min(y, ty) - 50 - dist * 0.18),
+      t0: now, ms: Math.max(900, (dist * 1.15 / FLIGHT_SPEED) * 1000), replanAt: now + 400,
+    };
+    mode = 'flying';
+  };
+  const leave = (now) => {
+    taken.delete(perch);
+    perch = -1;
+    const target = Math.random() < 0.6 ? choose(x) : null;
+    if (target !== null) {
+      taken.add(target);
+      fly(now, target, PERCHES[target].x, PERCHES[target].y);
+    } else {
+      fly(now, null, x < 960 ? -90 : 2010, random(30, 200));   // off the nearer side of the screen
+    }
+  };
+  settle(performance.now());
+
+  return (now) => {
+    if (mode === 'perched') {
+      if (scared(perch) || now >= leaveAt) leave(now);
+      else {
+        if (now >= nextPeck) { peckUntil = now + random(260, 420); nextPeck = now + random(2200, 6000); }
+        if (now >= nextTurn) { face = -face; nextTurn = now + random(4000, 11000); }
+        body.draw(x, y, k, face, now < peckUntil ? POSE.pecking : POSE.perched);
+        return;
+      }
+    }
+    if (mode === 'away') {
+      if (now < returnAt) return;
+      const target = choose(960);
+      if (target === null) { returnAt = now + 3000; return; }
+      taken.add(target);
+      x = Math.random() < 0.5 ? -90 : 2010;
+      y = random(30, 200);
+      body.el.style.opacity = '';
+      fly(now, target, PERCHES[target].x, PERCHES[target].y);
+    }
+    // Flying. A perch the trolley has come to is given up for another, from wherever the bird is now.
+    const f = flight;
+    if (f.target !== null && now >= f.replanAt && !safe(f.target)) {
+      taken.delete(f.target);
+      const target = choose(x);
+      if (target !== null) taken.add(target);
+      if (target !== null) fly(now, target, PERCHES[target].x, PERCHES[target].y);
+      else fly(now, null, x < 960 ? -90 : 2010, random(30, 200));
+      return;
+    }
+    const t = Math.min(1, (now - f.t0) / f.ms);
+    const u = 0.5 - Math.cos(Math.PI * t) / 2;            // eases off the perch and into the landing
+    const v = 1 - u;
+    x = v * v * f.x0 + 2 * v * u * f.cx + u * u * f.x1;
+    y = v * v * f.y0 + 2 * v * u * f.cy + u * u * f.y1;
+    const heading = 2 * v * (f.cx - f.x0) + 2 * u * (f.x1 - f.cx);
+    if (Math.abs(heading) > 1) face = heading > 0 ? 1 : -1;
+    const left = f.ms * (1 - t);
+    let pose;
+    if (now - f.t0 < 150) pose = POSE.landing;                       // the spring off the perch, wings up
+    else if (f.target !== null && left < 260) pose = POSE.landing;  // wings up, feet forward, to land
+    else pose = wings(now, bird);
+    body.draw(x, y, k, face, pose);
+    if (t < 1) return;
+    if (f.target !== null) {
+      mode = 'perched';
+      perch = f.target;
+      settle(now);
+    } else {
+      mode = 'away';
+      body.el.style.opacity = '0';
+      returnAt = now + random(6000, 16000);
+    }
+  };
+}
+
+/** Builds the wildlife; returns { watchCrane(probe) } to seat the crane's pigeons once the crane is built. */
 function buildWildlife({ bridgeEl }) {
-  if (prefersReducedMotion()) return;
-  const far = document.createElement('div');
-  far.className = 'wildlife wildlife--far';
-  far.setAttribute('aria-hidden', 'true');
-  const near = document.createElement('div');
-  near.className = 'wildlife wildlife--near';
-  near.setAttribute('aria-hidden', 'true');
+  if (prefersReducedMotion()) return null;
+  const layer = (name) => {
+    const el = document.createElement('div');
+    el.className = `wildlife wildlife--${name}`;
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  };
+  const far = layer('far');
+  const near = layer('near');
   bridgeEl.before(far);
   bridgeEl.after(near);
 
   const actors = [
+    createFlock(far),
     createDog(far, -1, true),
     createDog(far, 1, false),
-    createDuckFamily(far, FAR_WATER, 3, { startLeft: true }),
-    createDuckFamily(near, NEAR_WATER, 1, { startLeft: false, restMs: [18000, 32000], firstDelay: 9000 }),
+    createDuckLaps(far, FAR_WATER, 3),
+    createDuckCrossing(near, NEAR_WATER, 1, { restMs: [18000, 32000], firstDelay: 9000 }),
   ];
   scheduleFish(near);
   let last = performance.now();
@@ -6165,6 +6424,16 @@ function buildWildlife({ bridgeEl }) {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+
+  return {
+    /** probe() → the crane's { x, depth } (crane-controller.js position). Call once the crane and its operator are built. */
+    watchCrane(craneEl, probe) {
+      const perched = layer('crane');
+      craneEl.appendChild(perched);
+      const taken = new Set();
+      actors.push(createCranePigeon(perched, taken, probe, 0), createCranePigeon(perched, taken, probe, 4));
+    },
+  };
 }
   return { buildWildlife };
 });
@@ -7503,68 +7772,6 @@ function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge
 }
   return { ENDING_IMAGES, createCompletionScreen };
 });
-__define('js/core/progress-store.js', function () {
-/**
- * Where the player got to, kept on the device (localStorage; nothing leaves it), so a reload, a closed tab or a
- * dropped tablet picks up again: Play goes straight back to the crane task they had reached, its earlier tasks
- * already built (bug sheet L-02). Finishing clears it, so the next Play starts from the beginning. Settings are not
- * kept here (the sound switch keeps its own).
- *
- *   { stage: 'crane', task: 2 }             the crane game, on that task (0-based); task 0 opens with how to play
- *
- * Anything else saved under the key (an older build's lesson place) is dropped, so Play starts with the opening.
- * A storage that cannot be used (private mode, a locked-down browser) only means nothing is resumed.
- */
-const KEY = 'bridge-builder.progress.v1';
-
-function safeStorage() {
-  try {
-    const storage = globalThis.localStorage;
-    const probe = `${KEY}.probe`;
-    storage.setItem(probe, '1');
-    storage.removeItem(probe);
-    return storage;
-  } catch {
-    return null;
-  }
-}
-
-/** A saved place, checked: anything unreadable or out of range is dropped (`taskCount` says what is valid). */
-function readProgress(value, { taskCount = Infinity } = {}) {
-  if (!value || typeof value !== 'object') return null;
-  if (value.stage === 'crane' && Number.isInteger(value.task) && value.task >= 0 && value.task < taskCount) return { stage: 'crane', task: value.task };
-  return null;
-}
-
-function createProgressStore({ taskCount = Infinity, storage = safeStorage() } = {}) {
-  let last = null;
-  return {
-    /** The saved place, or null. */
-    load() {
-      if (!storage) return null;
-      try {
-        return readProgress(JSON.parse(storage.getItem(KEY) ?? 'null'), { taskCount });
-      } catch {
-        return null;
-      }
-    },
-    /** Saves a place (the same place twice is written once). */
-    save(place) {
-      const checked = readProgress(place, { taskCount });
-      if (!storage || !checked) return;
-      const text = JSON.stringify(checked);
-      if (text === last) return;
-      last = text;
-      try { storage.setItem(KEY, text); } catch { /* full or locked: nothing is resumed */ }
-    },
-    clear() {
-      last = null;
-      try { storage?.removeItem(KEY); } catch { /* nothing to clear */ }
-    },
-  };
-}
-  return { readProgress, createProgressStore };
-});
 __define('js/app.js', function () {
 const { DEBUG_MODE, SKIP_TO_END_BUTTON, DEV_MODE } = __require('js/config.js');
 const { STAGE } = __require('js/data/layout.js');
@@ -7598,7 +7805,6 @@ const { createIntroScreen } = __require('js/screens/intro-screen.js');
 const { createHowToPlayScreen } = __require('js/screens/how-to-play-screen.js');
 const { createGameplayScreen } = __require('js/screens/gameplay-screen.js');
 const { createCompletionScreen, ENDING_IMAGES } = __require('js/screens/completion-screen.js');
-const { createProgressStore } = __require('js/core/progress-store.js');
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
 const CRITICAL_IMAGES = [
@@ -7830,7 +8036,7 @@ async function boot() {
 
   const craneDom = buildCraneDom(els.crane, els.platform);
   buildEnvironment({ waterLayer: els.water });
-  buildWildlife({ bridgeEl: els.bridge });
+  const wildlife = buildWildlife({ bridgeEl: els.bridge });
 
   const gameState = createGameState();
   const audio = createAudioManager();
@@ -7850,34 +8056,26 @@ async function boot() {
   els.bridge.insertBefore(els.crew, els.bridge.querySelector('.truss:not(.truss--back)'));
   const crew = createSiteCrew({ layerEl: els.crew, fx, audio });
   const builder = createBuilderCharacter({ hostEl: els.crane });
+  // The crane's pigeons sit on the cab roof and the jib, over everything the crane draws (so after its operator).
+  wildlife?.watchCrane(els.crane, () => crane.position);
   input.on('axis', (axis) => builder.setAxis(axis));
   input.on('demo-axis', (axis) => builder.setAxis(axis));
   gameState.subscribe((state) => builder.setGameState(state));
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
-  // Where the player got to (bug sheet L-02): each crane task once it is built; a reload carries on from there, and
-  // the finished bridge clears it.
-  const progress = createProgressStore({ taskCount: LEVELS.length });
+  // Every visit and every reload starts from the beginning (the title, the opening). Places that earlier builds saved
+  // on the device are cleared once, so nothing is resumed from them.
+  try { localStorage.removeItem('bridge-builder.progress.v1'); } catch { /* storage locked: nothing was saved */ }
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
-    onCheckpoint: (next) => progress.save({ stage: 'crane', task: next }),
-    onComplete: () => { progress.clear(); return screenManager.go('complete'); },
+    onComplete: () => screenManager.go('complete'),
   });
 
   // ?start=how-to-play (or any screen name) goes there straight from Play: a review aid and the QA entry point.
   const urlStart = new URLSearchParams(location.search).get('start');
-  /** Where Play goes: a review start; else the saved place (the crane task with the tasks before it built; task 1
-   *  opens with how to play); else the opening. Asked at the tap. */
-  const startScreen = () => {
-    if (urlStart) return { name: urlStart };
-    const saved = progress.load();
-    if (saved?.stage === 'crane') {
-      levelEngine.startFrom(saved.task);
-      return { name: saved.task > 0 ? 'gameplay' : 'how-to-play' };
-    }
-    return { name: 'intro' };
-  };
-  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, progress, startScreen };
+  /** Where Play goes: a review start, else the opening. Asked at the tap. */
+  const startScreen = () => (urlStart ? { name: urlStart } : { name: 'intro' });
+  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
   screenManager.register('title', createTitleScreen(context));
   screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: 'how-to-play' })));
   screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));

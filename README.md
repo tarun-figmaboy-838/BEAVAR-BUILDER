@@ -32,7 +32,7 @@ Run `python3 tools/qa/builder_animation.py` for animation-state and reduced-moti
 
 ## Flow (from the PDF)
 
-Title (BRIDGE BUILDER, ▶ Play) → the opening on site (the operator: "We've got a bridge to build!", "We'll use these triangular frames to build it.") → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! / Great work, Engineer! in the side view, a car crossing, light confetti → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read. The place is saved (the crane task): after a reload, Play carries on there (L-02). This is the game only: the triangles lesson is its own site (beaver-learning.vercel.app) and is not part of this build.
+Title (BRIDGE BUILDER, ▶ Play) → the opening on site (the operator: "We've got a bridge to build!", "We'll use these triangular frames to build it.") → G0.3 How to Play (the real crane demonstrates move, pick, place) → levels 1–6 → "Excellent work! Our bridge is complete." → BRIDGE BUILT! / Great work, Engineer! in the side view, a car crossing, light confetti → ↻ replay. There are no text buttons: the story screens move on by themselves once each line has been read. Nothing is saved between visits: a reload starts from the beginning. This is the game only: the triangles lesson is its own site (beaver-learning.vercel.app) and is not part of this build.
 
 | Level | Instruction (PDF wording) | Frames offered | Correct | What gets built (PDF page) |
 |---|---|---|---|---|

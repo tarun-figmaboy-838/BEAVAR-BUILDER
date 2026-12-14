@@ -30,7 +30,6 @@ import { createIntroScreen } from './screens/intro-screen.js';
 import { createHowToPlayScreen } from './screens/how-to-play-screen.js';
 import { createGameplayScreen } from './screens/gameplay-screen.js';
 import { createCompletionScreen, ENDING_IMAGES } from './screens/completion-screen.js';
-import { createProgressStore } from './core/progress-store.js';
 
 // The canal backdrop is the page's own <img> (the production build serves it as AVIF with a WebP
 // fallback through <picture>), so boot waits on that element instead of fetching it a second time.
@@ -263,7 +262,7 @@ async function boot() {
 
   const craneDom = buildCraneDom(els.crane, els.platform);
   buildEnvironment({ waterLayer: els.water });
-  buildWildlife({ bridgeEl: els.bridge });
+  const wildlife = buildWildlife({ bridgeEl: els.bridge });
 
   const gameState = createGameState();
   const audio = createAudioManager();
@@ -283,34 +282,26 @@ async function boot() {
   els.bridge.insertBefore(els.crew, els.bridge.querySelector('.truss:not(.truss--back)'));
   const crew = createSiteCrew({ layerEl: els.crew, fx, audio });
   const builder = createBuilderCharacter({ hostEl: els.crane });
+  // The crane's pigeons sit on the cab roof and the jib, over everything the crane draws (so after its operator).
+  wildlife?.watchCrane(els.crane, () => crane.position);
   input.on('axis', (axis) => builder.setAxis(axis));
   input.on('demo-axis', (axis) => builder.setAxis(axis));
   gameState.subscribe((state) => builder.setGameState(state));
   const feedback = createFeedbackController({ hudEl: els.hud, overlaysEl: els.overlays, voice, builder });
   const screenManager = createScreenManager({ gameState, onError: (error) => console.error('[screen]', error) });
-  // Where the player got to (bug sheet L-02): each crane task once it is built; a reload carries on from there, and
-  // the finished bridge clears it.
-  const progress = createProgressStore({ taskCount: LEVELS.length });
+  // Every visit and every reload starts from the beginning (the title, the opening). Places that earlier builds saved
+  // on the device are cleared once, so nothing is resumed from them.
+  try { localStorage.removeItem('bridge-builder.progress.v1'); } catch { /* storage locked: nothing was saved */ }
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
-    onCheckpoint: (next) => progress.save({ stage: 'crane', task: next }),
-    onComplete: () => { progress.clear(); return screenManager.go('complete'); },
+    onComplete: () => screenManager.go('complete'),
   });
 
   // ?start=how-to-play (or any screen name) goes there straight from Play: a review aid and the QA entry point.
   const urlStart = new URLSearchParams(location.search).get('start');
-  /** Where Play goes: a review start; else the saved place (the crane task with the tasks before it built; task 1
-   *  opens with how to play); else the opening. Asked at the tap. */
-  const startScreen = () => {
-    if (urlStart) return { name: urlStart };
-    const saved = progress.load();
-    if (saved?.stage === 'crane') {
-      levelEngine.startFrom(saved.task);
-      return { name: saved.task > 0 ? 'gameplay' : 'how-to-play' };
-    }
-    return { name: 'intro' };
-  };
-  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, progress, startScreen };
+  /** Where Play goes: a review start, else the opening. Asked at the tap. */
+  const startScreen = () => (urlStart ? { name: urlStart } : { name: 'intro' });
+  const context = { els, gameState, audio, voice, camera, input, fx, claw, crane, triangles, bridge, placement, feedback, builder, crew, screenManager, levelEngine, startScreen };
   screenManager.register('title', createTitleScreen(context));
   screenManager.register('intro', afterLater(createIntroScreen({ ...context, nextScreen: 'how-to-play' })));
   screenManager.register('how-to-play', afterLater(createHowToPlayScreen(context)));

@@ -34,7 +34,7 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  * hangs over the bridge: pressed anywhere away from the spot, the crane takes the frame onto its spot itself, and
  * it is judged the same way. A wrong frame never undoes the bridge: the same task is asked again.
  */
-export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
+export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
   let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
@@ -372,7 +372,6 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     audio.play('tada');
     // The checkpoint: this task is built, and stays built whatever happens next.
     gameState.update({ bridgeProgress: currentLevelIndex + 1 });
-    onCheckpoint?.(currentLevelIndex + 1);
     await wait(380, signal);
     if (currentLevelIndex === LEVEL_COUNT - 1) {
       active = false;
