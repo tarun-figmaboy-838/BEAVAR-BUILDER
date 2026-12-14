@@ -12,6 +12,203 @@ function __require(path) {
   }
   return __cache.get(path);
 }
+__define('js/core/motion.js', function () {
+/** Promise-based motion helpers: easing, tweens, waits and cancellable sequence scopes. */
+
+/** CSS-style cubic-bezier(x1, y1, x2, y2) as an easing function (Newton steps on x, then y). */
+function cubicBezier(x1, y1, x2, y2) {
+  const bez = (t, a, b) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+  const slope = (t, a, b) => 3 * a * (1 - t) * (1 - t) + 6 * (b - a) * t * (1 - t) + 3 * (1 - b) * t * t;
+  return (x) => {
+    if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x));
+    let t = x;
+    for (let i = 0; i < 6; i += 1) {
+      const d = slope(t, x1, x2);
+      if (Math.abs(d) < 1e-6) break;
+      t -= (bez(t, x1, x2) - x) / d;
+    }
+    return bez(Math.min(1, Math.max(0, t)), y1, y2);
+  };
+}
+
+const easings = Object.freeze({
+  linear: (t) => t,
+  outQuad: (t) => 1 - (1 - t) * (1 - t),
+  inQuad: (t) => t * t,
+  outCubic: (t) => 1 - Math.pow(1 - t, 3),
+  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  mechanical: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+  outBack: (t) => {
+    const overshoot = 1.70158;
+    return 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+  },
+  outSoftBack: (t) => {
+    const overshoot = 0.9;
+    return 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+  },
+  /** A heavy load: a slow start, a steady middle, a long gentle approach (never an abrupt stop). */
+  travel: cubicBezier(0.45, 0, 0.18, 1),
+});
+
+let reducedMotionQuery = null;
+function prefersReducedMotion() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  reducedMotionQuery ??= window.matchMedia('(prefers-reduced-motion: reduce)');
+  return reducedMotionQuery.matches;
+}
+
+function abortError() {
+  const error = new Error('Sequence cancelled');
+  error.name = 'AbortError';
+  return error;
+}
+
+function isAbortError(error) {
+  return error?.name === 'AbortError';
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, ms));
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Tween a number from `from` to `to`, calling onUpdate(value, progress) each frame.
+ * Resolves on completion; rejects with AbortError when the signal fires.
+ */
+function tween({ from = 0, to = 1, duration = 300, ease = easings.outCubic, onUpdate, signal }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const onAbort = () => {
+      cancelAnimationFrame(frame);
+      reject(abortError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const step = (now) => {
+      const progress = duration <= 0 ? 1 : Math.min(1, (now - start) / duration);
+      onUpdate?.(from + (to - from) * ease(progress), progress);
+      if (progress < 1) {
+        frame = requestAnimationFrame(step);
+      } else {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }
+    };
+    frame = requestAnimationFrame(step);
+  });
+}
+
+/** A scope whose signal cancels every tween/wait started under it; cancel() also re-arms it. */
+function createSequenceScope() {
+  let controller = new AbortController();
+  return {
+    get signal() {
+      return controller.signal;
+    },
+    cancel() {
+      controller.abort();
+      controller = new AbortController();
+    },
+  };
+}
+
+/** Add a class, wait for its animation to finish (with a timeout guard), then remove it. */
+function playClassAnimation(element, className, fallbackMs = 1200) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      element.removeEventListener('animationend', onEnd);
+      element.classList.remove(className);
+      resolve();
+    };
+    const onEnd = (event) => {
+      if (event.target === element) finish();
+    };
+    element.addEventListener('animationend', onEnd);
+    element.classList.remove(className);
+    void element.offsetWidth; // restart the animation when the class was already present
+    element.classList.add(className);
+    setTimeout(finish, fallbackMs);
+  });
+}
+  return { cubicBezier, easings, prefersReducedMotion, isAbortError, wait, tween, createSequenceScope, playClassAnimation };
+});
+__define('js/gameplay/ghost-hand.js', function () {
+const { prefersReducedMotion } = __require('js/core/motion.js');
+/** The lesson's hand (js/learning/workshop-widgets.js in the lesson), so both show a hint the same way. */
+const HAND_SVG = `<svg class="ghost-hand__svg" viewBox="-4 -4 76 90" aria-hidden="true"><path d="M20 7c0-3.6 2.9-6.5 6.5-6.5S33 3.4 33 7v25.5l3.4-1.3c3.2-1.2 6.8.3 8.1 3.4l.3.7 2.7-1c3.2-1.1 6.7.4 8 3.6l.4 1 2-.6c3.3-1 6.8.8 7.8 4.1.2.7.3 1.4.3 2.1V58c0 11.6-9.4 21-21 21h-6.4c-7.8 0-15-4.3-18.6-11.3L2.6 47.4c-1.6-3.1-.4-6.9 2.7-8.5 2.8-1.5 6.2-.7 8.1 1.8L20 49V7z" fill="#F7F1E4" stroke="#233F54" stroke-width="3.2" stroke-linejoin="round"/><path d="M33 33v12M45 35v10M55 38v8" stroke="#233F54" stroke-width="2.6" stroke-linecap="round" opacity=".55"/></svg>`;
+
+/**
+ * The ghost hand: a see-through hand that shows which control to use. It comes in over the key, presses it (a tap
+ * for PICK or DROP; a press held for a move, as the crane needs), then lifts away. While its finger is down, the
+ * key's cap goes down too. It never presses anything for real: it is drawn over the control and takes no input.
+ */
+function createGhostHand() {
+  const root = document.createElement('div');
+  root.className = 'ghost-hand';
+  root.setAttribute('aria-hidden', 'true');
+  root.innerHTML = HAND_SVG;
+  let anim = null;
+  let target = null;
+  let timers = [];
+
+  function stop() {
+    anim?.cancel();
+    anim = null;
+    timers.forEach(clearTimeout);
+    timers = [];
+    target?.classList.remove('is-ghost-target', 'is-ghost-press');
+    target = null;
+    root.remove();
+  }
+
+  /** Show the gesture once on `el`: `hold` keeps the finger down (a move), else two taps (PICK, DROP). */
+  function show(el, { hold = false } = {}) {
+    stop();
+    if (!el || prefersReducedMotion()) return;
+    target = el;
+    el.classList.add('is-ghost-target');
+    el.appendChild(root);
+    const away = { transform: 'translate(46px, 60px) scale(1.06)', opacity: 0 };
+    const over = { transform: 'translate(0, 0) scale(1)', opacity: 0.92 };
+    const down = { transform: 'translate(0, 6px) scale(0.94)', opacity: 0.92 };
+    const frames = hold
+      ? [{ ...away, offset: 0 }, { ...over, offset: 0.18 }, { ...down, offset: 0.26 }, { ...down, offset: 0.78 }, { ...over, offset: 0.84 }, { ...away, offset: 1 }]
+      : [{ ...away, offset: 0 }, { ...over, offset: 0.2 }, { ...down, offset: 0.28 }, { ...over, offset: 0.38 }, { ...down, offset: 0.5 }, { ...over, offset: 0.6 }, { ...away, offset: 1 }];
+    const duration = hold ? 2200 : 1800;
+    const presses = hold ? [[0.26, 0.78]] : [[0.28, 0.38], [0.5, 0.6]];
+    presses.forEach(([on, off]) => {
+      timers.push(setTimeout(() => el.classList.add('is-ghost-press'), on * duration));
+      timers.push(setTimeout(() => el.classList.remove('is-ghost-press'), off * duration));
+    });
+    anim = root.animate(frames, { duration, easing: 'ease-in-out', fill: 'forwards' });
+    anim.finished.then(() => { if (target === el) stop(); }).catch(() => {});
+  }
+
+  return { show, stop };
+}
+  return { createGhostHand };
+});
 __define('js/config.js', function () {
 /** Flip to true for the development overlay, categorised logging and the window.__bridgeGame test hooks. */
 const DEBUG_MODE = false;
@@ -1440,147 +1637,6 @@ function createVoiceManager({ audio }) {
   };
 }
   return { createVoiceManager };
-});
-__define('js/core/motion.js', function () {
-/** Promise-based motion helpers: easing, tweens, waits and cancellable sequence scopes. */
-
-/** CSS-style cubic-bezier(x1, y1, x2, y2) as an easing function (Newton steps on x, then y). */
-function cubicBezier(x1, y1, x2, y2) {
-  const bez = (t, a, b) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
-  const slope = (t, a, b) => 3 * a * (1 - t) * (1 - t) + 6 * (b - a) * t * (1 - t) + 3 * (1 - b) * t * t;
-  return (x) => {
-    if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x));
-    let t = x;
-    for (let i = 0; i < 6; i += 1) {
-      const d = slope(t, x1, x2);
-      if (Math.abs(d) < 1e-6) break;
-      t -= (bez(t, x1, x2) - x) / d;
-    }
-    return bez(Math.min(1, Math.max(0, t)), y1, y2);
-  };
-}
-
-const easings = Object.freeze({
-  linear: (t) => t,
-  outQuad: (t) => 1 - (1 - t) * (1 - t),
-  inQuad: (t) => t * t,
-  outCubic: (t) => 1 - Math.pow(1 - t, 3),
-  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-  mechanical: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
-  outBack: (t) => {
-    const overshoot = 1.70158;
-    return 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
-  },
-  outSoftBack: (t) => {
-    const overshoot = 0.9;
-    return 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
-  },
-  /** A heavy load: a slow start, a steady middle, a long gentle approach (never an abrupt stop). */
-  travel: cubicBezier(0.45, 0, 0.18, 1),
-});
-
-let reducedMotionQuery = null;
-function prefersReducedMotion() {
-  if (typeof window === 'undefined' || !window.matchMedia) return false;
-  reducedMotionQuery ??= window.matchMedia('(prefers-reduced-motion: reduce)');
-  return reducedMotionQuery.matches;
-}
-
-function abortError() {
-  const error = new Error('Sequence cancelled');
-  error.name = 'AbortError';
-  return error;
-}
-
-function isAbortError(error) {
-  return error?.name === 'AbortError';
-}
-
-function wait(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortError());
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(abortError());
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, Math.max(0, ms));
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-/**
- * Tween a number from `from` to `to`, calling onUpdate(value, progress) each frame.
- * Resolves on completion; rejects with AbortError when the signal fires.
- */
-function tween({ from = 0, to = 1, duration = 300, ease = easings.outCubic, onUpdate, signal }) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortError());
-      return;
-    }
-    const start = performance.now();
-    let frame = 0;
-    const onAbort = () => {
-      cancelAnimationFrame(frame);
-      reject(abortError());
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-    const step = (now) => {
-      const progress = duration <= 0 ? 1 : Math.min(1, (now - start) / duration);
-      onUpdate?.(from + (to - from) * ease(progress), progress);
-      if (progress < 1) {
-        frame = requestAnimationFrame(step);
-      } else {
-        signal?.removeEventListener('abort', onAbort);
-        resolve();
-      }
-    };
-    frame = requestAnimationFrame(step);
-  });
-}
-
-/** A scope whose signal cancels every tween/wait started under it; cancel() also re-arms it. */
-function createSequenceScope() {
-  let controller = new AbortController();
-  return {
-    get signal() {
-      return controller.signal;
-    },
-    cancel() {
-      controller.abort();
-      controller = new AbortController();
-    },
-  };
-}
-
-/** Add a class, wait for its animation to finish (with a timeout guard), then remove it. */
-function playClassAnimation(element, className, fallbackMs = 1200) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      element.removeEventListener('animationend', onEnd);
-      element.classList.remove(className);
-      resolve();
-    };
-    const onEnd = (event) => {
-      if (event.target === element) finish();
-    };
-    element.addEventListener('animationend', onEnd);
-    element.classList.remove(className);
-    void element.offsetWidth; // restart the animation when the class was already present
-    element.classList.add(className);
-    setTimeout(finish, fallbackMs);
-  });
-}
-  return { cubicBezier, easings, prefersReducedMotion, isAbortError, wait, tween, createSequenceScope, playClassAnimation };
 });
 __define('js/core/camera-controller.js', function () {
 const { STAGE } = __require('js/data/layout.js');
@@ -5259,7 +5315,7 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  * to the hook so the player can try again (the user's rule: the crane never carries it to the spot by itself).
  * A wrong frame never undoes the bridge: the same task is asked again.
  */
-function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
+function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, ghost = null, onComplete }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
   let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
@@ -5316,11 +5372,51 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     phase = next;
     clearTimeout(hintTimer);
     feedback.setHint(null);
+    stopGhost();
     if (next && COPY.hints[next]) {
       hintTimer = setTimeout(() => {
-        if (phase === next && active && !busy) feedback.setHint(COPY.hints[next]);
+        if (phase === next && active && !busy) { feedback.setHint(COPY.hints[next]); showGhost(next); }
       }, HINT_AFTER_MS);
     }
+  }
+
+  /* ---- The ghost hand: with the step's hint, a see-through hand shows the control to use (js/gameplay/ghost-hand.js) ---- */
+  let ghostTimer = 0;
+  const GHOST_EVERY_MS = 4500;          // shown again while the learner stays on the step
+  const keyEl = (direction) => document.querySelector(`.dpad__key[data-direction="${direction}"]`);
+  /** The key a step needs: which way to move (towards the nearest frame, or the glowing spot), up or down, or the action. */
+  function ghostTarget(step) {
+    const position = crane.position;
+    if (step === 'pick' || step === 'drop') return { el: document.getElementById('action-button'), hold: false };
+    if (step === 'lower') return { el: keyEl('down'), hold: true };
+    if (step === 'raise') return { el: keyEl('up'), hold: true };
+    if (step === 'position') {
+      const xs = triangles.allOptions().map((option) => triangles.grabPointOf(option).x);
+      if (!xs.length) return null;
+      const nearest = xs.reduce((a, b) => (Math.abs(b - position.x) < Math.abs(a - position.x) ? b : a));
+      return { el: keyEl(nearest < position.x ? 'left' : 'right'), hold: true };
+    }
+    const place = releasable();
+    if (!place) return null;
+    if (step === 'align') return { el: keyEl(place.dx > 0 ? 'left' : 'right'), hold: true };
+    if (step === 'lowerFrame') return { el: keyEl(place.dy >= 0 ? 'down' : 'up'), hold: true };
+    return null;
+  }
+  function showGhost(step) {
+    clearTimeout(ghostTimer);
+    if (!ghost || phase !== step || !active || busy) return;
+    const shown = ghostTarget(step);
+    if (shown?.el) ghost.show(shown.el, { hold: shown.hold });
+    ghostTimer = setTimeout(() => showGhost(step), GHOST_EVERY_MS);
+  }
+  function stopGhost() {
+    clearTimeout(ghostTimer);
+    ghost?.stop();
+  }
+  /** After a touch, the hand comes back only if the learner is still on the same step a while later. */
+  function showGhostLater(step) {
+    clearTimeout(ghostTimer);
+    ghostTimer = setTimeout(() => showGhost(step), HINT_AFTER_MS);
   }
   /** The action button was pressed before it could do anything: say what to do first, at once. */
   function hintNow() {
@@ -5427,10 +5523,12 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     if (axis.x || axis.y) {
       input.invite(false);
       clearTimeout(inviteTimer);
+      stopGhost();                        // the learner is at it: the hand goes (it comes back if they stay stuck)
+      if (phase) showGhostLater(phase);
     }
   });
-  input.on('pick', () => beginPickupSequence());
-  input.on('drop', () => releaseLoad());
+  input.on('pick', () => { stopGhost(); beginPickupSequence(); });
+  input.on('drop', () => { stopGhost(); releaseLoad(); });
   input.on('blocked', () => hintNow());
 
   async function startLevel(index, { firstEntry = false } = {}) {
@@ -7838,6 +7936,7 @@ function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge
   return { ENDING_IMAGES, createCompletionScreen };
 });
 __define('js/app.js', function () {
+const { createGhostHand } = __require('js/gameplay/ghost-hand.js');
 const { DEBUG_MODE, SKIP_TO_END_BUTTON, DEV_MODE } = __require('js/config.js');
 const { STAGE } = __require('js/data/layout.js');
 const { LEVELS } = __require('js/data/levels.js');
@@ -8143,6 +8242,7 @@ async function boot() {
   try { localStorage.removeItem('bridge-builder.progress.v1'); } catch { /* storage locked: nothing was saved */ }
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
+    ghost: createGhostHand(),
     onComplete: () => screenManager.go('complete'),
   });
 

@@ -264,7 +264,7 @@
 .dpad__key--down .dpad__cap svg { rotate: 180deg; }
 .dpad__key--left .dpad__cap svg { rotate: -90deg; }
 /* Pressed: that key's face goes down into its lip; it springs back on release. */
-.dpad__key.is-pressed .dpad__cap { translate: 0 9px; transition-duration: 50ms; }
+.dpad__key.is-pressed .dpad__cap, .dpad__key.is-ghost-press .dpad__cap { translate: 0 9px; transition-duration: 50ms; }
 @media (hover: hover) {
   .dpad__key:hover:not(.is-pressed) .dpad__cap { translate: 0 2px; }
 }
@@ -332,7 +332,12 @@
 /* Off: nothing it can do yet. Grey, sunk low into its lip, its icon and word quiet but readable. */
 .action-button[aria-disabled="true"] { cursor: default; }
 .action-button[aria-disabled="true"] .action-disc { translate: 0 9px; }
-.action-button.is-pressed .action-disc { translate: 0 12px; transition-duration: 50ms; }
+.action-button.is-pressed .action-disc, .action-button.is-ghost-press .action-disc { translate: 0 12px; transition-duration: 50ms; }
+/* The ghost hand (js/gameplay/ghost-hand.js): a see-through hand over the control to use, its finger on the key's
+   centre. It takes no input; the key it is on stands over its neighbours while it shows. */
+.is-ghost-target { position: relative; z-index: 6; }
+.ghost-hand { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; opacity: 0; will-change: transform, opacity; }
+.ghost-hand__svg { position: absolute; left: -36px; top: -7px; width: 92px; height: 108px; overflow: visible; filter: drop-shadow(0 8px 8px rgba(6, 24, 48, 0.4)); }
 .action-button.is-ready .action-disc { animation: button-ready 420ms var(--ease-out) 1; }
 .action-button.is-refusing .action-disc { animation: button-refuse 300ms var(--ease-out) 1; }
 .action-button:focus-visible { outline: none; }

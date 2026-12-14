@@ -35,7 +35,7 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  * to the hook so the player can try again (the user's rule: the crane never carries it to the spot by itself).
  * A wrong frame never undoes the bridge: the same task is asked again.
  */
-export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete }) {
+export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, ghost = null, onComplete }) {
   const scope = createSequenceScope();
   let currentLevelIndex = 0;
   let nextStart = 0;                 // the task the next begin() opens on (a saved game, or ?dev=1)
@@ -92,11 +92,51 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     phase = next;
     clearTimeout(hintTimer);
     feedback.setHint(null);
+    stopGhost();
     if (next && COPY.hints[next]) {
       hintTimer = setTimeout(() => {
-        if (phase === next && active && !busy) feedback.setHint(COPY.hints[next]);
+        if (phase === next && active && !busy) { feedback.setHint(COPY.hints[next]); showGhost(next); }
       }, HINT_AFTER_MS);
     }
+  }
+
+  /* ---- The ghost hand: with the step's hint, a see-through hand shows the control to use (js/gameplay/ghost-hand.js) ---- */
+  let ghostTimer = 0;
+  const GHOST_EVERY_MS = 4500;          // shown again while the learner stays on the step
+  const keyEl = (direction) => document.querySelector(`.dpad__key[data-direction="${direction}"]`);
+  /** The key a step needs: which way to move (towards the nearest frame, or the glowing spot), up or down, or the action. */
+  function ghostTarget(step) {
+    const position = crane.position;
+    if (step === 'pick' || step === 'drop') return { el: document.getElementById('action-button'), hold: false };
+    if (step === 'lower') return { el: keyEl('down'), hold: true };
+    if (step === 'raise') return { el: keyEl('up'), hold: true };
+    if (step === 'position') {
+      const xs = triangles.allOptions().map((option) => triangles.grabPointOf(option).x);
+      if (!xs.length) return null;
+      const nearest = xs.reduce((a, b) => (Math.abs(b - position.x) < Math.abs(a - position.x) ? b : a));
+      return { el: keyEl(nearest < position.x ? 'left' : 'right'), hold: true };
+    }
+    const place = releasable();
+    if (!place) return null;
+    if (step === 'align') return { el: keyEl(place.dx > 0 ? 'left' : 'right'), hold: true };
+    if (step === 'lowerFrame') return { el: keyEl(place.dy >= 0 ? 'down' : 'up'), hold: true };
+    return null;
+  }
+  function showGhost(step) {
+    clearTimeout(ghostTimer);
+    if (!ghost || phase !== step || !active || busy) return;
+    const shown = ghostTarget(step);
+    if (shown?.el) ghost.show(shown.el, { hold: shown.hold });
+    ghostTimer = setTimeout(() => showGhost(step), GHOST_EVERY_MS);
+  }
+  function stopGhost() {
+    clearTimeout(ghostTimer);
+    ghost?.stop();
+  }
+  /** After a touch, the hand comes back only if the learner is still on the same step a while later. */
+  function showGhostLater(step) {
+    clearTimeout(ghostTimer);
+    ghostTimer = setTimeout(() => showGhost(step), HINT_AFTER_MS);
   }
   /** The action button was pressed before it could do anything: say what to do first, at once. */
   function hintNow() {
@@ -203,10 +243,12 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     if (axis.x || axis.y) {
       input.invite(false);
       clearTimeout(inviteTimer);
+      stopGhost();                        // the learner is at it: the hand goes (it comes back if they stay stuck)
+      if (phase) showGhostLater(phase);
     }
   });
-  input.on('pick', () => beginPickupSequence());
-  input.on('drop', () => releaseLoad());
+  input.on('pick', () => { stopGhost(); beginPickupSequence(); });
+  input.on('drop', () => { stopGhost(); releaseLoad(); });
   input.on('blocked', () => hintNow());
 
   async function startLevel(index, { firstEntry = false } = {}) {

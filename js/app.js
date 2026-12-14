@@ -1,3 +1,4 @@
+import { createGhostHand } from './gameplay/ghost-hand.js';
 import { DEBUG_MODE, SKIP_TO_END_BUTTON, DEV_MODE } from './config.js';
 import { STAGE } from './data/layout.js';
 import { LEVELS } from './data/levels.js';
@@ -304,6 +305,7 @@ async function boot() {
   try { localStorage.removeItem('bridge-builder.progress.v1'); } catch { /* storage locked: nothing was saved */ }
   const levelEngine = createLevelEngine({
     gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx,
+    ghost: createGhostHand(),
     onComplete: () => screenManager.go('complete'),
   });
 
