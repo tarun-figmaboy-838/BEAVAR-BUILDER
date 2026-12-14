@@ -58,10 +58,15 @@ export function createTriangleController({ platformEl, placedLayerEl, onSurface,
     element.style.animationDelay = `${delayMs}ms`;
     if (option && onLand) setTimeout(() => onLand(option.homeCenterX, option.baseY), delayMs + DROP_MS * LAND_AT);
     element.classList.add('is-entering');
-    element.addEventListener('animationend', () => {
+    // Only the frame's own fall ends it: its joints' bolt animations end first and their animationend bubbles up here,
+    // which used to stop the fall halfway and snap every frame onto the deck at once ("all shapes appear suddenly").
+    const onEnd = (event) => {
+      if (event.target !== element) return;
+      element.removeEventListener('animationend', onEnd);
       element.classList.remove('is-entering');
       element.style.animationDelay = '';
-    }, { once: true });
+    };
+    element.addEventListener('animationend', onEnd);
   }
 
   async function leave(elements) {
