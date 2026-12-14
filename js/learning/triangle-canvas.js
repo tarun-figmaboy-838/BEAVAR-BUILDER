@@ -11,6 +11,7 @@
 import { measure, formatDeg, constrainVertex, snapVertex, goalMet, solutionFor, vec, PX_PER_CM } from './triangle-model.js';
 import { svgEl, fmt, sideLabelPoint, arcPath, squarePoints, tickSegment, cornerFrame, outwardNormal, centroid, valueHues } from './triangle-draw.js';
 import { drawTriangleGroup, insideLabelPoint } from './triangle-figure.js';
+import { createDraftingPen } from './drafting-pen.js';
 import { tween, easings, wait, prefersReducedMotion, playClassAnimation } from '../core/motion.js';
 
 const VERTEX_HIT_RADIUS = 46;
@@ -19,15 +20,15 @@ const DEFAULT_VISIBLE = Object.freeze({ sides: true, vertices: true, sideLabels:
 /** Every corner mark is the same size, big enough to read at a glance. */
 const CORNER_RADIUS = 70;
 /** How long the light takes to run along one side / round one corner: slow enough to follow (user: "look fast"). */
-const TRACE_SIDE_MS = 1000;
-const TRACE_CORNER_MS = 800;
+const TRACE_SIDE_MS = 600;
+const TRACE_CORNER_MS = 500;
 /** The right-angle square: the same share of the corner as on the card figures. */
 const SQUARE = CORNER_RADIUS * 0.72;
 const ANGLE_FONT = 30;
 /** How far each side's fine construction line runs on past its corners. */
 const OVERSHOOT = 26;
 /** Dimension lines: the gap kept round the value, arrowheads, and where the extension lines start and stop. */
-const DIM = Object.freeze({ gap: 8, halfHeight: 17, head: 13, headHalf: 4.5, extFrom: 9, extPast: 9 });
+const DIM = Object.freeze({ gap: 8, halfHeight: 19, head: 13, headHalf: 4.5, extFrom: 9, extPast: 9 });
 const normaliseSet = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);
 let clipCount = 0;
 
@@ -133,6 +134,9 @@ export function createTriangleCanvas({ host, width, height, audio }) {
   let figures = [];
   const chips = [];
   const reduced = () => prefersReducedMotion();
+  // The pencil stays under the narration banner (the strip over the sheet): it leans over near the top.
+  const banner = () => svg.closest('.workshop')?.querySelector('.ws-narration:not([hidden])')?.getBoundingClientRect() ?? null;
+  const pen = createDraftingPen(toolLayer, { reduced, avoid: banner });
 
   const setHidden = (element, hidden) => element.classList.toggle('ws-hidden', hidden);
   const inSet = (value, i) => value === true || (Array.isArray(value) && value.includes(i));
@@ -247,14 +251,12 @@ export function createTriangleCanvas({ host, width, height, audio }) {
       // the line stays 34 px off it, and a longer or shorter number ("4.9 cm" -> "5 cm" in a drag) only grows or
       // shrinks sideways from that edge (it never hops up or down the slope).
       const normal = outwardNormal(points, i);
-      const half = l.text.textContent.length * 9.5;                   // half the number's width
+      const half = l.text.textContent.length * 10.8;                  // half the number's width (34 px type)
       const nx = Math.abs(normal[0]);
-      const gap = 34 + Math.abs(normal[1]) * 18 + nx * (1 - nx) * half;
+      const gap = 34 + Math.abs(normal[1]) * 20 + nx * (1 - nx) * half;
       const [px, py] = sideLabelPoint(points, i, gap);
       const sx = px + normal[0] * half;
       const sy = py;
-      l.group.style.setProperty('--ox', `${fmt(-normal[0] * gap * 0.75)}px`);
-      l.group.style.setProperty('--oy', `${fmt(-normal[1] * gap * 0.75)}px`);
       l.text.setAttribute('x', fmt(sx)); l.text.setAttribute('y', fmt(sy));
       drawDimension(l, points[i], points[(i + 1) % 3], normal, [sx, sy], half);
       setHidden(l.group, !inSet(visible.sideLabels, i));
@@ -551,12 +553,25 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     setTimeout(() => group.remove(), 700);
   }
 
-  /** Draws `line` (an SVG line) in with a pencil stroke from its first point. */
+  /** Where (x, y) of `el`'s own user space lies in the tool layer (the live shape and the figures share the camera). */
+  function inToolLayer(el, x, y) {
+    const m = toolLayer.getScreenCTM()?.inverse().multiply(el.getScreenCTM() ?? toolLayer.getScreenCTM());
+    return m ? [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f] : [x, y];
+  }
+  /** Draws `lines` (SVG lines on one side) in with a pencil stroke from their first point; the pencil's lead rides
+   *  the stroke's end. The caller hides the pencil when its drawing is done. */
   async function penLine(lines, length, { duration, signal }) {
     for (const line of lines) { line.style.strokeDasharray = `${fmt(length)} ${fmt(length)}`; line.style.strokeDashoffset = fmt(length); }
+    const end = (name) => Number(lines[0].getAttribute(name));
+    const from = inToolLayer(lines[0], end('x1'), end('y1'));
+    const to = inToolLayer(lines[0], end('x2'), end('y2'));
+    const penAt = (t) => pen.moveTo(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, 1 / camera.k);
+    penAt(0);
+    pen.show();
     audio?.play('pencil', { seconds: duration / 1000 });
     await tween({ duration: reduced() ? 0 : duration, ease: easings.inOutCubic, signal, onUpdate: (t) => {
       for (const line of lines) line.style.strokeDashoffset = fmt(length * (1 - t));
+      penAt(t);
     } });
     for (const line of lines) { line.style.strokeDasharray = ''; line.style.strokeDashoffset = ''; }
   }
@@ -568,17 +583,21 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     tri.classList.add('is-drawing');
     for (const s of sides) setHidden(s.group, true);
     for (const v of vertices) setHidden(v.group, true);
-    for (let i = 0; i < 3; i += 1) {
-      const v = vertices[i];
-      setHidden(v.group, false);
-      playClassAnimation(v.group, 'is-pop', 420);
-      audio?.play('bolt');
-      await wait(reduced() ? 0 : 380, signal);
-      const s = sides[i];
-      s.tick.classList.add('ws-hidden');
-      setHidden(s.group, false);
-      await penLine([s.edge, s.body], measured.px[i], { duration: Math.min(1300, Math.max(800, measured.px[i] * 2.1)), signal });
-      await wait(reduced() ? 0 : 260, signal);
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        const v = vertices[i];
+        setHidden(v.group, false);
+        playClassAnimation(v.group, 'is-pop', 420);
+        audio?.play('bolt');
+        await wait(reduced() ? 0 : 200, signal);
+        const s = sides[i];
+        s.tick.classList.add('ws-hidden');
+        setHidden(s.group, false);
+        await penLine([s.edge, s.body], measured.px[i], { duration: Math.min(900, Math.max(550, measured.px[i] * 1.4)), signal });
+        await wait(reduced() ? 0 : 120, signal);
+      }
+    } finally {
+      pen.hide();
     }
     tri.classList.remove('is-drawing');
     render();
@@ -632,16 +651,20 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     const blade = svgEl('g', { 'clip-path': `url(#${clipId})` });
     blade.appendChild(svgEl('rect', { class: 'ws-tape__blade', x: -GAP - TUCK, y: y0, width: fmt(length + GAP + TUCK + 4), height: BLADE, rx: 2 }));
     blade.appendChild(svgEl('rect', { class: 'ws-tape__shine', x: -GAP - TUCK, y: fmt(y0 + 3), width: fmt(length + GAP + TUCK + 4), height: 4, rx: 2 }));   // the steel's bright edge
+    // As on a real tape, the hook end is 0 and the numbers count up towards the case: 1 next to the hook, the side's
+    // length read at the case. The marks are printed on the blade, so they travel out with the hook (setOut).
+    const marks = svgEl('g', { class: 'ws-tape__marks' });
     const cms = Math.floor(length / pxPerCm + 1e-6);
     for (let h = 1; h <= cms * 2 + 1; h += 1) {
-      const x = (h * pxPerCm) / 2;
-      if (x > length + 0.5) break;
+      const x = length - (h * pxPerCm) / 2;
+      if (x < -0.5) break;
       const long = h % 2 === 0;
       const len = long ? 11 : 6;
-      blade.appendChild(svgEl('line', { class: 'ws-tape__tick', x1: fmt(x), x2: fmt(x), y1: 0, y2: fmt(s * len) }));
-      if (long) blade.appendChild(svgEl('text', { class: 'ws-tape__num', x: fmt(x - 3), y: fmt(s * (BLADE - 8)), 'text-anchor': 'end' }, [document.createTextNode(String(h / 2))]));
+      marks.appendChild(svgEl('line', { class: 'ws-tape__tick', x1: fmt(x), x2: fmt(x), y1: 0, y2: fmt(s * len) }));
+      if (long) marks.appendChild(svgEl('text', { class: 'ws-tape__num', x: fmt(x + 3), y: fmt(s * (BLADE - 8)), 'text-anchor': 'start' }, [document.createTextNode(String(h / 2))]));
     }
-    blade.appendChild(svgEl('line', { class: 'ws-tape__zero', x1: 0, x2: 0, y1: 0, y2: fmt(s * BLADE) }));
+    marks.appendChild(svgEl('line', { class: 'ws-tape__zero', x1: fmt(length - 1), x2: fmt(length - 1), y1: 0, y2: fmt(s * BLADE) }));
+    blade.appendChild(marks);
     const hook = svgEl('rect', { class: 'ws-tape__hook', x: -3, y: fmt(s > 0 ? -6 : -BLADE), width: 7, height: BLADE + 6, rx: 1.5 });
     // The case (Figma art, workshop/tape-case.webp, 237 x 240): its flat right edge (35-90 % down) is the slot. The
     // blade's outer edge sits at 90 % down, its whole width on that flat edge, and the blade starts TUCK px inside
@@ -652,21 +675,25 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     caseGroup.appendChild(svgEl('image', { class: 'ws-tape__art', href: 'assets/images/workshop/tape-case.webp', x: fmt(-CASE_W + 1), y: fmt(-CASE_H * 0.9), width: fmt(CASE_W), height: fmt(CASE_H) }));
     group.append(blade, hook, caseGroup);
     toolLayer.appendChild(group);
-    const setOut = (w) => { clipRect.setAttribute('width', fmt(w + GAP + TUCK + 2)); hook.setAttribute('x', fmt(w - 3)); };
+    const setOut = (w) => {
+      clipRect.setAttribute('width', fmt(w + GAP + TUCK + 2));
+      hook.setAttribute('x', fmt(w - 3));
+      marks.setAttribute('transform', `translate(${fmt(w - length)} 0)`);
+    };
     setOut(0);
     sides[index].group.classList.add('is-measuring');
-    await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 500);
+    await playClassAnimation(group, 'is-arriving', reduced() ? 0 : 300);
     // Pulled out at an even pace (a soft start and a soft stop, no long crawl at the end that reads as stuck).
-    audio?.play('tapeOut', { seconds: 1.5 });
-    await tween({ duration: reduced() ? 0 : 1500, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * t) });   // t runs 0..1: the blade's px out
+    audio?.play('tapeOut', { seconds: 0.95 });
+    await tween({ duration: reduced() ? 0 : 950, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * t) });   // t runs 0..1: the blade's px out
     setOut(length);
     audio?.play('tapeLock');
     group.classList.add('is-locked');
-    await wait(reduced() ? 0 : 600, signal);                          // the reading is held on the blade at the corner
+    await wait(reduced() ? 0 : 450, signal);                          // the reading is held on the blade at the corner
     audio?.play('tapeIn');
-    await tween({ duration: reduced() ? 0 : 700, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * (1 - t)) });
+    await tween({ duration: reduced() ? 0 : 450, ease: easings.mechanical, signal, onUpdate: (t) => setOut(length * (1 - t)) });
     group.classList.add('is-leaving');
-    await wait(reduced() ? 0 : 350, signal);
+    await wait(reduced() ? 0 : 200, signal);
     group.remove();
     clip.remove();
     // Only once the tape has gone does the length pop out of the side (the tool and the number never share the side).
@@ -674,8 +701,8 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     visible.sideLabels = [...new Set([...normaliseSet(visible.sideLabels), index])];
     render();
     audio?.play('measure');
-    playClassAnimation(sideLabels[index].group, 'is-pop', 600);       // the length slides out of the side
-    await wait(reduced() ? 0 : 650, signal);
+    playClassAnimation(sideLabels[index].group, 'is-pop', 600);       // the length pops in beside the side
+    await wait(reduced() ? 0 : 400, signal);
   }
 
   /* ---------- The protractor (PDF L11, QA row 16) ---------- */
@@ -748,27 +775,27 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     audio?.play('protractorSlide');
     if (reduced()) setPose(0, 0);
     else {
-      await tween({ duration: 900, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+      await tween({ duration: 550, ease: easings.outCubic, signal, onUpdate: (t) => {
         group.style.opacity = String(Math.min(1, t * 2));
         setPose((sweep ? -1 : 1) * 22 * (1 - t), 46 * (1 - t));
       } });
     }
     setPose(0, 0);
     audio?.play('tapeLock');
-    await wait(reduced() ? 0 : 400, signal);
+    await wait(reduced() ? 0 : 200, signal);
     // The needle sweeps from 0 to the other side and the corner's arc grows with it: the scale is the reading
     // (no number beside it).
     setReading(0);
     setHidden(a.arc, false);
     setHidden(a.wedge, false);
-    audio?.play('protractorSweep', { seconds: 1.8 });
-    await tween({ duration: reduced() ? 0 : 1800, ease: easings.inOutCubic, signal, onUpdate: (t) => setReading(theta * t) });
+    audio?.play('protractorSweep', { seconds: 1.1 });
+    await tween({ duration: reduced() ? 0 : 1100, ease: easings.inOutCubic, signal, onUpdate: (t) => setReading(theta * t) });
     setReading(theta);
     a.arc.setAttribute('d', cornerArc(points, index, CORNER_RADIUS));
     a.wedge.setAttribute('d', wedgePath(points, index, CORNER_RADIUS));
-    await wait(reduced() ? 0 : 900, signal);                          // the reading is held on the scale
+    await wait(reduced() ? 0 : 500, signal);                          // the reading is held on the scale
     // Lift it off: the arc it drew stays.
-    await tween({ duration: reduced() ? 0 : 700, ease: easings.inOutCubic, signal, onUpdate: (t) => {
+    await tween({ duration: reduced() ? 0 : 400, ease: (t) => t * t * t, signal, onUpdate: (t) => {
       group.style.opacity = String(1 - t);
       setPose(0, 36 * t);
     } });
@@ -780,7 +807,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     render();                                         // the corner keeps its mark and value from now on
     audio?.play('measure');
     playClassAnimation(a.label, 'is-pop', 520);
-    await wait(reduced() ? 0 : 600, signal);
+    await wait(reduced() ? 0 : 400, signal);
   }
 
   /* ---------- The 90° reference (PDF L13): a dashed square corner laid over an angle to compare ---------- */
@@ -819,7 +846,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
    * Draws each item ({ vertices, pxPerCm, labels, ticks, arcs, square, highlight }) into the figure layer, one
    * after another with the pencil when `draw` is set. Returns the drawn figures.
    */
-  async function showFigures(items, { draw = true, signal, gapMs = 260 } = {}) {
+  async function showFigures(items, { draw = true, signal, gapMs = 260, speed = 1 } = {}) {
     clearFigures();
     figures = items.map((item) => {
       const drawn = drawTriangleGroup(item.vertices, { stroke: item.stroke ?? 7, labelSize: item.labelSize ?? 26, radius: item.radius ?? 40, ...item });
@@ -849,16 +876,23 @@ export function createTriangleCanvas({ host, width, height, audio }) {
         const b = figure.vertices[(i + 1) % 3];
         // one steady pen speed, side after side with no break (a long side takes longer, as drawn by hand)
         const length = vec.dist(a, b);
-        await penLine(pair, length, { duration: Math.min(1100, Math.max(550, length * 2.1)), signal });
+        try {
+          await penLine(pair, length, { duration: Math.min(800, Math.max(420, length * 1.5)) / speed, signal });
+        } catch (error) {
+          pen.hide();
+          throw error;
+        }
       }
+      pen.hide();                // lifted between figures, set down again at the next one's first corner
       g.classList.remove('is-drawing');
       g.classList.add('is-drawn');
       audio?.play('clank', { variant: 1 });
-      await wait(reduced() ? 0 : Math.max(gapMs, 380), signal);
+      await wait(reduced() ? 0 : Math.max(gapMs, 250), signal);
     }
     return figures;
   }
   function clearFigures() {
+    pen.hide();
     figLayer.replaceChildren();
     figures = [];
   }
@@ -904,6 +938,7 @@ export function createTriangleCanvas({ host, width, height, audio }) {
     fromView,
     /** Removes any tool or trace left by a screen that was skipped mid-measure. */
     clearTools() {
+      pen.hide();
       toolLayer.replaceChildren();
       cancelLights({ all: true });
       defs.querySelectorAll("clipPath").forEach((el) => el.remove());   // the tape's clips only: the steel gradient stays (without it the blade drew transparent)

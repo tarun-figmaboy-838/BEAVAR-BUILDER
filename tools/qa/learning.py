@@ -5,7 +5,7 @@ Opens the game, presses Play, watches the opening (I01-I05), then plays every le
   questions and classifiers: a wrong answer first (spoken feedback, the option stays out), then the right one;
   drags: L07 and CFU04 fail three times on purpose (the worked answer: the help moves a corner and explains; marked
          helped); on L07 a gesture the device cancels first (not counted, the corner goes back),
-         L09 fails once then succeeds (praise, not helped), L15 gets a wild drag off the board first;
+         L09 fails once then succeeds (cheered, not helped), L15 gets a wild drag off the board first;
   the sort: a wrong tray, a tap-then-tap placement and drags; the multi-select: a wrong set and an incomplete set;
   the labelling board: a wrong triangle first; the handoff: the call to action into the game.
 Checks the one-geometry rule (a kept triangle never changes between screens; the camera may), the attempt
@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from cdp import launch_chrome, connect_page, start_static_server  # noqa: E402
+from flash import FlashWatch  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = sys.argv[1] if len(sys.argv) > 1 and "=" not in sys.argv[1] else os.path.join(ROOT, "test-results", "learning")
@@ -36,7 +37,7 @@ CORRECT = {
     "L05": ["All three are different"], "L12": ["All are acute angles"], "L19": ["Isosceles"], "L20": ["Right-Angled"],
     "CFU05": ["Scalene", "Obtuse-Angled"],
 }
-WRONG = {"L05": "Two sides are equal", "L12": "One angle is right angle", "L19": "Scalene", "L20": "Acute-Angled", "CFU05": "Isosceles"}
+WRONG = {"L05": "Two sides are equal", "L12": "One angle is a right angle", "L19": "Scalene", "L20": "Acute-Angled", "CFU05": "Isosceles"}
 SORT_ANSWERS = {"A": "isosceles", "B": "scalene", "C": "equilateral", "D": "isosceles", "E": "scalene", "F": "equilateral"}
 MULTI_CORRECT = ["A", "D"]
 LABEL_ANSWERS = {"scalene": "P", "right": "P", "isosceles": "Q", "obtuse": "Q"}
@@ -64,6 +65,9 @@ OVERLAP_JS = """
   if (!card) return [];
   const visible = (el) => {
     if (el.closest('[hidden], .ws-hidden')) return false;
+    // A board still playing its entrance (the sort deck is dealt up past the bottom tray as it fades in) is not a
+    // layout: it is checked once it has settled, on the next shot.
+    if (el.closest('.is-entering')) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
     for (let n = el; n && n !== document.body; n = n.parentElement) {
@@ -109,6 +113,30 @@ OVERLAP_JS = """
     const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     if (w > 4 && h > 4) hits.push(`${a.tag}"${a.text}" x ${b.tag}"${b.text}" ${Math.round(w)}x${Math.round(h)}px`);
   }
+  // Line work (sides, dimension lines, example figures, the bridge plan) must stay clear of the narration banner:
+  // points along each line, in screen px, against the banner's box (with its rim) plus a 6 px margin.
+  const strip = card.querySelector('.ws-narration');
+  if (strip && visible(strip)) {
+    const sr = strip.getBoundingClientRect();
+    const box = { l: sr.left - 14, t: sr.top - 14, r: sr.right + 14, b: sr.bottom + 14 };
+    const lineSel = '.ws-tri .ws-side__body, .ws-tri .ws-dim__line, .ws-tri .ws-dim__ext, .ws-tri .ws-dim__head, .ws-example .ws-figure__sides line, .ws-bridge__member, .ws-pen';
+    card.querySelectorAll(lineSel).forEach((el, i) => {
+      if (!visible(el) || typeof el.getTotalLength !== 'function' && !el.matches('.ws-pen')) return;
+      const m = el.getScreenCTM();
+      if (!m) return;
+      if (el.matches('.ws-pen')) {
+        const r = el.getBoundingClientRect();
+        if (r.right > box.l && r.left < box.r && r.bottom > box.t && r.top < box.b) hits.push(`pencil x narration`);
+        return;
+      }
+      const total = el.getTotalLength();
+      for (let k = 0; k <= 24; k++) {
+        const p = el.getPointAtLength((total * k) / 24);
+        const x = m.a * p.x + m.c * p.y + m.e, y = m.b * p.x + m.d * p.y + m.f;
+        if (x > box.l && x < box.r && y > box.t && y < box.b) { hits.push(`line ${el.getAttribute('class')}#${i} x narration at ${Math.round(x)},${Math.round(y)}`); break; }
+      }
+    });
+  }
   return hits;
 })()
 """
@@ -137,7 +165,7 @@ DESIGN_JS = """
   if (corners.length === 3 && !['INTERACTING', 'FEEDBACK', 'CHECKING'].includes(state.state)) {
     const xs = corners.map((p) => p[0]); const ys = corners.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    const side = !!card.querySelector('.ws-options--column, .ws-dock:not(.ws-dock--row)');
+    const side = !!card.querySelector('.ws-options--column, .ws-dock:not(.ws-dock--row), .ws-dock--split');
     if (!side && Math.abs(cx - 780) > 40) out.push(`shape off-centre by ${Math.round(cx - 780)}px`);
     if (Math.max(w, h) < 300) out.push(`shape small (${Math.round(Math.max(w, h))}px)`);
   }
@@ -150,12 +178,13 @@ DESIGN_JS = """
   // 3. readable text: size and contrast against what it sits on
   const lum = (c) => { const m = c.match(/[\\d.]+/g); if (!m) return 1; const [r, g, b] = m.slice(0, 3).map((v) => { v = +v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  // The blueprint is blue paper with white lines (styles/learning.css --bp-paper); picture cards are navy inside
-  // (card-frame-navy.webp, rgb 16 50 90); the sort bins' names sit on a navy plate.
-  const PAPER = 'rgb(29, 90, 165)', LIGHT = 'rgb(16, 50, 90)', NAVY = 'rgb(35, 63, 84)', GOLD = 'rgb(240, 170, 40)', TAG = 'rgb(250, 242, 222)';
+  // The blueprint is blue paper with white lines (styles/learning.css --bp-paper); picture cards are cream drafting
+  // cards (rgb 251 244 226) with dark ink; the sort bins' names sit on a navy plate.
+  // Name plates are brass (the kind plate's mid tone, #ffcf4f).
+  const PAPER = 'rgb(29, 90, 165)', LIGHT = 'rgb(251, 244, 226)', NAVY = 'rgb(35, 63, 84)', GOLD = 'rgb(240, 170, 40)', TAG = 'rgb(250, 242, 222)', BRASS = 'rgb(255, 207, 79)';
   const textChecks = [
-    ['.ws-narration__text .w', NAVY], ['.ws-option:not(.is-selected):not(.is-correct):not(.is-incorrect)', GOLD], ['.ws-badge', NAVY], ['.ws-tag:not(.ws-tag--loose)', NAVY],
-    ['.ws-tray__label', NAVY], ['.ws-tri .ws-side-label__text', PAPER], ['.ws-tri .ws-angle__label', PAPER], ['.ws-pick .ws-figure__label', LIGHT], ['.ws-example .ws-figure__label', PAPER],
+    ['.ws-narration__text .w', NAVY], ['.ws-option:not(.is-selected):not(.is-correct):not(.is-incorrect)', GOLD], ['.ws-badge', BRASS], ['.ws-tag:not(.ws-tag--loose)', BRASS],
+    ['.ws-tray__label', NAVY], ['.ws-tri .ws-side-label__text', PAPER], ['.ws-tri .ws-angle__label', PAPER], ['.ws-pick .ws-figure__label', LIGHT], ['.ws-recap-card .ws-figure__label', LIGHT], ['.ws-sort-card .ws-figure__label', LIGHT], ['.ws-label-card .ws-figure__label', LIGHT], ['.ws-example .ws-figure__label', PAPER],
   ];
   for (const [sel, bg] of textChecks) card.querySelectorAll(sel).forEach((el) => {
     if (!shown(el) || el.closest('.is-sorted, .is-dimmed') || el.matches(':disabled')) return;
@@ -359,8 +388,10 @@ def play_drag(lesson, state):
     r = lesson.result(sid)
     check(r.get("assisted") is False and r.get("attempts") == prior + misses + 1, f"{sid}: solved by the learner in {prior + misses + 1} tries, not helped ({r})")
     if sid in ("L07", "L09", "L15", "L17"):
-        st = lesson.wait(lambda s: s["praise"] or s["id"] != sid, 20, f"{sid} praise")
-        check(bool(st["praise"]), f"{sid}: praise shown {st['praise']}")
+        st = lesson.wait(lambda s: s["feedback"] == "correct" or s["id"] != sid, 20, f"{sid} cheered")
+        page.pump(0.8)
+        st = lesson.state()
+        check(st["feedback"] == "correct" and not st["praise"], f"{sid}: cheered by confetti and chime, no praise tag (feedback {st['feedback']}, tags {st['praise']})")
     return done
 
 
@@ -399,6 +430,8 @@ def play(lesson):
         if sid not in seen:
             seen.add(sid)
             print(f"-- {sid} ({kind})")
+            if WATCH:
+                WATCH.label = sid
             if prev and (prev, sid) in KEEP_PAIRS:
                 st = lesson.wait(lambda s: s["state"] not in ("ENTERING",), 30, f"{sid} prepared")
                 a, b = last[prev]["points"], st["points"]
@@ -670,6 +703,9 @@ def open_game(profile):
     raise RuntimeError(f"could not open the game: {last_error}")
 
 
+WATCH = None
+
+
 def run():
     server = start_static_server(ROOT, PORT)
     time.sleep(0.8)
@@ -677,6 +713,9 @@ def run():
     chrome, page = open_game(profile)
     lesson = Lesson(page)
     started = time.time()
+    global WATCH
+    # FLASH=<dir>: every painted frame is watched for blips (a frame that flashes and is gone), saved there.
+    WATCH = FlashWatch(page, os.environ["FLASH"]) if os.environ.get("FLASH") else None
     try:
         page.wait_for("!!document.querySelector('.title-scene .start-button')", timeout=20, label="Play")
         page.pump(1.6)
@@ -707,6 +746,11 @@ def run():
         except Exception:
             pass
     finally:
+        if WATCH:
+            blips = WATCH.stop()
+            print(f"flash watch: {WATCH.frames} frames, {len(blips)} blip(s)")
+            for blip in blips:
+                print("  blip", blip)
         problems = [c for c in page.console if c[0] in ("error", "warning")]
         print("console errors/warnings:", problems)
         print("exceptions:", page.errors)

@@ -19,7 +19,7 @@ const BOUNDS = { left: 80, top: 40, right: 1480, bottom: 600 };
 const near = (a, b, tolerance = 0.01) => Math.abs(a - b) <= tolerance;
 const place = (spec) => layoutFromSpec(spec, FRAME);
 const BY_SIDES_OPTION = { 'All three are different': 'scalene', 'Two sides are equal': 'isosceles', 'All three are equal': 'equilateral', Scalene: 'scalene', Isosceles: 'isosceles', Equilateral: 'equilateral' };
-const BY_ANGLES_OPTION = { 'All are acute angles': 'acute', 'One angle is right angle': 'right', 'One angle is obtuse angle': 'obtuse', 'Acute-Angled': 'acute', 'Right-Angled': 'right', 'Obtuse-Angled': 'obtuse' };
+const BY_ANGLES_OPTION = { 'All are acute angles': 'acute', 'One angle is a right angle': 'right', 'One angle is an obtuse angle': 'obtuse', 'Acute-Angled': 'acute', 'Right-Angled': 'right', 'Obtuse-Angled': 'obtuse' };
 const specOf = (item) => item.spec ?? item;
 
 test('side specs reproduce the deck lengths (5 / 6 / 4 cm) on the canvas', () => {

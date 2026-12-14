@@ -17,7 +17,7 @@ import { layoutFromSpec, goalMet, measure, snapVertex, solutionFor } from './tri
 import { fitRow } from './triangle-figure.js';
 import { sideLabelPoint, outwardNormal } from './triangle-draw.js';
 import {
-  createPillButton, createBadge, createPraise, createOptions, createTagDock,
+  createPillButton, createBadge, createOptions, createTagDock,
   createMultiGrid, createSortBoard, createLabelBoard, createBridgeDrawing, createGhostHand, createRecapBoard, BRIDGE_PLAN } from './workshop-widgets.js';
 import { createSequenceScope, wait, isAbortError, prefersReducedMotion } from '../core/motion.js';
 import { burst, burstOn, rain, squash, createStreak } from './workshop-juice.js';
@@ -27,24 +27,26 @@ const VIEW = Object.freeze({ width: 1560, height: 640 });
 const ROOM = Object.freeze({
   // Nothing under the shape (drawing, counting, measuring): it takes the whole sheet, centred on the paper (which runs
   // a little past the 640 stage).
-  open: { x: 150, y: 4, w: 1260, h: 636 },
+  open: { x: 150, y: 16, w: 1260, h: 624 },
   // Big: the shape takes the board, leaving room under it only for its name tag / answers (user: "show diagram big").
-  center: { x: 150, y: 4, w: 1260, h: 505 },
+  center: { x: 150, y: 16, w: 1260, h: 493 },
   // A drag: the shape takes the sheet down to the foot while it is worked on (nothing goes under it yet); solved, it
   // eases up into \`center\` to leave the lane for its praise / name (the screen after frames it the same way).
-  drag: { x: 150, y: 4, w: 1260, h: 600 },
-  stack: { x: 150, y: 0, w: 1260, h: 495 },
-  side: { x: 24, y: 4, w: 900, h: 624 },
-  // The classic question layout: the shape centred on top; its kept answers (name plates) in a row under it, the
-  // answers to pick in a row under those (`classicDock`: with a row of kept answers, the shape leaves room for it).
-  classic: { x: 150, y: 0, w: 1260, h: 505 },
-  classicDock: { x: 150, y: 0, w: 1260, h: 425 },
+  drag: { x: 150, y: 16, w: 1260, h: 588 },
+  stack: { x: 150, y: 12, w: 1260, h: 483 },
+  side: { x: 24, y: 16, w: 900, h: 612 },
+  // A question beside its shape (L19, L20, CFU05): the shape big on the left, the answers stacked on the right; the
+  // right answer jumps onto the lane under the shape as its name plate (user: "diagram big on the left side").
+  split: { x: 40, y: 12, w: 860, h: 508 },
 });
 const MAX_ZOOM = 1.6;
 /** The answers' lane at the foot of the paper (every question screen, and the CHECK / go buttons: one place). */
 const ANSWER_TOP = VIEW.height - 96;          // 84 px pills (the other lessons' size), ending 28 px above the paper's foot
-/** Kept answers (name plates) in a row over the answers' lane. */
-const PLATE_TOP = ANSWER_TOP - 78;
+/** The split layout: kept answers (name plates) in a row under the shape; the answers' column on the right, level
+ * with the middle of the shape's room. */
+const SPLIT = Object.freeze({ plates: { left: 470, top: ANSWER_TOP + 14 }, answersLeft: 1010, middle: 12 + 508 / 2 });
+const OPTION_HEIGHT = 84;
+const OPTION_GAP = 14;
 const LABEL_MARGIN = 62;                   // world px kept round the shape for its lengths (the tape's screen)
 const PROTRACTOR_ROOM = 100;               // world px over and beside a corner for the protractor (radius <= 90)
 const WORLD_CENTRE = Object.freeze({ cx: 780, cy: 320 });
@@ -159,8 +161,6 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   /* ---------- Framing: the camera, never the corners ---------- */
   const OPEN_KINDS = new Set(['draw', 'count', 'measureSides', 'measureAngles', 'compare90']);
   const roomOf = (screen) => {
-    // L20 starts with a plate over its answers; CFU05 is big for its first question and makes room for the second.
-    if (screen.layout === 'classic' && screen.kind === 'classify' && screen.step === 'angles') return ROOM.classicDock;
     return ROOM[screen.layout] ?? (OPEN_KINDS.has(screen.kind) ? ROOM.open : screen.kind === 'drag' ? ROOM.drag : ROOM.center);
   };
   /** The room of the screen after this one (a zoom into its triangle ends where that screen frames it). */
@@ -181,8 +181,14 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     for (let i = 0; i < 3; i += 1) {                                   // the length, placed as render() places it ("4.5 cm")
       const n = outwardNormal(tri, i);
       const nx = Math.abs(n[0]);
-      const [lx, ly] = sideLabelPoint(tri, i, 34 + Math.abs(n[1]) * 18 + nx * (1 - nx) * 57);
-      add(lx + n[0] * 57, ly, 60, 22);
+      const [lx, ly] = sideLabelPoint(tri, i, 34 + Math.abs(n[1]) * 20 + nx * (1 - nx) * 65);
+      const cx = lx + n[0] * 65;
+      add(cx, ly, 68, 24);
+      // Its dimension line ends, and their extension marks, stand out past both corners (they reached the
+      // narration banner over a top corner when only the dots were framed).
+      const [a, b] = [tri[i], tri[(i + 1) % 3]];
+      const off = (cx - a[0]) * n[0] + (ly - a[1]) * n[1] + 9;
+      [a, b].forEach(([x, y]) => add(x + n[0] * off, y + n[1] * off, 6, 6));
     }
     pts.slice(3).forEach(([x, y]) => add(x, y, 60, 60));               // a drag's target corner
     if (screen?.kind === 'measureAngles') tri.forEach(([x, y]) => { xs.push(x - PROTRACTOR_ROOM, x + PROTRACTOR_ROOM); ys.push(y - PROTRACTOR_ROOM); });
@@ -302,7 +308,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
   async function settle(text = '') {
     setState('REINFORCING');
     if (manual) return;
-    await pause(1700 + Math.min(3200, String(text).length * 36));
+    await pause(500 + Math.min(900, String(text).length * 12));    // a short beat to read the line (was up to 4.9 s)
     setState('TRANSITIONING');
   }
   async function manualGate() {
@@ -561,12 +567,32 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     }
   }
 
+  /** The sort's cards in a fresh random order every time (user: "i want random so user cant guess"), never the
+   *  same answer twice in a row. */
+  function dealShuffled(list) {
+    for (let tries = 0; tries < 60; tries += 1) {
+      const deck = [...list];
+      for (let i = deck.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      if (deck.every((c, i) => i === 0 || c.answer === undefined || c.answer !== deck[i - 1].answer)) return deck;
+    }
+    return [...list];
+  }
+
   /* ---------- Screen kinds ---------- */
   const runners = {
     async draw(screen) {
       setState('DEMONSTRATING');
-      await canvas.drawIn({ signal: signal() });
-      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => canvas.sparkleVertices() }] });   // its corners twinkle (the outline's light is L02's "closed")
+      // The line starts while the last side is drawn, so "triangle." lands as the shape closes (not after a silent
+      // drawing); its corners twinkle on that word.
+      const drawing = canvas.drawIn({ signal: signal() });
+      await pause(1400);
+      const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'triangle', run: () => canvas.sparkleVertices() }] });
+      setState('NARRATING');
+      await withSignal(drawing, signal());
+      await withSignal(spoken.finished, signal());
       await settle(screen.narration);
     },
 
@@ -580,9 +606,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         for (const i of SIDE_ORDER) {
           canvas.emphasiseSides([i]);                           // the side is traced first...
           await pause(SIDE_MS);
-          audio.play('bloop');                                  // ...then its number pops, then the next side
-          await canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1));
-          await pause(250);
+          audio.play('bloop');                                  // ...then its number pops as the next side is traced
+          canvas.showCountChip(i, String(SIDE_ORDER.indexOf(i) + 1)).catch(() => {});
+          await pause(80);
         }
       };
       const spoken = board.narrate(screen.narration, { focus: screen.focus, cues: [
@@ -597,16 +623,18 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       canvas.clearChips();
     },
 
-    /** PDF L03: three different triangles are drawn left to right; then the camera moves into the first. */
+    /** PDF L03: three different triangles are sketched left to right while "Triangles can be of different types."
+     *  is said (quickly: the three are down in about 3 s); on "Let's explore them!" the camera moves into the first. */
     async types(screen) {
       setState('DEMONSTRATING');
       const items = rowItems(screen.figures);
       let resolveExplore;
       const exploreSaid = new Promise((resolve) => { resolveExplore = resolve; });
-      const drawing = canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 160 });
-      const spoken = board.narrate(screen.narration, { cues: [{ phrase: 'explore', run: () => resolveExplore() }] });
+      const drawing = canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 160, speed: 1.7 });
+      await pause(1400);                                     // the first is under way when "Triangles…" begins
+      const spoken = board.narrate(screen.narration, { cues: [{ phrase: "Let's explore", run: () => resolveExplore() }] });
       setState('NARRATING');
-      // The move into the first starts on "Let's explore them!", once all three are drawn.
+      // The move into the first starts on "Let's explore them!" (2.8 s into the line), once all three are drawn.
       await withSignal(drawing, signal());
       await withSignal(Promise.race([exploreSaid, spoken.finished]), signal());
       setState('DEMONSTRATING');
@@ -617,11 +645,18 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
 
     async measureSides(screen) {
       setState('DEMONSTRATING');
-      await narrate(screen.narration, { focus: screen.focus });
-      for (const i of SIDE_ORDER) {
-        await canvas.measureSide(i, { signal: signal() });
-        await pause(450);
-      }
+      // The tape comes out on "measure", while the line is still said (no silent wait for the voice to end).
+      let measuring = Promise.resolve();
+      const run = async () => {
+        for (const i of SIDE_ORDER) {
+          await canvas.measureSide(i, { signal: signal() });
+          await pause(200);
+        }
+      };
+      let started = false;
+      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'measure', run: () => { started = true; measuring = run(); } }] });
+      if (!started) measuring = run();                       // a line without that word still measures
+      await withSignal(measuring, signal());
       await settle(screen.narration);
     },
 
@@ -630,22 +665,31 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       setState('DEMONSTRATING');
       const [first, second] = lines(screen.narration);
       const items = rowItems(screen.figures.map((f) => f.spec), { labels: 'sides', ticks: true });
-      const drawing = canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 160 });
+      const drawing = canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 160, speed: 2 });
       await narrate(first, { focus: 'sides' });
       await withSignal(drawing, signal());
-      await narrate(second, { focus: 'angles' });
       await zoomIntoFigure(0, screen.next.triangle, nextRoom(screen), { next: nextScreen(screen) });
-      await canvas.popQuestionMarks({ signal: signal() });
+      let marks = null;
+      await narrate(second, { focus: 'angles', cues: [{ phrase: 'angles', run: () => { marks = canvas.popQuestionMarks({ signal: signal() }); } }] });
+      marks ??= canvas.popQuestionMarks({ signal: signal() });
+      await withSignal(marks, signal());
       await settle('');
     },
 
     async measureAngles(screen) {
       setState('DEMONSTRATING');
-      await narrate(screen.narration, { focus: screen.focus });
-      for (const i of CORNER_ORDER) {
-        await canvas.measureAngle(i, { signal: signal() });
-        await pause(450);
-      }
+      // The protractor comes on "measure", while the line is still said.
+      let measuring = Promise.resolve();
+      const run = async () => {
+        for (const i of CORNER_ORDER) {
+          await canvas.measureAngle(i, { signal: signal() });
+          await pause(200);
+        }
+      };
+      let started = false;
+      await narrate(screen.narration, { focus: screen.focus, cues: [{ phrase: 'measure', run: () => { started = true; measuring = run(); } }] });
+      if (!started) measuring = run();                       // a line without that word still measures
+      await withSignal(measuring, signal());
       canvas.setVisible({ questionMarks: false });
       await settle(screen.narration);
     },
@@ -695,7 +739,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       options.markCorrect(question.correct);
       if (outcome.assisted) audio.play('snapEqual');
       else cheerOn(optionEl(options, question.correct));
-      await pause(700);                                   // the green pill and its confetti are seen before the voice
+      await pause(300);                                   // the green pill and its confetti are seen before the voice
       await say(question.right ?? LEARNING_COPY.feedback.correct, 'correct');
       await reinforce(question.reinforce);
       await settle('');
@@ -739,7 +783,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     async drag(screen) {
       for (const line of lines(screen.narration)) {
         await narrate(line);
-        await pause(420);
+        await pause(200);
       }
       if (screen.instruction) await narrate(screen.instruction);
       const outcome = await dragTask(screen);
@@ -752,7 +796,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (outcome.assisted) {
         // The worked answer: the hand still holds the corner it moved while the why is said; the parts that make
         // it work light up on their words (the equal lengths, the 90° / obtuse corner). Named, never praised.
-        audio.play('snapEqual');
+        if (screen.goal === 'isosceles' || screen.goal === 'equilateral') audio.play('snapEqual');
         const explain = lines(screen.assisted?.explain ?? []);
         if (explain.length) {
           // On the voice's words: "this vertex" sparkles the corner; "same length" / "square corner" / "wider"
@@ -779,7 +823,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         cheerAt(canvas.vertexView(outcome.index ?? 0), { big: checkpoint });
         if (checkpoint) checkpointCheer();
         await Promise.all([showGoal(screen.goal), makeRoomUnder()]);
-        if (success.praise) { audio.play('chime'); live.praise = createPraise({ overlayEl: board.overlayEl, text: success.praise, at: underTriangle() }); }
+        if (success.praise) audio.play('chime');           // no praise tag (user: "remove great job tag"): the confetti and chime cheer
         line = success.narration;
         await narrate(line, { tone: 'correct', cues: success.badge ? [{ phrase: success.name ?? success.badge.toLowerCase(), run: () => { live.badge ??= nameTag(success.badge, success.tone); } }] : null });
         if (success.badge) live.badge ??= nameTag(success.badge, success.tone);
@@ -793,7 +837,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       setState('DEMONSTRATING');
       const bySides = screen.by === 'sides';
       const items = rowItems(screen.figures.map((f) => f.spec), bySides ? { labels: 'sides', ticks: true, below: 70 } : { labels: 'angles', arcs: true, below: 70 });
-      await canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 120 });
+      const drawing = canvas.showFigures(items, { draw: true, signal: signal(), gapMs: 120, speed: 2 });
       const tags = [];
       // The plates go in one line, under the lowest of the figures (their bases are level; a length under a base or an
       // angle in a corner sets how far under).
@@ -803,7 +847,9 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         audio.play('stamp');                                  // the drawn shapes stay put: only the name tag pops
         tags[k] = createBadge({ overlayEl: board.overlayEl, text: f.name, tone: f.tone, at: { left: Math.round(items[k].cx), top: Math.round(items.bottom + 18), center: true } });
       };
+      // Drawn while the line is said (not in silence before it); each is named on its word.
       await narrate(screen.narration, { cues: screen.figures.map((f, k) => ({ phrase: f.cue, run: () => nameFigure(k) })) });
+      await withSignal(drawing, signal());
       screen.figures.forEach((_, k) => nameFigure(k));
       await settle(screen.narration);
     },
@@ -812,13 +858,14 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
      *  is spoken to; help after three misses on a card. */
     async sort(screen) {
       setState('DEMONSTRATING');
+      const cards = dealShuffled(screen.cards);
       const misses = new Map();
       let failures = 0;
       let busy = false;
       let resolveDone;
       const done = new Promise((resolve) => { resolveDone = resolve; });
       const sorter = createSortBoard({
-        overlayEl: board.overlayEl, cards: screen.cards, bins: screen.bins, audio,
+        overlayEl: board.overlayEl, cards, bins: screen.bins, audio,
         onDrop: (cardId, binId) => {
           const card = screen.cards.find((c) => c.id === cardId);
           const ok = card?.answer === binId;
@@ -890,7 +937,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       const assisted = results[screen.id]?.assisted ?? false;
       setFeedback(assisted ? 'assisted' : 'correct');
       record(screen, { correct: true });
-      await pause(450);
+      await pause(250);
       if (assisted) audio.play('correct');
       else checkpointCheer();
       await narrate(screen.success, { tone: 'correct' });
@@ -903,7 +950,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       let resolveChecked;
       let checked = new Promise((resolve) => { resolveChecked = resolve; });
       // The cards pop in first, then the question is asked over them (as the answer screens), then they can be picked.
-      const grid = createMultiGrid({ overlayEl: board.overlayEl, cards: screen.cards, audio, onChange: (selection) => check.setEnabled(selection.size > 0) });
+      const grid = createMultiGrid({ overlayEl: board.overlayEl, cards: dealShuffled(screen.cards), audio, onChange: (selection) => check.setEnabled(selection.size > 0) });
       grid.setEnabled(false);
       const check = createPillButton({ overlayEl: board.overlayEl, text: LEARNING_COPY.check, tone: 'check', at: { center: true, top: FOOT }, enabled: false, onPress: () => { audio.play('uiTap'); resolveChecked(); } });
       live.grid = grid;
@@ -938,7 +985,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
           await say(LEARNING_COPY.feedback.assist, 'assist');
           grid.selectOnly(screen.correct);
           audio.play('snapEqual');
-          await pause(700);
+          await pause(400);
           break;
         }
         await say(screen.wrong, 'retry');
@@ -982,22 +1029,15 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       let assisted = false;
       for (const [q, question] of questions.entries()) {
         const angleStep = (screen.step === 'angles') || Boolean(question.reveal);
-        if (q > 0 && screen.layout === 'classic') {
-          // The first answer is kept: the shape eases smaller, then its plate glides up over the answers' lane.
-          await canvas.moveCamera(cameraFor(ROOM.classicDock), { duration: 950, signal: signal() });
-          await dock.moveTo({ left: Math.round(viewBox().cx), top: PLATE_TOP }, { row: true, ms: 620 });
-        }
         if (angleStep) await revealAngles();
-        let at = { left: COLUMN.left, top: COLUMN.top + dock.tags.length * 84 + (dock.tags.length ? 30 : 0) };
-        let layout = 'column';
-        if (screen.layout === 'classic') {
-          // The answers' lane at the foot; the plates' row (if any) over it.
-          at = { top: ANSWER_TOP };
-          layout = 'row';
-        }
+        const split = screen.layout === 'split';
+        const column = question.options.length * OPTION_HEIGHT + (question.options.length - 1) * OPTION_GAP;
+        const at = split
+          ? { left: SPLIT.answersLeft, top: Math.round(SPLIT.middle - column / 2) }
+          : { left: COLUMN.left, top: COLUMN.top + dock.tags.length * 84 + (dock.tags.length ? 30 : 0) };
         const options = createOptions({
           overlayEl: board.overlayEl, prompt: question.prompt, options: question.options, audio,
-          at, layout,
+          at, layout: 'column',
           onSelect: (option) => live.resolveAnswer?.(option),
         });
         options.setEnabled(false);
@@ -1014,10 +1054,17 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         options.markCorrect(question.correct);
         if (outcome.assisted) audio.play('snapEqual');
         else cheerOn(optionEl(options, question.correct));
-        await pause(700);
+        await pause(300);
         const tone = tags[q]?.tone ?? TAG_TONE[question.correct];
-        const tag = await options.keepAsTag(question.correct, { tone });
-        if (tag) { await dock.adopt(tag); audio.play('stamp'); }
+        const from = optionEl(options, question.correct)?.getBoundingClientRect();
+        const tag = await options.keepAsTag(question.correct, { tone, slide: !split });
+        if (tag && split) {
+          // The right answer jumps across onto the lane under the shape: a hop, a squash on landing, a stamp.
+          audio.play('whoosh');
+          await dock.adopt(tag, { from, jump: true });
+          audio.play('stamp');
+          if (!reduced()) burstOn(board.overlayEl, tag, { count: 14, spread: 120 });
+        } else if (tag) { await dock.adopt(tag); audio.play('stamp'); }
         options.element.remove();
         await say(question.right ?? LEARNING_COPY.feedback.correct, 'correct');
         await reinforce(question.reinforce);
@@ -1121,7 +1168,6 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (assisted) audio.play('correct');
       else {
         checkpointCheer();
-        if (screen.success.praise) live.praise = createPraise({ overlayEl: board.overlayEl, text: screen.success.praise, at: { left: VIEW.width / 2, top: ANSWER_TOP + 20, center: true } });   // in the tags' lane, empty now (not between the boards)
       }
       await narrate(screen.success.narration, { tone: 'correct' });
       await settle(screen.success.narration);
@@ -1183,7 +1229,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
         audio.play('pop');
         audio.play('chime', { pitch: 2 ** ((2 * i) / 12) });
         burst(board.overlayEl, view.bridge.pointOf(item.tone), { count: 10, spread: 80 });
-        await pause(560);
+        await pause(350);
       }
       view.bridge.focus(null);
       view.recap.unlight();
@@ -1227,7 +1273,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       if (again) await withSignal(board.narrate(line, { cues, focus: item.name }).finished, sig);
       else await narrate(line, { cues, focus: item.name });
       await withSignal(explaining, sig);
-      await pause(again ? 700 : 550);
+      await pause(again ? 450 : 350);
       audio.play('whoosh');
       await withSignal(card.jump(view.bridge.panel(item.tone).points), sig);
       // Set in its place: a stamp, the kind lights on the plan, a pop of confetti there.
@@ -1264,22 +1310,15 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
     }
   }
 
-  /** The tags of L19 → L22: kept across the screens; a debug jump into the middle makes the ones already answered. */
-  /** The classic layout's row of kept answers: centred under the shape, clear of its lengths. */
-  /** A one-question screen keeps its answer where it was picked (the answers' lane); with a second question to come
-   * (or asked) the plates take the row over the lane. */
-  function classicDockTop(screen) {
-    return roomOf(screen) === ROOM.classicDock ? PLATE_TOP : ANSWER_TOP;
-  }
+  /** The tags of L19 → L22: kept across the screens; a debug jump into the middle makes the ones already answered.
+   * In the split layout they sit in a row under the shape, where the right answers land. */
   async function ensureDock(screen) {
+    const split = screen.layout === 'split';
     if (!dock) {
-      const classic = screen.layout === 'classic';
-      dock = createTagDock({ overlayEl: board.overlayEl, at: classic ? { left: Math.round(viewBox().cx), top: classicDockTop(screen) } : { left: COLUMN.left, top: COLUMN.top } });
-      if (classic) dock.element.classList.add('ws-dock--row');
-    } else if (screen.layout === 'classic') {
-      // L19's plate rises from the answers' lane to the plates' row as the shape makes room (L20): eased, never a jump.
-      await dock.moveTo({ left: Math.round(viewBox().cx), top: classicDockTop(screen) }, { row: true, ms: dock.tags.length ? 620 : 0 });
+      dock = createTagDock({ overlayEl: board.overlayEl, at: split ? SPLIT.plates : { left: COLUMN.left, top: COLUMN.top } });
+      if (split) dock.element.classList.add('ws-dock--row');
     }
+    dock.element.classList.toggle('ws-dock--split', split);
     live.dock = dock;
     const need = screen.kind === 'dualTags' ? screen.tags : screen.step === 'angles' ? [LEARNING_SCREENS.find((s) => s.id === 'L19').question.correct] : [];
     need.forEach((tag, i) => {
@@ -1296,7 +1335,7 @@ export function createLearningFlow({ board, canvas, audio, fx, gameState, qa = f
       canvas.setVisible({ angleArcs: [...asList(v.angleArcs), i], angleLabels: [...asList(v.angleLabels), i], square: true });
       canvas.pulseAngle(i);
       audio.play('bloop');
-      await pause(650);
+      await pause(400);
     }
   }
   const asList = (value) => (value === true ? [0, 1, 2] : Array.isArray(value) ? value : []);

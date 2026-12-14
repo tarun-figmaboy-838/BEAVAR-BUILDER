@@ -1,6 +1,7 @@
 import { DEBUG_MODE } from '../config.js';
 import { createSequenceScope, wait, isAbortError } from '../core/motion.js';
 import { createWorkshopBoard, BOARD } from '../learning/workshop-board.js';
+import { holdWidgetImages } from '../learning/workshop-widgets.js';
 import { createTriangleCanvas } from '../learning/triangle-canvas.js';
 import { createLearningFlow } from '../learning/learning-flow.js';
 import { createDebugPanel } from '../learning/debug-panel.js';
@@ -84,7 +85,7 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
       // I05: the last line of the opening, on the sheet (a resumed or review jump goes straight to its screen).
       if (!lessonStart) {
         await board.narrate(LEARNING_COPY.intro[LEARNING_COPY.intro.length - 1]).finished;
-        await wait(500, signal);
+        await wait(200, signal);
       }
       flow = createLearningFlow({ board, canvas, audio, fx, gameState, qa, manual: debug });
       flow.onChange(() => { if (flow?.current) progress?.save({ stage: 'lesson', lesson: flow.current.id }); });
@@ -116,6 +117,7 @@ export function createLearningScreen({ els, audio, voice, camera, triangles, fee
   return {
     /** `lesson`: open on that screen (a saved place). */
     async enter(payload) {
+      holdWidgetImages();
       run(payload?.lesson ?? null);
     },
     async exit() {

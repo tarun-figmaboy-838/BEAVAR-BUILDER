@@ -56,11 +56,11 @@ nothing moves on by itself; Back replays the previous screen from its start (js/
 | R02 | recall | acute-angled, right-angled, obtuse-angled side by side |
 | CFU03 | multi | which are acute-angled? values inside the corners, thin lines; CHECK; CONTINUE |
 | CFU04 | drag | "Drag any vertex to make this a right-angled triangle." |
-| L19 | classify | classic layout: a fresh triangle centred, answers under it; by its sides; the chosen answer stays as a tag |
-| L20 | classify | its angles appear; by its angles; the tags sit in a row under the triangle |
+| L19 | classify | split layout: a fresh triangle big on the left, answers stacked on the right; by its sides; the right answer jumps onto the lane under the triangle as its tag |
+| L20 | classify | its angles appear; by its angles; the right answer jumps in beside the first tag, under the triangle |
 | L21 | dualTags | the two tags move under the triangle: "both isosceles and right-angled" |
 | L22 | dualTags | "classified by both its sides and its angles" |
-| CFU05 | classify | classic layout; sides, then angles, two tags |
+| CFU05 | classify | split layout; sides, then angles, two tags jump under the triangle |
 | CFU06 | label | two triangles, four tags, one by sides and one by angles on each |
 | RECAP | recap | the six kinds one by one, each built into the bridge plan above the cards |
 | SUMMARY | handoff | the recap's bridge plan grows to full size, every kind lights, then "Build the bridge" |
@@ -107,13 +107,14 @@ learning-flow.js) that leaves exactly the lane its screen needs:
 - drag: the sheet down to the foot while the corner is dragged; once solved, the shape eases up (700 ms) into
   `center`, leaving the lane under it for its praise / name (the screen after frames it the same way: no move).
 - center / stack: the shape over one lane for its name tag or answers.
-- classic (L19, CFU05) and classicDock (L20): answers always in the lane at the foot (`ANSWER_TOP`, the same
-  on every question screen); kept answers in the plates' row over it (`PLATE_TOP`). L19's plate stays where it
-  was picked; on L20 the shape shrinks, then the plate glides up to its row.
+- split (L19, L20, CFU05): the shape big on the left, the answers stacked on the right, level with its middle
+  (`SPLIT`); the right answer hops in an arc (`jumpFrom` in workshop-widgets.js) onto the lane under the shape,
+  squashes as it lands and stamps; a second tag lands beside the first, which makes room, eased.
 - rows (L03, R01, R02, T01): three figures at one scale (their lengths compare), every base on one line, as
   big as the sheet's width or height allows (`fitRow` in triangle-figure.js fits what each figure really draws,
   values included); the plates in one line under them.
-- boards (sort, multi-select, label, recap): sized to the sheet in workshop-widgets.js.
+- boards (sort, multi-select, label, recap): sized to the sheet in workshop-widgets.js. Their picture cards are
+  cream drafting cards with a brass rim and dark ink (CSS only), so they stand off the blue sheet.
 
 The camera frames the shape's real ink (`inkBox` in learning-flow.js): its corner dots and its lengths where
 they really sit, not a uniform margin, so there is no empty band over a top corner. Left and right stay equal

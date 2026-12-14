@@ -69,33 +69,57 @@ def voiced_regions(env):
     return [(a * FRAME_MS, b * FRAME_MS) for a, b in merged if (b - a) * FRAME_MS >= MIN_VOICED_MS]
 
 
-def word_times(text, regions):
-    words = text.split()
-    weights = []
-    for word in words:
-        weight = syllables(word)
-        weights.append(weight)
-    total_weight = sum(weights)
-    spoken = sum(b - a for a, b in regions)
-    # Map a position along the spoken (voiced) time to a clock time.
+def lay(weights, regions, start, end):
+    """Lays words (by syllable weight) along the voiced time between start and end ms."""
+    runs = [(max(a, start), min(b, end)) for a, b in regions if b > start and a < end] or [(start, end)]
+    spoken = sum(b - a for a, b in runs) or 1
     def clock(position):
-        for a, b in regions:
+        for a, b in runs:
             if position <= b - a:
                 return a + position
             position -= b - a
-        return regions[-1][1]
-    times, acc = [], 0.0
-    for i, weight in enumerate(weights):
-        start = clock(spoken * acc / total_weight)
-        # A word after a comma or full stop starts at the next voiced region, never inside the pause.
-        if i and re.search(r"[,.!?]$", words[i - 1]):
-            later = [a for a, _ in regions if a >= start - 20]
-            start = later[0] if later else start
-        if times:
-            start = max(start, times[-1] + 90)      # always forward, at least a short beat apart
-        times.append(int(round(start)))
+        return runs[-1][1]
+    total, acc, times = sum(weights), 0.0, []
+    for weight in weights:
+        times.append(clock(spoken * acc / total))
         acc += weight
     return times
+
+
+def word_times(text, regions):
+    words = text.split()
+    weights = [syllables(word) for word in words]
+    # 1. Where each sentence or clause starts: a word after a comma or full stop opens a run of speech that
+    #    follows a real pause (250 ms or more), never inside the pause. Of the pauses near the even estimate,
+    #    a full stop takes the longest, a comma the nearest. (Always taking the next run skipped ahead past
+    #    speech when the estimate was already inside a later run, and bunched the rest of the line at the end.)
+    even = lay(weights, regions, regions[0][0], regions[-1][1])
+    starts, last = {0: regions[0][0]}, regions[0][0]
+    for i in range(1, len(words)):
+        if not re.search(r"[,.!?]$", words[i - 1]):
+            continue
+        estimate = even[i]
+        near = [(a, a - regions[k - 1][1]) for k, (a, _) in enumerate(regions)
+                if k and a >= last + 90 * i and a - regions[k - 1][1] >= 250 and estimate - 700 <= a <= estimate + 1500]
+        if near:
+            if re.search(r"[.!?]$", words[i - 1]):
+                at = max(near, key=lambda c: (c[1], -abs(c[0] - estimate)))[0]
+            else:
+                at = min(near, key=lambda c: abs(c[0] - estimate))[0]
+        else:
+            at = max(estimate, last + 90)
+        starts[i] = last = at
+    # 2. Each clause's words are laid along its own spoken time, so a snap never bunches the words after it.
+    keys = sorted(starts)
+    times = []
+    for n, first in enumerate(keys):
+        stop = keys[n + 1] if n + 1 < len(keys) else len(words)
+        end = starts[keys[n + 1]] if n + 1 < len(keys) else regions[-1][1]
+        times += lay(weights[first:stop], regions, starts[first], end)
+    out = []
+    for t in times:
+        out.append(int(round(max(t, out[-1] + 90) if out else t)))   # always forward, a short beat apart
+    return out
 
 
 def main():

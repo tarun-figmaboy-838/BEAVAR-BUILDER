@@ -7,6 +7,7 @@
  */
 import { buildTriangleFigure, CARD_ARC_RADIUS } from './triangle-figure.js';
 import { svgEl } from './triangle-draw.js';
+import { createDraftingPen } from './drafting-pen.js';
 import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
 /**
@@ -14,8 +15,23 @@ import { playClassAnimation, prefersReducedMotion } from '../core/motion.js';
  * play: a pill, card or tray never shows up without its art, and the red / green answer pills are ready before the
  * first tap (they blinked blank while they loaded).
  */
-export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'card-frame-navy', 'sort-bin-orange', 'tape-case']
+export const WIDGET_IMAGES = ['btn-uiPrimary', 'btn-uiNav', 'btn-uiSuccess', 'btn-uiDanger', 'sort-bin-orange-v2', 'tape-case']
   .map((name) => `assets/images/workshop/${name}.webp`);
+/**
+ * The same pictures, held in memory, decoded, for as long as the lesson is open. A preloaded picture nobody holds can
+ * be dropped from the memory cache: the first tap then showed the green / red pill blank for a few frames while the
+ * browser read it back (filmed at L19 on a resumed lesson).
+ */
+const held = [];
+export function holdWidgetImages() {
+  if (held.length || typeof Image === 'undefined') return;
+  for (const src of WIDGET_IMAGES) {
+    const image = new Image();
+    image.src = src;
+    image.decode?.().catch(() => {});
+    held.push(image);
+  }
+}
 
 const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduced = () => prefersReducedMotion();
@@ -63,7 +79,43 @@ function flipFrom(el, before, ms = 620) {
   return anim.finished.catch(() => {});
 }
 
+/**
+ * Moves `el` from `before` (a client rect) to where it is now in a hop: up in an arc and down, eased along the
+ * way, growing a little in the air and shrinking from the button's size to its own; then a squash as it lands.
+ * Transform only.
+ */
+async function jumpFrom(el, before, ms = 720) {
+  if (reduced() || !el.animate || !before) return;
+  const after = el.getBoundingClientRect();
+  const host = el.offsetParent ?? el.parentElement;
+  const k = host ? host.getBoundingClientRect().width / (host.offsetWidth || 1) || 1 : 1;
+  const dx = (before.left + before.width / 2 - (after.left + after.width / 2)) / k;
+  const dy = (before.top + before.height / 2 - (after.top + after.height / 2)) / k;
+  const s0 = Math.min(1.5, Math.max(0.7, before.width / (after.width || 1)));
+  const lift = Math.max(140, Math.abs(dx) * 0.28);
+  const turn = dx > 0 ? 8 : -8;
+  const frames = [];
+  for (let i = 0; i <= 16; i += 1) {
+    const t = i / 16;
+    const arc = 4 * t * (1 - t);
+    const scale = (s0 + (1 - s0) * t) * (1 + 0.1 * arc);
+    frames.push({ offset: t, transform: `translate(${(dx * (1 - t)).toFixed(1)}px, ${(dy * (1 - t) - lift * arc).toFixed(1)}px) rotate(${(turn * arc).toFixed(2)}deg) scale(${scale.toFixed(3)})` });
+  }
+  el.classList.add('is-jumping');
+  await el.animate(frames, { duration: ms, easing: 'cubic-bezier(0.4, 0, 0.3, 1)' }).finished.catch(() => {});
+  await el.animate([
+    { transform: 'scale(1.18, 0.82)', transformOrigin: '50% 100%' },
+    { transform: 'scale(0.94, 1.07)', transformOrigin: '50% 100%' },
+    { transform: 'none', transformOrigin: '50% 100%' },
+  ], { duration: 300, easing: 'ease-out' }).finished.catch(() => {});
+  el.classList.remove('is-jumping');
+}
+
 /* ---------- Buttons ---------- */
+
+/** The green and red pills, in an answer from the start and hidden (styles/learning.css .ws-pill): a right or wrong
+ * pick only shows one, so no picture is swapped at the tap (a swapped picture showed blank for a frame). */
+const STATE_PILLS = '<span class="ws-pill ws-pill--good" aria-hidden="true"></span><span class="ws-pill ws-pill--bad" aria-hidden="true"></span>';
 
 /** A drafting-room button: CHECK (navy), CONTINUE and the final call to action (amber). */
 export function createPillButton({ overlayEl, text, tone = 'check', at = {}, onPress, enabled = true }) {
@@ -99,17 +151,6 @@ export function createBadge({ overlayEl, text, tone, at }) {
   return { element: badge, remove: () => leave(badge), pulse: () => playClassAnimation(badge, 'is-pulse', 700) };
 }
 
-/** "Great job!" / "Amazing work!": the praise for an answer the learner found on their own. */
-export function createPraise({ overlayEl, text, at }) {
-  const chip = element('div', 'ws-praise', escapeHtml(text));   // words only: no tick icon
-  const { center = false, ...where } = at ?? {};
-  place(chip, where);
-  if (center) chip.classList.add('ws-praise--centred');
-  overlayEl.appendChild(chip);
-  enter(chip, 'is-entering', 560);
-  return { element: chip, remove: () => leave(chip) };
-}
-
 /* ---------- Answers: a row under the shape, or a column beside it ---------- */
 
 /**
@@ -125,7 +166,7 @@ export function createOptions({ overlayEl, prompt, options, audio, onSelect, at 
   if (layout === 'row' && at.left === undefined) root.classList.add('ws-options--centred');
   let enabled = true;
   const buttons = options.map((option, index) => {
-    const button = element('button', `ws-option ws-interactive${option.length > 14 ? ' ws-option--long' : ''}`, `<span class="ws-option__text">${escapeHtml(option)}</span>`);
+    const button = element('button', `ws-option ws-interactive${option.length > 14 ? ' ws-option--long' : ''}`, `${STATE_PILLS}<span class="ws-option__text">${escapeHtml(option)}</span>`);
     button.type = 'button';
     button.dataset.option = option;
     button.setAttribute('role', 'radio');
@@ -169,8 +210,9 @@ export function createOptions({ overlayEl, prompt, options, audio, onSelect, at 
       buttons.forEach((b) => { b.disabled = true; });
       return button;
     },
-    /** The right answer stays as a tag; the other options leave and it slides to where they were. */
-    async keepAsTag(option, { tone } = {}) {
+    /** The right answer stays as a tag; the other options leave and it slides to where they were (with `slide`
+     * false it stays put, for a dock to take it from where the button was). */
+    async keepAsTag(option, { tone, slide = true } = {}) {
       const button = find(option);
       if (!button) return null;
       const others = buttons.filter((b) => b !== button);
@@ -180,7 +222,7 @@ export function createOptions({ overlayEl, prompt, options, audio, onSelect, at 
       tag.dataset.option = option;
       button.replaceWith(tag);
       root.classList.add('is-settled');
-      await flipFrom(tag, before, 420);
+      if (slide) await flipFrom(tag, before, 420);
       return tag;
     },
     remove: () => leave(root),
@@ -195,11 +237,16 @@ export function createTagDock({ overlayEl, at = {} }) {
   return {
     element: dock,
     get tags() { return [...dock.querySelectorAll('.ws-tag')]; },
-    /** Takes a tag in (from wherever it is now, smoothly). */
-    async adopt(tag) {
-      const before = tag.getBoundingClientRect();
+    /** Takes a tag in (from wherever it is now, smoothly; with `jump`, in a hop from `from`). The tags already
+     * in a centred row make room for it, eased. */
+    async adopt(tag, { from, jump = false } = {}) {
+      const before = from ?? tag.getBoundingClientRect();
+      const kept = [...dock.children];
+      const was = kept.map((t) => t.getBoundingClientRect());
       dock.appendChild(tag);
-      await flipFrom(tag, before, 520);
+      const room = Promise.all(kept.map((t, i) => flipFrom(t, was[i], 420)));
+      await (jump ? jumpFrom(tag, before) : flipFrom(tag, before, 520));
+      await room;
       return tag;
     },
     /** A tag made directly (a debug jump into the middle of the sequence). */
@@ -724,7 +771,7 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
   // The tags are mixed so neither the order nor the position gives a pairing away.
   const order = [tags[2], tags[0], tags[3], tags[1]].filter(Boolean);
   const tagEls = order.map((tag, index) => {
-    const node = element('button', 'ws-tag ws-tag--loose ws-interactive', escapeHtml(tag.text));
+    const node = element('button', 'ws-tag ws-tag--loose ws-interactive', `${STATE_PILLS}${escapeHtml(tag.text)}`);
     node.type = 'button';
     node.dataset.tag = tag.id;
     node.style.setProperty('--i', String(index));
@@ -771,6 +818,7 @@ export function createLabelBoard({ overlayEl, shapes, tags, audio, onPlace, onCo
     const before = node.getBoundingClientRect();
     node.style.translate = '';
     node.classList.remove('is-selected', 'is-dragging', 'ws-tag--loose');
+    node.querySelectorAll('.ws-pill').forEach((pill) => pill.remove());       // a name plate now, not an answer
     node.classList.add('is-placed', `ws-tag--${tagId}`);
     node.disabled = true;
     slot.appendChild(node);
@@ -970,6 +1018,42 @@ export function createBridgeDrawing({ overlayEl }) {
 
   const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
   const setNode = (name) => nodeEls[name].classList.add('is-set');
+  // The pencil follows the newest stroke's growing end (strokes overlap a little, so it glides from one to the next
+  // rather than jumping), and lifts off a moment after the last one.
+  const banner = () => svg.closest('.workshop')?.querySelector('.ws-narration:not([hidden])')?.getBoundingClientRect() ?? null;
+  const pen = createDraftingPen(svg, { reduced, avoid: banner });
+  const follow = { piece: null, at: null, raf: 0, last: 0, liftTimer: 0 };
+  function tipOf(p) {
+    const left = parseFloat(getComputedStyle(p.line).strokeDashoffset) || 0;
+    const t = Math.min(1, Math.max(0, 1 - left / p.length));
+    const [a, b] = p.ends.map(V);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  }
+  function followFrame(now) {
+    const target = tipOf(follow.piece);
+    const k = Math.min(1, (now - follow.last) / 45);
+    follow.last = now;
+    follow.at = follow.at ? follow.at.map((v, i) => v + (target[i] - v) * k) : target;
+    pen.moveTo(follow.at[0], follow.at[1], 1 / view.s);
+    follow.raf = requestAnimationFrame(followFrame);
+  }
+  function penOnto(p) {
+    clearTimeout(follow.liftTimer);
+    follow.piece = p;
+    if (!follow.raf) {
+      follow.last = performance.now();
+      follow.at = null;
+      followFrame(follow.last);
+      pen.show();
+    }
+  }
+  function penOff() {
+    clearTimeout(follow.liftTimer);
+    follow.liftTimer = setTimeout(() => {
+      pen.hide();
+      setTimeout(() => { if (!svg.querySelector('.ws-pen.is-on')) { cancelAnimationFrame(follow.raf); follow.raf = 0; } }, 260);
+    }, 220);
+  }
   /** Pencils the pieces in, one after another (a piece already drawn is skipped); its joints are set as it starts. */
   async function pencil(list, { audio, ms }) {
     const todo = list.filter((p) => !p.drawn);
@@ -979,10 +1063,12 @@ export function createBridgeDrawing({ overlayEl }) {
       p.ends.forEach(setNode);
       if (reduced()) { p.line.style.strokeDashoffset = '0'; continue; }
       p.line.animate([{ strokeDashoffset: p.length }, { strokeDashoffset: 0 }], { duration: ms * 1.6, easing: 'ease-in-out', fill: 'forwards' });
+      penOnto(p);
       audio?.play('pencil', { seconds: ms / 1000 });
       await wait(ms);
     }
     await wait(todo.length ? ms * 1.6 : 0);
+    if (todo.length) penOff();
     for (const p of todo) { p.line.style.strokeDasharray = ''; p.line.style.strokeDashoffset = ''; p.line.getAnimations?.().forEach((a) => a.cancel()); }
     if ([...pieces.values()].every((p) => p.drawn)) svg.classList.add('is-drawn');
   }
@@ -1004,10 +1090,10 @@ export function createBridgeDrawing({ overlayEl }) {
       for (const id of memberIds) await pencil(piecesOf(...id.split('-')), { audio, ms: perMemberMs });
     },
     /** One kind's own triangles pencilled in (sides another kind already drew are not drawn again). */
-    drawKind: (kind, { audio, ms = 190 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
+    drawKind: (kind, { audio, ms = 140 } = {}) => pencil(panelPieces(groupOf(kind)), { audio, ms }),
     /** A kind's triangle has landed on its panel: that panel's members are in at once, then the kind's other
      *  triangles are pencilled in. */
-    landKind(kind, { audio, ms = 150 } = {}) {
+    landKind(kind, { audio, ms = 110 } = {}) {
       const g = groupOf(kind);
       const [a, b, c] = g.panels[g.explain];
       for (const p of [...piecesOf(a, b), ...piecesOf(b, c), ...piecesOf(c, a)]) {

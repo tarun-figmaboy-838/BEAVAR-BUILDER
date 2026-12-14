@@ -40,8 +40,8 @@ function phraseIndex(text, phrase) {
   return -1;
 }
 
-/** Keep in step with ws-unroll / ws-rollup in styles/learning.css. */
-const OPEN_MS = 1000;                  // the sheet unrolling across the table (ws-unroll, ws-roll; paperUnfold lands at 1 s)
+/** Keep in step with ws-unroll-window / ws-unroll-paper / ws-roll in styles/learning.css. */
+const OPEN_MS = 1000;                  // the sheet unrolling across the table (ws-unroll-*, ws-roll; paperUnfold lands at 1 s)
 const TAPE_MS = 560;                   // the four tapes pressed on, one after another (ws-tape-on)
 
 export function createWorkshopBoard({ hostEl, voice, audio }) {
@@ -50,6 +50,7 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
   root.dataset.state = 'ENTERING';
   root.setAttribute('aria-label', LEARNING_COPY.workshopTitle);
   root.innerHTML = `
+    <div class="workshop__reveal">
     <div class="workshop__card">
       <div class="workshop__paper" aria-hidden="true">${blueprintSheetSvg(BOARD.width, BOARD.height)}<span class="workshop__tape workshop__tape--tl"></span><span class="workshop__tape workshop__tape--tr"></span><span class="workshop__tape workshop__tape--bl"></span><span class="workshop__tape workshop__tape--br"></span></div>
       <div class="ws-narration" role="status" aria-live="polite" hidden>
@@ -59,6 +60,7 @@ export function createWorkshopBoard({ hostEl, voice, audio }) {
         <div class="ws-stage"></div>
         <div class="ws-overlay"></div>
       </div>
+    </div>
     </div>
     <span class="workshop__roll" aria-hidden="true"></span>
 `;

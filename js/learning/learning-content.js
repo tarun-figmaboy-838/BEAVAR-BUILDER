@@ -113,8 +113,8 @@ export const LEARNING_SCREENS = Object.freeze([
   // An inspection board: every triangle is on view at once, in an order that never lines up with the trays.
   { id: 'CFU01', kind: 'sort',
     narration: 'Sort the triangles.',
-    // One deck, swiped card by card into the trays below (scalene | isosceles | equilateral): two cards for each
-    // tray, dealt mixed so the next answer is never the one before it.
+    // One deck, swiped card by card into the trays round it: two cards for each tray, dealt in a fresh random order
+    // every time (learning-flow.js dealShuffled), the next answer never the one before it.
     cards: [
       { id: 'A', spec: { sides: [5, 7, 5] }, answer: 'isosceles' },
       { id: 'B', spec: { sides: [3, 5, 6] }, answer: 'scalene' },
@@ -147,7 +147,7 @@ export const LEARNING_SCREENS = Object.freeze([
     show: { angleArcs: true, angleLabels: true },
     question: {
       prompt: 'What do you notice about the angles?',
-      options: ['All are acute angles', 'One angle is right angle', 'One angle is obtuse angle'],
+      options: ['All are acute angles', 'One angle is a right angle', 'One angle is an obtuse angle'],
       correct: 'All are acute angles',
       reinforce: 'angles',
       right: LEARNING_COPY.feedback.correct,
@@ -206,9 +206,9 @@ export const LEARNING_SCREENS = Object.freeze([
     assisted: { explain: 'I moved this vertex until one corner became a square corner.', narration: 'One 90° angle makes it right-angled.' } },
 
   /* ---- Both ---- */
-  // A fresh triangle on the left, the answers on the right: sides first (angles hidden), then its angles.
-  // The chosen answer stays and the others leave; at L21 the two answers move under the shape as its tags.
-  { id: 'L19', kind: 'classify', triangle: RIGHT_ISOSCELES, fresh: true, layout: 'classic', step: 'sides',
+  // A fresh triangle big on the left, the answers stacked on the right: sides first (angles hidden), then its angles.
+  // The right answer jumps onto the lane under the shape as its tag; at L21 the two tags move under the centred shape.
+  { id: 'L19', kind: 'classify', triangle: RIGHT_ISOSCELES, fresh: true, layout: 'split', step: 'sides',
     show: { sideLabels: true, ticks: true },
     question: {
       prompt: 'What type of triangle is this by its sides?',
@@ -218,7 +218,7 @@ export const LEARNING_SCREENS = Object.freeze([
       right: "That's correct! Two sides are equal.",
       wrong: LEARNING_COPY.feedback.lengths,
     } },
-  { id: 'L20', kind: 'classify', triangle: RIGHT_ISOSCELES, keep: true, layout: 'classic', step: 'angles',
+  { id: 'L20', kind: 'classify', triangle: RIGHT_ISOSCELES, keep: true, layout: 'split', step: 'angles',
     show: { sideLabels: true, ticks: true, angleLabels: true, angleArcs: true, square: true },
     question: {
       prompt: 'What type is this triangle by its angles?',
@@ -240,7 +240,7 @@ export const LEARNING_SCREENS = Object.freeze([
     narration: 'So a triangle can be classified by both its sides and its angles.', focus: 'both its sides and its angles' },
 
   /* ---- Checkpoints on both ---- */
-  { id: 'CFU05', kind: 'classify', triangle: { sides: [4, 7.5, 5.1] }, fresh: true, layout: 'classic', step: 'both',
+  { id: 'CFU05', kind: 'classify', triangle: { sides: [4, 7.5, 5.1] }, fresh: true, layout: 'split', step: 'both',
     show: { sideLabels: true },
     narration: 'Classify the triangle.',
     questions: [
