@@ -335,7 +335,7 @@
 .action-button.is-pressed .action-disc, .action-button.is-ghost-press .action-disc { translate: 0 12px; transition-duration: 50ms; }
 /* The ghost hand (js/gameplay/ghost-hand.js): a see-through hand over the control to use, its finger on the key's
    centre. It takes no input; the key it is on stands over its neighbours while it shows. */
-.is-ghost-target { position: relative; z-index: 6; }
+.is-ghost-target { z-index: 6; }   /* (the keys and the action button are already positioned) */
 .ghost-hand { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; opacity: 0; will-change: transform, opacity; }
 .ghost-hand__svg { position: absolute; left: -36px; top: -7px; width: 92px; height: 108px; overflow: visible; filter: drop-shadow(0 8px 8px rgba(6, 24, 48, 0.4)); }
 .action-button.is-ready .action-disc { animation: button-ready 420ms var(--ease-out) 1; }
