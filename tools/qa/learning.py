@@ -94,7 +94,7 @@ OVERLAP_JS = """
   const isWrapper = (el) => { const r = el.getBoundingClientRect(); return ob && r.width > ob.width * 0.85 && r.height > ob.height * 0.85; };
   const leaves = (el) => (isWrapper(el) ? [...el.children].flatMap(leaves) : [el]);
   card.querySelectorAll('.ws-overlay > *').forEach((el) => {
-    if (el.matches('.ws-bridge, .ws-ghost, .ws-bit, .ws-focus')) return;   // confetti flies over everything; the focus card stands over a blurred sheet
+    if (el.matches('.ws-bridge, .ws-ghost, .ws-bit, .ws-focus, .ws-focus__flyer')) return;   // confetti and a kind's piece fly over everything; the focus card stands over a blurred sheet
     leaves(el).forEach((x) => {
       if (!visible(x) || x.matches('.ws-ghost')) return;
       const b = x.getBoundingClientRect();
