@@ -10,13 +10,14 @@ The source sheets were removed from the working tree to keep the project small; 
 | Option platform | `images/bridge/yard-platform.png` | `Glossy Yellow Hazard Stripe Platform.png` (supplied) |
 | Road deck: the road's top face and a pale concrete slab face, one repeating tile from abutment to abutment | `images/bridge/deck-tile.png` | road face from the supplied deck art; the slab face drawn procedurally (it was a navy girder, which merged with the navy truss) |
 | Piers: three square concrete columns pressed to the slab, under the bottom-chord nodes B1, the centre and B4 | `images/bridge/pier.png` (side face showing, mirrored for the right pier), `pier-front.png` (the middle one, head-on) | drawn procedurally: concrete grain, formwork joints, the deck's shadow, a wet foot |
-| Sparkles, ripples, water glints | `images/fx/*` (the moving water itself is drawn by the GPU (WebGL, with a 2D-canvas fallback): soft highlights on a perspective plane, `js/gameplay/environment.js`) | `ASSET/image copy.png` |
+| Water ripples | `images/fx/ripple-*.png` (the moving water itself is drawn by the GPU (WebGL, with a 2D-canvas fallback): soft highlights on a perspective plane, `js/gameplay/environment.js`) | `ASSET/image copy.png` |
 | Tower crane, jib tiles, trolley, cable, claw states, beacons | `images/crane-kit/*` | `assets/images/crane kit.png` |
 | Claw icons on the PICK / DROP button | `images/crane-kit/claw-open.png`, `claw-closed.png` | `assets/images/crane kit.png` |
 | Cab operator: the lesson's beaver, five 2 × 2 atlases (idle, talk, happy, sad, actions) | `images/characters/operator/beaver-*-atlas.png` | the learning section's operator art (Figma AI), so the lesson and the game show one character |
 | Enlarged angled operator cabin | `images/crane-v2/operator-cabin.png` | Generated with built-in image generation, using the original crane kit as style reference |
-| Joint bolts | `images/crane/bolt.png` | `ASSET/image copy 3.png` |
 | Truss joint plates: navy plates, gold bolts (navy bolts disappeared on the navy steel) | `images/kit/joint-plate.png` | recoloured from the supplied plate |
+| Ending sign: BRIDGE BUILT! on a navy steel girder, in the title logo's style, dropped onto the crane jib | `images/ui/ending-sign-v1.webp` | Figma AI, cut out by its measured outline |
+| Replay button: the title's yellow Play disc without its triangle (the replay arrow is drawn in code) | `images/ui/round-button-v1.webp` | the lesson's `play-button-v3` |
 | Ending cast (side view only, bug sheet C2-12): the car, scooter, cyclist and hedgehog walkers crossing the finished bridge | `images/celebration/*-side.png` | Figma AI 3D cast sheet, cut by its alpha; the car is a 4-frame strip with turning hubcaps |
 | Wildlife: a dog on each quay walkway, a duck family, jumping fish | `images/wildlife/*.png` | a Figma AI sheet cut into frames (`js/gameplay/wildlife.js`) |
 

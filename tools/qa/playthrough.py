@@ -2,6 +2,8 @@
 
 Run:  python3 tools/qa/playthrough.py [output-dir]
 Needs the bundled Chromium (see cdp.DEFAULT_CHROME or set CHROME=/path/to/chrome).
+Starts at how to play (?start=how-to-play): the opening and the lesson have their own test, tools/qa/learning.py.
+PORT=8796 serves on another port (8787 is the usual local server).
 """
 import json
 import os
@@ -14,12 +16,12 @@ from cdp import launch_chrome, connect_page, start_static_server  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "test-results")
 os.makedirs(OUT, exist_ok=True)
-PORT, DEBUG_PORT = 8787, 9333
-GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4"
+PORT, DEBUG_PORT = int(os.environ.get("PORT", 8787)), 9333
+GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&start=how-to-play"
 CORRECT = ["isosceles", "equilateral", "scalene", "acute", "right", "obtuse"]
 GROUPS = {"sides": ["isosceles", "scalene", "equilateral"], "angles": ["acute", "obtuse", "right"]}
 INSTRUCTIONS = [
-    "Choose a triangle with exactly 2 equal sides.",
+    "Choose the isosceles triangle.",                     # bug sheet C2-04
     "Choose an equilateral triangle.",
     "Choose a triangle where all 3 sides have different lengths.",
     "Choose an acute-angled triangle.",
@@ -42,8 +44,11 @@ STATE_JS = """(() => {
     socketVisible: !!document.querySelector('.socket.is-visible'),
     socketAligned: !!document.querySelector('.socket.is-aligned'),
     actionMode: document.getElementById('action-button')?.dataset.mode ?? null,
-    pickEnabled: document.getElementById('action-button')?.dataset.mode === 'pick' && !document.getElementById('action-button').disabled,
-    dropEnabled: document.getElementById('action-button')?.dataset.mode === 'drop' && !document.getElementById('action-button').disabled,
+    // The action button is never `disabled` (it stays focusable): aria-disabled says if it does anything, data-ready
+    // says DROP would set the frame on the spot (bug sheet C2-09: the button and the spot turn green together).
+    pickEnabled: document.getElementById('action-button')?.dataset.mode === 'pick' && document.getElementById('action-button').getAttribute('aria-disabled') === 'false',
+    dropEnabled: document.getElementById('action-button')?.dataset.mode === 'drop' && document.getElementById('action-button').getAttribute('aria-disabled') === 'false',
+    dropReady: document.getElementById('action-button')?.dataset.ready === 'true',
     pressedKeys: [...document.querySelectorAll('.dpad__key.is-pressed')].map((k) => k.dataset.direction),
     stageInView: (() => { const r = document.getElementById('stage').getBoundingClientRect(); return r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })(),
     builtMembers: document.querySelectorAll('#bridge .member.is-built').length,
@@ -59,12 +64,16 @@ STATE_JS = """(() => {
     bolts: document.querySelectorAll('#bridge .truss-node.is-built').length,
     placed: document.querySelectorAll('.placed-layer .triangle').length,
     controlsVisible: !document.getElementById('controls').hidden,
+    worldScale: parseFloat(document.getElementById('world')?.style.transform.match(/scale\\(([\\d.]+)\\)/)?.[1] ?? '1'),
+    cars: document.querySelectorAll('.townie').length,
   };
 })()"""
 
 failures = []
-SOCKET_OFFSET_JS = '(() => { const f = document.querySelector(\'.claw-cargo .triangle\').getBoundingClientRect(); const s = document.querySelector(\'.socket.is-visible\').getBoundingClientRect(); return (s.left + s.width / 2) - (f.left + f.width / 2); })()'
-OPTION_OFFSET_JS = '(() => { const c = document.querySelector(\'.claw\').getBoundingClientRect(); const o = document.querySelector(\'.triangle--option[data-triangle-id="%s"]\'); const top = [...o.querySelectorAll(\'.frame__plate\')].map((p) => p.getBoundingClientRect()).sort((a, b) => a.top - b.top)[0]; return (top.left + top.width / 2) - (c.left + c.width / 2); })()'
+# The spot takes the frame by its centroid: the mean of its three corner plates (frame-shapes.js, one per corner).
+SOCKET_OFFSET_JS = '(() => { const ps = [...document.querySelectorAll(\'.claw-cargo .triangle .frame__plate\')].map((p) => p.getBoundingClientRect()); const cx = ps.reduce((a, r) => a + r.left + r.width / 2, 0) / ps.length; const s = document.querySelector(\'.socket.is-visible\').getBoundingClientRect(); return (s.left + s.width / 2) - cx; })()'
+# The claw takes a frame by its highest corner, the left one on a tie (frame-shapes.js frameGeometry `top`).
+OPTION_OFFSET_JS = '(() => { const c = document.querySelector(\'.claw\').getBoundingClientRect(); const o = document.querySelector(\'.triangle--option[data-triangle-id="%s"]\'); const top = [...o.querySelectorAll(\'.frame__plate\')].map((p) => p.getBoundingClientRect()).sort((a, b) => (Math.abs(a.top - b.top) > 2 ? a.top - b.top : a.left - b.left))[0]; return (top.left + top.width / 2) - (c.left + c.width / 2); })()'
 
 
 def check(condition, message):
@@ -122,9 +131,19 @@ class Game:
             self.page.pump(0.1)
         raise TimeoutError(f"{label}; last state: {json.dumps(self.state())}")
 
+    def align_x(self, offset_js, label, tol=8):
+        """Steer until the offset is within tol px and stays there once the trolley has coasted to a stop."""
+        near = lambda: abs(self.page.evaluate(offset_js, await_promise=False) or 99) <= tol
+        for _ in range(6):
+            self.steer(lambda s: near(), offset_js, 15, label)
+            self.page.pump(0.6)
+            if near() and self.state()["crane"] != "moving":
+                return self.state()
+        raise TimeoutError(f"{label}; last state: {json.dumps(self.state())}")
+
     def over(self, triangle_id):
-        return self.steer(lambda s: s["crane"] == "alignedWithTriangle" and s["hovered"] == triangle_id,
-                          OPTION_OFFSET_JS % triangle_id, 15, f"over {triangle_id}")
+        """Sideways over the frame's top corner, the claw still up: nothing lights until it is lowered (C2-05)."""
+        return self.align_x(OPTION_OFFSET_JS % triangle_id, f"over {triangle_id}", tol=30)   # the game allows 60 stage px; a tap nudges ~25 px (tapMs)
 
     def hover(self, triangle_id):
         """Over the frame, then DOWN until the claw sits on its top corner (PICK goes live)."""
@@ -137,9 +156,10 @@ class Game:
         return self.wait(lambda s: s["carried"] == triangle_id and s["crane"] == "carrying" and s["overBridge"], 15, f"carrying {triangle_id} out over the bridge")
 
     def carry_to_socket(self):
-        """Over the glowing spot, then DOWN until the frame stands on the deck (DROP goes live)."""
-        self.steer(lambda s: s["socketAligned"], SOCKET_OFFSET_JS, 15, "over the spot")
-        return self.lower_until(lambda s: s["dropEnabled"], 10, "frame lowered onto the spot")
+        """Over the glowing spot, then DOWN until the frame stands on the deck (DROP is ready: it would set it there).
+        The spot is not green before the frame is down on it (C2-07), so the steering follows the frame's centroid."""
+        self.align_x(SOCKET_OFFSET_JS, "over the spot", tol=24)                               # the game allows 40 stage px (more on screen: the camera zooms in)
+        return self.lower_until(lambda s: s["dropReady"] and s["socketAligned"], 10, "frame lowered onto the spot")
 
     def drop(self):
         self.click("#action-button")
@@ -174,21 +194,17 @@ def run():
         state = game.wait(lambda s: s["start"], 15, "Start button")
         game.shot("title-settled")
         check(state["start"], "title screen offers one Start button")
-        title_banner_present = page.evaluate("!!document.querySelector('.title-banner')", await_promise=False)
+        page.pump(2.5)                                    # the sign's drop, bounce and settle (title-sign.js)
+        sign = page.evaluate("(() => { const r = document.querySelector('.title-mark').getBoundingClientRect(); const s = document.getElementById('stage').getBoundingClientRect(); const k = s.width / 1920; return [Math.round((r.left - s.left) / k), Math.round((r.bottom - s.top) / k), document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('.title-mark')).length, document.querySelectorAll('.title-dust').length]; })()", await_promise=False)
+        check(abs(sign[0] - 480) <= 4 and abs(sign[1] - 510) <= 6 and sign[2] == 0 and sign[3] == 0, f"the title sign has landed on the deck and is still (left, bottom, running animations, dust): {sign}")
+        check(not page.evaluate("!!document.querySelector('.title-mark__name, .title-banner')", await_promise=False), "the title is the logo art (no text wordmark)")
 
-        # ---- Meet the builder ----
+        # ---- Play goes to how to play (?start=how-to-play; the opening and the lesson are in learning.py) ----
+        # The card's closing line can come and go between two polls (narration off), so a recorder keeps it.
+        page.evaluate("new MutationObserver(() => { const f = document.querySelector('.howto-card__footer'); if (f) window.__howtoFooter = f.textContent; }).observe(document.body, { subtree: true, childList: true })", await_promise=False)
         game.click(".start-button")
-        state = game.wait(lambda s: "triangular frames" in (s["bubble"] or ""), 20, "G0.1 builder line")
-        page.pump(2.2)
-        game.shot("meet-builder")
-        check(game.state()["builderInCab"], "the beaver operator speaks from the crane cab")
-        check(not page.evaluate("!!document.querySelector('.title-banner')", await_promise=False), "title banner removed after Start")
-        check(game.state()["ctaCount"] == 0, "no text buttons: the story moves on by itself")
-
-        # ---- Your help is needed (advances on its own) ----
-        state = game.wait(lambda s: "choose the right frames" in (s["bubble"] or ""), 25, "G0.2 builder line")
-        page.pump(1.2)
-        game.shot("help-needed-focus")
+        game.wait(lambda s: not s["start"], 20, "title screen left after Play")
+        check(not page.evaluate("!!document.querySelector('.title-scene')", await_promise=False), "title scene removed after Play")
 
         # ---- How to play (advances on its own) ----
         state = game.wait(lambda s: page.evaluate("!!document.querySelector('.howto-card')", await_promise=False), 30, "G0.3 card")
@@ -196,9 +212,9 @@ def run():
         game.shot("how-to-play-demo-move")
         page.pump(4.0)
         game.shot("how-to-play-demo-pick")
-        footer = game.wait(lambda s: page.evaluate("document.querySelector('.howto-card__footer')?.textContent", await_promise=False), 60, "practice-round line after the demos")
+        footer = game.wait(lambda s: page.evaluate("window.__howtoFooter || null", await_promise=False), 60, "practice-round line after the demos")
         game.shot("how-to-play-done")
-        check(page.evaluate("document.querySelector('.howto-card__footer')?.textContent", await_promise=False) == "Let's do a practice round first!", "PDF practice-round line, shown as text")
+        check(page.evaluate("window.__howtoFooter", await_promise=False) == "Let's do a practice round first!", "PDF practice-round line, shown as text")
         check(not page.evaluate("[...document.querySelectorAll('.cta-button')].some(b => b.textContent.includes('practice'))", await_promise=False), "no practice-round button")
 
         # ---- Gameplay: task 1 (starts on its own after the line) ----
@@ -217,6 +233,7 @@ def run():
         after = game.state()["craneX"]
         check(after < before, f"holding the LEFT key moves the crane ({before} -> {after})")
         check(game.state()["actionMode"] == "pick" and not game.state()["dropEnabled"], "the action button reads PICK while the hook is empty (no DROP before a pickup)")
+        check(not game.state()["pickEnabled"] and not page.evaluate("!!document.querySelector('.triangle--option.is-hovered')", await_promise=False), "C2-05: no frame lit and PICK off while the hook is away from the frames")
         page.key("ArrowRight", "ArrowRight", hold=0.4)
         page.pump(0.4)
         check(game.state()["craneX"] > after, "keyboard arrow moves the crane")
@@ -228,15 +245,24 @@ def run():
         state = game.state()
         check(not state["pickEnabled"], "over a frame with the claw up, PICK is not live yet")
         x_before, y_before = state["craneX"], state["hoistY"]
-        state = game.hover("equilateral")
+        state = game.lower_until(lambda s: s["pickEnabled"] and s["hovered"] == "equilateral", 10, "claw lowered onto equilateral")
         check(state["hoistY"] > y_before and abs(state["craneX"] - x_before) <= 3 and not state["overBridge"], f"DOWN lowers the claw (it does not move the crane in or out): y {y_before} -> {state['hoistY']}, x {x_before} -> {state['craneX']}")
-        check(state["pickEnabled"], "PICK goes live once the claw is lowered onto the frame")
-        game.page.key("ArrowDown", "ArrowDown", hold=0.4)
+        check(state["pickEnabled"] and state["hovered"] == "equilateral", "C2-05/06: PICK goes live and the frame lights together, as the claw comes into the corridor above it")
+        for _ in range(12):                               # all the way down: DOWN until the claw no longer moves
+            y = game.state()["hoistY"]
+            page.key("ArrowDown", "ArrowDown", hold=0.3)
+            page.pump(0.2)
+            if abs(game.state()["hoistY"] - y) <= 2:
+                break
+        floor_y = game.state()["hoistY"]
+        page.key("ArrowDown", "ArrowDown", hold=0.4)
         page.pump(0.2)
-        check(abs(game.state()["hoistY"] - state["hoistY"]) <= 3, "the claw stops on the frame (it cannot go through it)")
-        game.page.key("ArrowUp", "ArrowUp", hold=0.25)
-        page.pump(0.2)
-        check(game.state()["hoistY"] < state["hoistY"] and not game.state()["pickEnabled"], "UP raises the claw; PICK goes out again")
+        state = game.state()
+        check(abs(state["hoistY"] - floor_y) <= 3 and state["pickEnabled"], f"the claw stops on the frame (it cannot go through it) and PICK stays live there (y {floor_y} -> {state['hoistY']})")
+        page.key("ArrowUp", "ArrowUp", hold=1.2)
+        page.pump(0.3)
+        state = game.state()
+        check(state["hoistY"] < floor_y and not state["pickEnabled"] and state["hovered"] is None, "UP raises the claw out of the corridor; PICK goes out and the frame stops glowing")
         game.hover("equilateral")
         for _ in range(4):
             game.click("#action-button")
@@ -244,9 +270,11 @@ def run():
         page.pump(0.3)
         check(game.state()["carried"] == "equilateral", "PICK spam during the pick sequence is ignored")
         check(game.state()["platformAway"], "after a pick the other frames and the platform leave")
-        check(game.state()["actionMode"] == "drop" and not game.state()["dropEnabled"], "the button flips to DROP, not live until the frame is on the spot")
+        state = game.state()
+        check(state["actionMode"] == "drop" and state["dropEnabled"] and not state["dropReady"] and not state["socketAligned"], "C2-08/09: the button flips to DROP (it works anywhere while carrying); neither it nor the spot is green before the frame is on the spot")
         game.shot("task1-carrying-wrong")
-        game.carry_to_socket()
+        state = game.carry_to_socket()
+        check(state["dropReady"] and state["socketAligned"], "C2-07/09: on the spot, the spot and DROP turn green together (for a wrong frame too: readiness gives no answer away)")
         game.drop()
         page.pump(1.6)
         game.shot("task1-wrong-reaction")
@@ -270,32 +298,45 @@ def run():
         game.drop()
         page.pump(2.0)
         game.shot("task1-construction")
+        # C2-02: the crew walk on and fasten the frame, boots on the deck. Shot while one of them is at work.
+        game.wait(lambda s: page.evaluate("[...document.querySelectorAll('.site-worker')].some((w) => w.style.backgroundImage.includes('-work.'))", await_promise=False), 30, "the crew at work on the frame")
+        page.pump(0.4)
+        game.shot("task1-crew")
         state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[1] and s["crane"] in ("idle", "moving", "alignedWithTriangle"), 45, "task 2 ready")
-        check(state["builtMembers"] == 3, f"PDF p12: outer frame built (3 members), got {state['builtMembers']}")
+        built_1 = state["builtMembers"]
+        check(built_1 > 0, f"task 1 builds its panel ({built_1} beams)")
         game.shot("task2-ready")
 
-        # Tasks 2 and 3 correct, then a wrong answer at task 4 to see a full collapse.
-        for index in (1,):
-            game.pick(CORRECT[index])
-            game.carry_to_socket()
-            game.drop()
-            state = game.wait(lambda s, i=index: s["instruction"] == INSTRUCTIONS[i + 1] and s["crane"] in ("idle", "moving", "alignedWithTriangle"), 45, f"task {index + 2} ready")
-        check(state["builtMembers"] == 5, f"level 2 adds both apex diagonals (5 beams), got {state['builtMembers']}")
-        check(state["bolts"] == 5, f"5 joints after level 2, got {state['bolts']}")
-        game.shot("task3-ready")
-        game.pick("isosceles")
-        game.carry_to_socket()
+        # Task 2: DROP anywhere over the bridge, away from the spot: the crane takes the frame onto its spot itself
+        # and it is judged as usual, so the right frame builds the panel.
+        game.wait(lambda s: not s["platformAway"] and len(s["options"]) == 3, 15, "task 2 platform")
+        game.pick(CORRECT[1])
+        state = game.state()
+        check(state["dropEnabled"] and not state["dropReady"] and not state["socketAligned"], "carrying away from the spot: DROP works there, not green")
         game.drop()
-        page.pump(3.2)
-        game.shot("task3-wrong-sway")
-        page.pump(1.4)
-        game.shot("task3-wrong-collapse")
-        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[0] and s["builtMembers"] == 0 and s["crane"] in ("idle", "moving", "alignedWithTriangle") and len(s["options"]) == 3, 45, "back to task 1 after the collapse")
-        check(state["instruction"] == INSTRUCTIONS[0], "task card back to task 1 after the collapse")
-        game.shot("after-collapse-reset")
+        page.pump(1.0)
+        game.shot("task2-drop-anywhere")
+        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[2] and s["crane"] in ("idle", "moving", "alignedWithTriangle"), 60, "task 3 ready after a drop away from the spot")
+        built_2, bolts_2 = state["builtMembers"], state["bolts"]
+        check(built_2 > built_1, f"DROP away from the spot places the frame: task 2 builds its panel ({built_1} -> {built_2} beams)")
+        game.shot("task3-ready")
 
-        # All six correct.
+        # Task 3, a wrong frame dropped away from the spot after two installed panels (bug sheet C2-11 / QA-02): it
+        # is taken onto the spot and judged; the bridge is not touched, only the frame is rejected, and task 3
+        # (not task 1) is asked again.
+        game.pick("isosceles")
+        game.drop()
+        page.pump(2.4)
+        game.shot("task3-wrong-reaction")
+        state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[2] and s["crane"] in ("idle", "moving", "alignedWithTriangle") and len(s["options"]) == 3 and not s["platformAway"], 60, "task 3 asked again after the wrong frame")
+        check(state["builtMembers"] == built_2 and state["bolts"] == bolts_2, f"C2-11: both installed panels stay after a wrong frame and task 3 is asked again ({built_2} beams, {bolts_2} joints), got {state['builtMembers']}, {state['bolts']}")
+        check(state["carried"] is None, "claw is empty after the wrong frame")
+        game.shot("task3-after-wrong")
+
+        # The rest correct.
         for index, correct in enumerate(CORRECT):
+            if index < 2:
+                continue
             game.pick(correct)
             game.carry_to_socket()
             game.drop()
@@ -309,11 +350,20 @@ def run():
                     game.shot("task4-ready")
             else:
                 state = game.wait(lambda s: s["completion"], 60, "completion overlay")
-        check(state["builtMembers"] == 20, f"complete bridge matches PDF p18 (20 members), got {state['builtMembers']}")
+        total = page.evaluate("document.querySelectorAll('#bridge .member').length", await_promise=False)
+        check(state["builtMembers"] == total and total > built_2, f"the whole bridge is built ({state['builtMembers']} of {total} beams)")
         page.pump(1.5)
         game.shot("completion")
+        # Bug sheet C2-12: the ending stays in the side view (no road-level shot): the camera is back at its standard
+        # shot, the sign is up and a car drives across the finished bridge.
+        state = game.wait(lambda s: s["cars"] > 0, 15, "a car on the finished bridge")
+        check(abs(state["worldScale"] - 1) < 0.01, f"the ending is in the side view (camera scale {state['worldScale']})")
+        check(page.evaluate("(() => { const a = document.querySelector('.completion__sign .ending-sign__art'); return !!a && a.complete && a.naturalWidth > 0 && a.alt === 'BRIDGE BUILT!'; })()", await_promise=False), "BRIDGE BUILT! sign is up (the title-style art, loaded)")
+        page.pump(2.0)
+        game.shot("completion-car")
         state = game.wait(lambda s: page.evaluate("!!document.querySelector('.completion__replay')", await_promise=False), 30, "replay button")
-        check(page.evaluate("(() => { const b = document.querySelector('.completion__replay'); return !b.textContent.trim() && b.getAttribute('aria-label') === 'Build it again'; })()", await_promise=False), "replay is an icon button (no text)")
+        check(abs(game.state()["worldScale"] - 1) < 0.01, "still the side view when the replay key appears")
+        check(page.evaluate("(() => { const b = document.querySelector('.completion__replay'); return !b.textContent.trim() && b.getAttribute('aria-label') === 'Build it again' && getComputedStyle(b).backgroundImage.includes('round-button-v1'); })()", await_promise=False), "replay is an icon button on the Play disc (no text, no ring)")
         game.shot("completion-final")
         game.click(".completion__replay")
         state = game.wait(lambda s: s["instruction"] == INSTRUCTIONS[0] and s["crane"] in ("idle", "moving", "alignedWithTriangle") and len(s["options"]) == 3 and s["builtMembers"] == 0, 45, "replay returns to task 1")

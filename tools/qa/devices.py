@@ -1,8 +1,11 @@
-"""Cross-device visual QA: plays into task 1 on a matrix of laptop, tablet and phone screens
-in Chromium and WebKit (Safari's engine) and saves screenshots of each key moment.
+"""Cross-device visual QA: how to play, then task 1 built with real controls, on a matrix of laptop, tablet and
+phone screens in Chromium and WebKit (Safari's engine); screenshots of each key moment and a fit check (the whole
+stage on screen, no scrolling).
 
-Run:  python3 tools/qa/devices.py [output-dir] [device-name-filter]
-Needs the Python Playwright package with its Chromium and WebKit browsers installed.
+Run:  python3 tools/qa/devices.py [output-dir] [device-name-filter]     GAME_ROOT=dist tests the production build
+Needs the Python Playwright package with its Chromium and WebKit browsers installed. Silent: Chromium runs with
+--mute-audio, and every page starts muted (the game's own stored mute, and Web Audio routed into a zero gain),
+because WebKit has no mute switch. The opening and the lesson have their own test (learning.py).
 """
 import json
 import os
@@ -18,7 +21,25 @@ SERVE = os.path.join(ROOT, os.environ.get("GAME_ROOT", ""))  # GAME_ROOT=dist te
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "test-results", "devices")
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = int(os.environ.get("PORT", "8791"))
-URL = f"http://127.0.0.1:{PORT}/?vo=0&vorate=4"
+URL = f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&start=how-to-play"
+SILENT_JS = """(() => {
+  try { localStorage.setItem('bridge-builder.muted', '1'); } catch (e) {}
+  const Base = window.BaseAudioContext || window.AudioContext || window.webkitAudioContext;
+  const desc = Base && Object.getOwnPropertyDescriptor(Base.prototype, 'destination');
+  if (desc && desc.get) {
+    Object.defineProperty(Base.prototype, 'destination', { configurable: true, get() {
+      if (!this.__silent) { const g = Base.prototype.createGain.call(this); g.gain.value = 0; g.connect(desc.get.call(this)); this.__silent = g; }
+      return this.__silent;
+    } });
+  }
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () { this.muted = true; this.volume = 0; return play.call(this); };
+})()"""
+ACTION_LIVE = "document.getElementById('action-button').getAttribute('aria-disabled') === 'false'"
+# The claw takes a frame by its highest corner (the left one on a tie); the spot takes it by its centroid, the mean of
+# its three corner plates (frame-shapes.js).
+OFFSET_TO_FRAME = '(() => { const c = document.querySelector(\'.claw\').getBoundingClientRect(); const o = document.querySelector(\'.triangle--option[data-triangle-id="isosceles"]\'); const top = [...o.querySelectorAll(\'.frame__plate\')].map((p) => p.getBoundingClientRect()).sort((a, b) => (Math.abs(a.top - b.top) > 2 ? a.top - b.top : a.left - b.left))[0]; return (top.left + top.width / 2) - (c.left + c.width / 2); })()'
+OFFSET_TO_SPOT = "(() => { const ps = [...document.querySelectorAll('.claw-cargo .triangle .frame__plate')].map((p) => p.getBoundingClientRect()); const cx = ps.reduce((a, r) => a + r.left + r.width / 2, 0) / ps.length; const s = document.querySelector('.socket.is-visible').getBoundingClientRect(); return (s.left + s.width / 2) - cx; })()"
 
 # name, engine, css width, css height, device pixel ratio, touch/mobile
 DEVICES = [
@@ -42,6 +63,8 @@ LAYOUT_JS = """(() => {
   const stage = document.getElementById('stage');
   return {
     viewport: [innerWidth, innerHeight],
+    fits: (() => { const b = stage.getBoundingClientRect(); return b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1; })(),
+    smallestTap: Math.round(Math.min(...['action-button', 'mute'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return Math.min(b.width, b.height); }), ...[...document.querySelectorAll('.dpad__key')].map((k) => { const b = k.getBoundingClientRect(); return Math.min(b.width, b.height); }))),
     scale: getComputedStyle(stage).getPropertyValue('--stage-scale').trim(),
     stage: r(stage),
     scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
@@ -56,9 +79,10 @@ LAYOUT_JS = """(() => {
 
 
 def run_device(pw, name, engine, width, height, dpr, touch):
-    browser = getattr(pw, engine).launch()
+    browser = getattr(pw, engine).launch(**({"args": ["--mute-audio"]} if engine == "chromium" else {}))
     context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=dpr,
                                   has_touch=touch, is_mobile=touch and engine == "chromium")
+    context.add_init_script(SILENT_JS)
     page = context.new_page()
     problems = []
     page.on("console", lambda m: m.type in ("error", "warning") and problems.append(f"{m.type}: {m.text}"))
@@ -84,6 +108,18 @@ def run_device(pw, name, engine, width, height, dpr, touch):
             page.wait_for_timeout(120)
         raise TimeoutError("could not steer the crane into place")
 
+    def lower_until(done_js, timeout=12):
+        """DOWN in short presses (the claw stops on whatever is below it) until done."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if page.evaluate(done_js):
+                return
+            page.keyboard.down("ArrowDown")
+            page.wait_for_timeout(180)
+            page.keyboard.up("ArrowDown")
+            page.wait_for_timeout(100)
+        raise TimeoutError("could not lower the claw into place")
+
     def press(selector):
         if touch:
             page.locator(selector).first.tap(timeout=15000, force=True)
@@ -98,28 +134,33 @@ def run_device(pw, name, engine, width, height, dpr, touch):
         page.wait_for_timeout(1200)
         shot("title")
         press(".start-button")
-        page.wait_for_selector(".speech-bubble", timeout=30000)
-        page.wait_for_timeout(1500)
-        shot("meet-builder")
-        page.wait_for_selector(".howto-card", timeout=60000)   # the story advances on its own
+        page.wait_for_selector(".howto-card", timeout=60000)   # ?start=how-to-play
         page.wait_for_timeout(5000)
         shot("how-to-play")
         page.wait_for_function("!document.getElementById('controls').hidden && document.querySelectorAll('.platform .triangle--option').length === 3 && !document.getElementById('instruction').hidden", timeout=90000)
         page.wait_for_timeout(1500)
         shot("task1")
         result["layout_task1"] = page.evaluate(LAYOUT_JS)
-        steer("document.querySelector('.triangle--option.is-hovered')?.dataset.triangleId === 'isosceles' && !document.getElementById('action-button').disabled",
-              '(() => { const c = document.querySelector(\'.claw\').getBoundingClientRect(); const o = document.querySelector(\'.triangle--option[data-triangle-id="isosceles"]\'); const top = [...o.querySelectorAll(\'.frame__plate\')].map((p) => p.getBoundingClientRect()).sort((a, b) => a.top - b.top)[0]; return (top.left + top.width / 2) - (c.left + c.width / 2); })()')
+        if not result["layout_task1"]["fits"]:
+            result["ok"] = False
+            result["error"] = "the stage does not fit the screen"
+        # Over the frame, then DOWN until the claw sits on it and PICK goes live (one predicate lights both).
+        # (a tap nudges ~25 px; the game takes a frame within 60 stage px, so ~30 px on these screens is safe)
+        steer(f"Math.abs({OFFSET_TO_FRAME}) <= 30 * document.getElementById('stage').getBoundingClientRect().width / 1920", OFFSET_TO_FRAME)
+        page.wait_for_timeout(600)                         # the trolley coasts to a stop
+        lower_until(f"{ACTION_LIVE} && document.querySelector('.triangle--option.is-hovered')?.dataset.triangleId === 'isosceles'")
         shot("hover-isosceles")
         press("#action-button")
-        page.wait_for_function("document.querySelector('.claw-cargo .triangle')?.dataset.triangleId === 'isosceles' && document.getElementById('crane').dataset.state === 'carrying' && document.getElementById('action-button').dataset.mode === 'drop' && !document.getElementById('action-button').disabled", timeout=20000)
+        page.wait_for_function("document.querySelector('.claw-cargo .triangle')?.dataset.triangleId === 'isosceles' && document.getElementById('crane').dataset.state === 'carrying' && document.getElementById('action-button').dataset.mode === 'drop'", timeout=20000)
         page.wait_for_timeout(300)
         shot("carrying")
+        # Over the glowing spot, then DOWN until DROP is ready (the spot and the button turn green together).
+        steer(f"Math.abs({OFFSET_TO_SPOT}) <= 24 * document.getElementById('stage').getBoundingClientRect().width / 1920", OFFSET_TO_SPOT)
+        page.wait_for_timeout(600)
+        lower_until("document.getElementById('action-button').dataset.ready === 'true'")
+        shot("on-the-spot")
         press("#action-button")
-        page.wait_for_function("document.getElementById('crane').dataset.state === 'transportingDepth'", timeout=10000)
-        page.wait_for_timeout(900)
-        shot("transport")
-        page.wait_for_timeout(2800)
+        page.wait_for_timeout(2400)
         shot("built")
         page.wait_for_function("document.getElementById('instruction')?.textContent.includes('equilateral')", timeout=45000)
         page.wait_for_timeout(800)

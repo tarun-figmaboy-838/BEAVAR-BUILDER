@@ -374,7 +374,9 @@ test('a wrong frame gets a reason from its own measurements, for every wrong cho
 test('controls are named by what they do (up raises the hook, down lowers it), and every step has its hint', () => {
   assert.equal(COPY.controls.aria.up, 'Raise the hook');
   assert.equal(COPY.controls.aria.down, 'Lower the hook');
-  for (const step of ['position', 'lower', 'raise', 'pick', 'align', 'lowerFrame', 'drop', 'missed']) assert.ok(COPY.hints[step], `hint for ${step}`);
+  for (const step of ['position', 'lower', 'raise', 'pick', 'align', 'lowerFrame', 'drop']) assert.ok(COPY.hints[step], `hint for ${step}`);
+  // DROP works anywhere over the bridge (the crane takes the frame onto its spot), so no step says it missed.
+  assert.ok(!('missed' in COPY.hints), 'no "missed the spot" hint');
 });
 
 test('the right-angle square sits on the 90° corner, and the shapes are clearly their type', () => {

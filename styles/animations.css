@@ -120,38 +120,6 @@
 }
 
 /* ----- Truss ----- */
-@keyframes truss-warning {
-  0%, 100% { transform: translate(0, 0); }
-  10% { transform: translate(1.5px, -1px); }
-  20% { transform: translate(-1.5px, 1px); }
-  30% { transform: translate(1px, 1px); }
-  40% { transform: translate(-1px, -1.5px); }
-  50% { transform: translate(2px, 0); }
-  60% { transform: translate(-2px, 1px); }
-  70% { transform: translate(1.5px, -1px); }
-  80% { transform: translate(-1px, 0.5px); }
-  90% { transform: translate(1px, -0.5px); }
-}
-@keyframes truss-sway {
-  0% { transform: rotate(0); }
-  18% { transform: rotate(1.2deg); }
-  36% { transform: rotate(-1.8deg); }
-  54% { transform: rotate(2.6deg); }
-  72% { transform: rotate(-3.4deg); }
-  90% { transform: rotate(3.6deg); }
-  100% { transform: rotate(-2.4deg); }
-}
-@keyframes member-fall {
-  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
-  20% { transform: translate(0, 6px) rotate(calc(var(--fall-rot, 20deg) * 0.15)); }
-  80% { opacity: 1; }
-  100% { transform: translate(var(--fall-dx, 0px), 560px) rotate(var(--fall-rot, 20deg)); opacity: 0; }
-}
-@keyframes node-fall {
-  0% { transform: translate(0, 0) scale(1); opacity: 1; }
-  80% { opacity: 1; }
-  100% { transform: translate(var(--fall-dx, 0px), 560px) scale(0.8); opacity: 0; }
-}
 @keyframes truss-settle {
   0% { transform: translateY(-4px); }
   45% { transform: translateY(3px); }
@@ -183,11 +151,6 @@
 }
 
 /* ----- FX ----- */
-@keyframes spark-burst {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25) rotate(25deg); }
-}
 @keyframes dust-puff {
   0% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.4); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(2.1); }
@@ -210,11 +173,6 @@
 /* ----- Kit crane, hotspot, builder ----- */
 @keyframes beacon-glow { 0% { opacity: 0.15; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1.08); } }
 @keyframes fresh-paint { 0% { filter: brightness(1.45) saturate(1.2); } 100% { filter: brightness(1) saturate(1); } }
-
-@keyframes start-leave {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
-}
 
 @keyframes card-leave-right {
   0% { opacity: 1; transform: translateX(0); }
@@ -285,8 +243,16 @@
 }
 @keyframes strip-in { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
 @keyframes strip-swap { 0% { opacity: 0.2; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
-@keyframes title-sign-in { 0% { opacity: 0; transform: translateY(-36px); } 100% { opacity: 1; transform: none; } }
-@keyframes title-play-in { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+/* The ending sign (completion-screen.js, ENDING_SIGN_FALL_MS = 460): it falls from above the stage onto the jib
+   (ease-in, landing at 46%), slams flat (squash about its foot), bounces once and settles. */
+@keyframes ending-sign-drop {
+  0% { transform: translateY(-340px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  46% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  58% { transform: translateY(0) scale(1.04, 0.88); animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+  74% { transform: translateY(-18px) scale(0.985, 1.03); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  86% { transform: translateY(0) scale(1.015, 0.96); animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1); }
+  100% { transform: none; }
+}
 @keyframes instruction-nudge { 50% { transform: scale(1.08); } }
 
 /* ----- Hot metal: weld point, cooling glow, sparks on a gravity arc, smoke ----- */
@@ -323,7 +289,6 @@
 @keyframes townie-ride { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
 @keyframes townie-pedal { from { transform: translateY(0) rotate(-0.8deg); } to { transform: translateY(-1.5px) rotate(0.8deg); } }
 @keyframes townie-walk { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-4px) rotate(2deg); } }
-@keyframes townie-cheer { from { transform: translateY(0) scale(1); } to { transform: translateY(-16px) scale(1.04, 0.97); } }
 @keyframes plate-bolted { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
 
 @keyframes logo-pop { 0% { opacity: 0; transform: scale(0.6) translateY(-30px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }

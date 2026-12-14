@@ -27,7 +27,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = sys.argv[1] if len(sys.argv) > 1 and "=" not in sys.argv[1] else os.path.join(ROOT, "test-results", "learning")
 STOP_AT = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("STOP_AT=")), None)
 os.makedirs(OUT, exist_ok=True)
-PORT, DEBUG_PORT = 8795, 9339
+PORT, DEBUG_PORT = int(os.environ.get("PORT", 8795)), int(os.environ.get("DEBUG_PORT", 9339))
 GAME_URL = os.environ.get("GAME_URL") or f"http://127.0.0.1:{PORT}/?vo=0&vorate=4&qa=1"
 PROGRESS_KEY = "bridge-builder.progress.v1"
 
@@ -150,10 +150,12 @@ DESIGN_JS = """
   // 3. readable text: size and contrast against what it sits on
   const lum = (c) => { const m = c.match(/[\\d.]+/g); if (!m) return 1; const [r, g, b] = m.slice(0, 3).map((v) => { v = +v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const PAPER = 'rgb(239, 230, 211)', LIGHT = 'rgb(247, 241, 228)', NAVY = 'rgb(35, 63, 84)', GOLD = 'rgb(240, 170, 40)', TAG = 'rgb(250, 242, 222)';
+  // The blueprint is blue paper with white lines (styles/learning.css --bp-paper); picture cards are navy inside
+  // (card-frame-navy.webp, rgb 16 50 90); the sort bins' names sit on a navy plate.
+  const PAPER = 'rgb(29, 90, 165)', LIGHT = 'rgb(16, 50, 90)', NAVY = 'rgb(35, 63, 84)', GOLD = 'rgb(240, 170, 40)', TAG = 'rgb(250, 242, 222)';
   const textChecks = [
     ['.ws-narration__text .w', NAVY], ['.ws-option:not(.is-selected):not(.is-correct):not(.is-incorrect)', GOLD], ['.ws-badge', NAVY], ['.ws-tag:not(.ws-tag--loose)', NAVY],
-    ['.ws-tray__label', GOLD], ['.ws-tri .ws-side-label__text', PAPER], ['.ws-tri .ws-angle__label', PAPER], ['.ws-pick .ws-figure__label', LIGHT], ['.ws-example .ws-figure__label', PAPER],
+    ['.ws-tray__label', NAVY], ['.ws-tri .ws-side-label__text', PAPER], ['.ws-tri .ws-angle__label', PAPER], ['.ws-pick .ws-figure__label', LIGHT], ['.ws-example .ws-figure__label', PAPER],
   ];
   for (const [sel, bg] of textChecks) card.querySelectorAll(sel).forEach((el) => {
     if (!shown(el) || el.closest('.is-sorted, .is-dimmed') || el.matches(':disabled')) return;

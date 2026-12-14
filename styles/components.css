@@ -178,27 +178,43 @@
 }
 .howto-card__footer.is-entering { animation: strip-in 420ms var(--ease-out) both; }
 
-/* ---------- Round keys: Play (title) and Replay (completion) ----------
-   The lesson's Play key: an amber disc with a navy icon, a white rim and a navy pressed edge; nothing
-   pulses around it. The icon says what it does; aria-label names it. */
+/* ---------- Round key: Replay (completion), the title's Play disc with its own icon ----------
+   round-button-v1 is play-button-v3 (Figma AI) with the triangle painted out: the same safety-yellow disc,
+   thin navy edge and pressable lip; no ring, no bolts. The navy icon is drawn on it (screen-helpers.js) in
+   the Play triangle's navy. It lives like Play: it breathes and a shine sweeps across it; aria-label names it. */
 .round-key {
-  position: absolute; width: 168px; height: 168px; padding: 0; transform: translate(-50%, -50%);
+  position: absolute; width: 170px; height: 174px; padding: 0; translate: -50% -50%;   /* centred by `translate`, so every scale is about its own centre */
   border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
-  background: url("../assets/images/ui/round-amber.png") center / 100% 100% no-repeat; color: var(--bp-navy-deep);
-  filter: drop-shadow(0 16px 18px rgba(12, 32, 60, 0.4));
+  background: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat; color: #10245a;
+  filter: drop-shadow(0 16px 20px rgba(12, 32, 60, 0.38));
   transition: transform var(--t-micro) var(--ease-out);
+  animation: play-breathe 2.4s ease-in-out 0.6s infinite;
 }
-.round-key__icon { width: 70px; height: 70px; }
-@media (hover: hover) { .round-key:hover { transform: translate(-50%, -50%) scale(1.05); } }
-.round-key:active, .round-key.is-pressed { transform: translate(-50%, -50%) scale(0.95); }
-.round-key:focus-visible { outline: none; transform: translate(-50%, -50%) scale(1.05); }
-.round-key.is-entering { animation: title-play-in 520ms var(--ease-back) both; }
-.round-key.is-leaving { animation: start-leave 380ms var(--ease-in) forwards; }
+.round-key::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.62) 47%, rgba(255, 255, 255, 0.18) 53%, transparent 60%) no-repeat;
+  background-size: 300% 100%; background-position: 85% 0;
+  -webkit-mask: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat;
+  mask: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat;
+  animation: play-shine 3.6s ease-in-out 1.4s infinite;
+}
+.round-key__icon { width: 80px; height: 80px; translate: 0 -2px; }   /* the disc's face sits a little above its lip */
+@media (hover: hover) { .round-key:hover { transform: scale(1.06); filter: drop-shadow(0 20px 22px rgba(12, 32, 60, 0.42)) brightness(1.08) saturate(1.08); } }
+.round-key:active { transform: scale(0.95); }
+.round-key:focus-visible { outline: none; transform: scale(1.05); }
+.round-key.is-entering { animation: title-play-pop 520ms var(--ease-back) both; }
+@media (prefers-reduced-motion: reduce) { .round-key, .round-key::after { animation: none; } }
 
-/* ---------- Completion: BRIDGE BUILT! in the title's wordmark, the replay key in the centre ---------- */
+/* ---------- Completion: the BRIDGE BUILT! sign on the crane's jib, the replay key in the centre ----------
+   ending-sign-v1 (Figma AI, 1433 x 328) is the title sign's letter girder: BRIDGE BUILT! in the same steel-plate
+   letters between two bolted navy flanges (no truss: the finished bridge under it is the truss; no subline: the
+   narrator says it). Like a banner on a tower crane's jib it hangs over the boom, clear of the truss top (y 297):
+   y 22 to 228. It drops onto the jib and slams into place (completion-screen.js plays the fall and the clang). */
 .completion { position: absolute; inset: 0; }
-.completion__sign { position: absolute; left: 50%; top: 112px; translate: -50% 0; }
-.completion__sign.is-entering { animation: title-sign-in 700ms var(--ease-out) both; }
+.completion__sign { position: absolute; left: 50%; top: 22px; width: 900px; margin: 0; translate: -50% 0; line-height: 0; transform-origin: 50% 100%; }
+.ending-sign__art { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 12px rgba(12, 32, 60, 0.3)); }
+.completion__sign.is-entering { animation: ending-sign-drop 1000ms both; }
+@media (prefers-reduced-motion: reduce) { .completion__sign.is-entering { animation: none; } }
 .completion__replay { left: 50%; top: 860px; }
 
 /* ---------- Debug overlay ---------- */
@@ -327,16 +343,8 @@
   .action-button.is-ready .action-disc, .action-button.is-refusing .action-disc { animation: none; }
 }
 
-/* ---------- The wordmark (title and completion): the lesson's type and colours, on the open sky ---------- */
+/* ---------- The title sign's heading element (placed and sized under .title-scene below) ---------- */
 .title-mark { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; font-family: var(--font-ui); pointer-events: none; }
-.title-mark__name {
-  font-size: 96px; font-weight: 800; line-height: 0.95; letter-spacing: 3px; text-transform: uppercase; white-space: nowrap; color: #fff;
-  text-shadow: 0 6px 0 var(--bp-navy-deep), 0 14px 26px rgba(12, 32, 60, 0.38);
-}
-.title-mark__sub {
-  padding: 9px 26px 10px; border-radius: 10px; background: var(--bp-amber); color: var(--bp-navy-deep); white-space: nowrap;
-  font-size: 30px; font-weight: 800; letter-spacing: 7px; text-transform: uppercase; box-shadow: 0 5px 0 #c98a00, 0 10px 18px rgba(12, 32, 60, 0.25);
-}
 
 /* ?dev=1: the developer panel at the foot of the stage, between the D-pad and the action key. */
 .dev-panel {

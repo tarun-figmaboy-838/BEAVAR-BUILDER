@@ -430,13 +430,6 @@ const SOUNDS = {
       tone({ t0: t0 + 0.09, type: 'sine', freq: 1975, duration: 0.8, gain: 0.06, release: 0.7 });
     },
   },
-  paperRoll: {
-    minInterval: 1,
-    play: ({ noise, t0 }) => {
-      noise({ t0, duration: 0.85, gain: 0.08, filter: 'bandpass', freq: 2600, freqEnd: 700, q: 0.7, attack: 0.05, release: 0.3 });
-      noise({ t0: t0 + 0.86, duration: 0.1, gain: 0.1, filter: 'lowpass', freq: 500 });
-    },
-  },
   paperUnfold: {
     minInterval: 1,
     play: ({ noise, tone, t0 }) => {
@@ -555,16 +548,6 @@ const SOUNDS = {
       tone({ t0: t0 + 0.09, type: 'sine', freq: 520, freqEnd: 300, duration: 0.22, gain: 0.06, release: 0.18 });
     },
   },
-  /** Wrong frame: a comic sad trombone (wah-wah-waaah), soft. */
-  wahwah: {
-    minInterval: 1,
-    play: ({ tone, t0 }) => {
-      [[0, 311, 294], [0.28, 294, 277], [0.56, 277, 220]].forEach(([at, f0, f1], i) => {
-        tone({ t0: t0 + at, type: 'sawtooth', freq: f0, freqEnd: f1, duration: i === 2 ? 0.6 : 0.24, gain: 0.03, release: i === 2 ? 0.35 : 0.08 });
-        tone({ t0: t0 + at, type: 'triangle', freq: f0 / 2, freqEnd: f1 / 2, duration: i === 2 ? 0.6 : 0.24, gain: 0.04, release: i === 2 ? 0.35 : 0.08 });
-      });
-    },
-  },
   /** A part of the bridge is finished: a tiny ta-da. */
   tada: {
     minInterval: 1,
@@ -575,15 +558,6 @@ const SOUNDS = {
     },
   },
   /* ---- The opening ceremony and the town on the new bridge ---- */
-  /** Scissors: two quick metallic shears (open, then the blades closing with a ring). */
-  snip: {
-    minInterval: 0.2,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.05, gain: 0.16, filter: 'highpass', freq: 5200 });
-      noise({ t0: t0 + 0.11, duration: 0.07, gain: 0.26, filter: 'bandpass', freq: 3800, q: 3 });
-      tone({ t0: t0 + 0.11, type: 'triangle', freq: 2600, freqEnd: 2200, duration: 0.18, gain: 0.05, release: 0.15 });
-    },
-  },
   /** A soft footstep (pitch varies a little, so a walk does not sound like a metronome). */
   step: {
     minInterval: 0.12,
@@ -632,17 +606,6 @@ const SOUNDS = {
     },
   },
   /* ---- Triangle Workshop (js/learning): quiet, short, never over the narration ---- */
-  /** The drafting board rising on its hydraulics: a low hum that settles with a click. */
-  panelRise: {
-    minInterval: 0.5,
-    play: ({ tone, noise, t0 }) => {
-      tone({ t0, type: 'sawtooth', freq: 70, freqEnd: 120, duration: 0.8, gain: 0.04, release: 0.3 });
-      noise({ t0, duration: 0.8, gain: 0.03, filter: 'lowpass', freq: 500, release: 0.3 });
-      noise({ t0: t0 + 0.82, duration: 0.04, gain: 0.16, filter: 'bandpass', freq: 1800, q: 2 });
-    },
-  },
-  /** A side being drawn or traced: a soft pencil sweep. */
-  drawLine: { minInterval: 0.2, play: ({ noise, t0 }) => noise({ t0, duration: 0.42, gain: 0.07, filter: 'bandpass', freq: 1800, freqEnd: 2600, q: 1.2, attack: 0.03, release: 0.25 }) },
   /** A measurement lands on its tag: a tape click and a small bright tone. */
   measure: {
     minInterval: 0.15,
@@ -677,22 +640,6 @@ const SOUNDS = {
     play: ({ tone, t0 }) => {
       tone({ t0, type: 'sine', freq: 392, freqEnd: 370, duration: 0.14, gain: 0.07 });
       tone({ t0: t0 + 0.16, type: 'sine', freq: 330, freqEnd: 311, duration: 0.2, gain: 0.07, release: 0.15 });
-    },
-  },
-  /** A category is named: a two-note chime. */
-  badge: {
-    minInterval: 0.3,
-    play: ({ tone, t0 }) => {
-      tone({ t0, type: 'sine', freq: 880, duration: 0.18, gain: 0.07 });
-      tone({ t0: t0 + 0.12, type: 'sine', freq: 1319, duration: 0.42, gain: 0.07, release: 0.35 });
-      tone({ t0: t0 + 0.12, type: 'triangle', freq: 1760, duration: 0.3, gain: 0.02, release: 0.25 });
-    },
-  },
-  controlPress: {
-    minInterval: 0.05,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.04, gain: 0.18, freq: 900 });
-      tone({ t0, type: 'sine', freq: 170, freqEnd: 120, duration: 0.07, gain: 0.12 });
     },
   },
   /** An arrow key: a short plastic click, pitched per direction so the four keys sound distinct. */
@@ -862,22 +809,6 @@ const SOUNDS = {
     play: ({ tone, t0 }) => {
       tone({ t0, type: 'triangle', freq: 330, freqEnd: 300, duration: 0.26, gain: 0.16 });
       tone({ t0: t0 + 0.26, type: 'triangle', freq: 262, freqEnd: 236, duration: 0.36, gain: 0.16 });
-    },
-  },
-  creak: {
-    minInterval: 0.4,
-    play: ({ tone, noise, t0 }) => {
-      tone({ t0, type: 'sawtooth', freq: 95, freqEnd: 68, duration: 0.9, gain: 0.05, release: 0.6 });
-      noise({ t0, duration: 0.9, gain: 0.07, filter: 'bandpass', freq: 420, freqEnd: 260, q: 3, release: 0.6 });
-    },
-  },
-  collapse: {
-    loud: true,
-    minInterval: 1,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 1.3, gain: 0.45, freq: 320, freqEnd: 110, release: 0.9 });
-      tone({ t0, type: 'sine', freq: 62, freqEnd: 40, duration: 0.9, gain: 0.3, release: 0.7 });
-      [0.18, 0.36, 0.6, 0.82].forEach((offset, index) => noise({ t0: t0 + offset, duration: 0.08, gain: 0.26 - index * 0.04, freq: 900 }));
     },
   },
   splash: {
@@ -1285,14 +1216,11 @@ __define('js/data/vo-lines.js', function () {
 // GENERATED by tools/vo/vo-record.py from tools/vo/vo_script.json. Do not edit by hand.
 // line as shown (plain text) -> { id, file in assets/audio/vo/, seconds, speaker }
 const VO_LINES = {
-  "I have all these triangular frames, but I can't remember which ones go where!": { id: "vo001", file: "vo001.mp3", ogg: "vo001.ogg", seconds: 5.57, speaker: "builder" },
-  "Can you help me choose the right frames?": { id: "vo002", file: "vo002.mp3", seconds: 2.9, speaker: "builder" },
   "Use the crane to pick the triangle we need and place it on the bridge.": { id: "vo003", file: "vo003.mp3", seconds: 5.06, speaker: "narrator" },
   "Move the crane": { id: "vo004", file: "vo004.mp3", seconds: 1.49, speaker: "narrator" },
   "Pick the triangle": { id: "vo005", file: "vo005.mp3", seconds: 1.82, speaker: "narrator" },
   "Place it on the bridge": { id: "vo006", file: "vo006.mp3", seconds: 2.18, speaker: "narrator" },
   "Let's do a practice round first!": { id: "vo007", file: "vo007.mp3", seconds: 2.45, speaker: "builder" },
-  "Choose a triangle with exactly 2 equal sides.": { id: "vo009", file: "vo009.mp3", seconds: 4.1, speaker: "narrator" },
   "Choose an equilateral triangle.": { id: "vo010", file: "vo010.mp3", seconds: 2.66, speaker: "narrator" },
   "Choose a triangle where all 3 sides have different lengths.": { id: "vo011", file: "vo011.mp3", seconds: 4.85, speaker: "narrator" },
   "Choose an acute-angled triangle.": { id: "vo012", file: "vo012.mp3", seconds: 3.02, speaker: "narrator" },
@@ -1303,46 +1231,29 @@ const VO_LINES = {
   "Excellent work! Our bridge is complete.": { id: "vo018", file: "vo018.mp3", seconds: 3.53, speaker: "narrator" },
   "BRIDGE BUILT! Great work, Engineer!": { id: "vo019", file: "vo019.mp3", seconds: 3.5, speaker: "narrator" },
   "The bridge is complete! Now the people of both towns can visit each other!": { id: "vo020", file: "vo020.mp3", seconds: 5.18, speaker: "builder" },
-  "We must identify them! But to do that we need to learn about triangles first.": { id: "vo021", file: "vo021.m4a", ogg: "vo021.ogg", seconds: 6.08, speaker: "builder" },
   "This is a triangle.": { id: "vo022", file: "vo022.m4a", ogg: "vo022.ogg", seconds: 2.24, speaker: "builder" },
   "A closed shape with 3 straight sides is called a triangle.": { id: "vo023", file: "vo023.m4a", ogg: "vo023.ogg", seconds: 4.96, speaker: "builder" },
   "Triangles can be of different types. Let's explore them!": { id: "vo024", file: "vo024.m4a", ogg: "vo024.ogg", seconds: 3.92, speaker: "builder" },
   "Let's measure the sides of this triangle.": { id: "vo025", file: "vo025.m4a", ogg: "vo025.ogg", seconds: 3.08, speaker: "builder" },
   "What do you notice about the sides?": { id: "vo026", file: "vo026.m4a", ogg: "vo026.ogg", seconds: 2.56, speaker: "builder" },
-  "A triangle with all three sides different is called a scalene triangle.": { id: "vo027", file: "vo027.m4a", ogg: "vo027.ogg", seconds: 5.12, speaker: "builder" },
-  "What if two sides were equal?": { id: "vo028", file: "vo028.m4a", ogg: "vo028.ogg", seconds: 2.4, speaker: "builder" },
   "Drag any vertex to make two sides equal.": { id: "vo065", file: "vo065.m4a", ogg: "vo065.ogg", seconds: 3.76, speaker: "builder" },
-  "A triangle with two equal sides is called an isosceles triangle.": { id: "vo029", file: "vo029.m4a", ogg: "vo029.ogg", seconds: 4.84, speaker: "builder" },
-  "Can you make all three sides equal?": { id: "vo030", file: "vo030.m4a", ogg: "vo030.ogg", seconds: 2.88, speaker: "builder" },
-  "Drag a vertex until the three lengths match.": { id: "vo066", file: "vo066.m4a", ogg: "vo066.ogg", seconds: 3.13, speaker: "builder" },
   "Sort the triangles.": { id: "vo032", file: "vo032.m4a", ogg: "vo032.ogg", seconds: 1.77, speaker: "builder" },
   "Great job! You sorted all the triangles.": { id: "vo033", file: "vo033.m4a", ogg: "vo033.ogg", seconds: 2.93, speaker: "builder" },
   "A triangle with all three sides equal is called an equilateral triangle.": { id: "vo031", file: "vo031.m4a", ogg: "vo031.ogg", seconds: 6.28, speaker: "builder" },
-  "Make this triangle isosceles.": { id: "vo034", file: "vo034.m4a", ogg: "vo034.ogg", seconds: 2.75, speaker: "builder" },
   "Great! This triangle is isosceles.": { id: "vo035", file: "vo035.m4a", ogg: "vo035.ogg", seconds: 3.6, speaker: "builder" },
-  "Now let's measure the angles.": { id: "vo036", file: "vo036.m4a", ogg: "vo036.ogg", seconds: 3.4, speaker: "builder" },
   "What do you notice about the angles?": { id: "vo037", file: "vo037.m4a", ogg: "vo037.ogg", seconds: 2.89, speaker: "builder" },
   "All three angles are less than 90°. So they are acute angles.": { id: "vo038", file: "vo038.m4a", ogg: "vo038.ogg", seconds: 7.07, speaker: "builder" },
-  "A triangle which has 3 acute angles is called an acute angled triangle.": { id: "vo039", file: "vo039.m4a", ogg: "vo039.ogg", seconds: 6.89, speaker: "builder" },
   "Can you make one angle exactly 90°?": { id: "vo040", file: "vo040.m4a", ogg: "vo040.ogg", seconds: 4.47, speaker: "builder" },
   "Drag a vertex; angles change live.": { id: "vo067", file: "vo067.m4a", ogg: "vo067.ogg", seconds: 4.09, speaker: "builder" },
-  "A triangle with one angle equal to 90° is called a right angled triangle.": { id: "vo041", file: "vo041.m4a", ogg: "vo041.ogg", seconds: 6.56, speaker: "builder" },
   "What if one of the angles was obtuse?": { id: "vo042", file: "vo042.m4a", ogg: "vo042.ogg", seconds: 3.27, speaker: "builder" },
   "Drag any vertex to make any angle obtuse.": { id: "vo068", file: "vo068.m4a", ogg: "vo068.ogg", seconds: 3.94, speaker: "builder" },
   "A triangle with one angle greater than 90° is called an obtuse-angled triangle.": { id: "vo043", file: "vo043.m4a", ogg: "vo043.ogg", seconds: 6.85, speaker: "builder" },
   "Which of these are acute-angled triangles?": { id: "vo044", file: "vo044.m4a", ogg: "vo044.ogg", seconds: 3.95, speaker: "builder" },
-  "Correct! Both A and D have only acute angles.": { id: "vo045", file: "vo045.m4a", ogg: "vo045.ogg", seconds: 4.85, speaker: "builder" },
-  "Make this triangle right-angled.": { id: "vo046", file: "vo046.m4a", ogg: "vo046.ogg", seconds: 3.0, speaker: "builder" },
-  "Drag any vertex to create one 90° angle.": { id: "vo069", file: "vo069.m4a", ogg: "vo069.ogg", seconds: 4.91, speaker: "builder" },
-  "A triangle with one 90° angle is right-angled.": { id: "vo047", file: "vo047.m4a", ogg: "vo047.ogg", seconds: 4.63, speaker: "builder" },
   "What type of triangle is this by its sides?": { id: "vo048", file: "vo048.m4a", ogg: "vo048.ogg", seconds: 4.14, speaker: "builder" },
   "What type is this triangle by its angles?": { id: "vo049", file: "vo049.m4a", ogg: "vo049.ogg", seconds: 3.78, speaker: "builder" },
-  "This triangle is both isosceles and right angled.": { id: "vo050", file: "vo050.m4a", ogg: "vo050.ogg", seconds: 4.8, speaker: "builder" },
   "So a triangle can be classified by both its sides and its angles.": { id: "vo051", file: "vo051.m4a", ogg: "vo051.ogg", seconds: 6.41, speaker: "builder" },
   "Classify the triangle.": { id: "vo052", file: "vo052.m4a", ogg: "vo052.ogg", seconds: 2.02, speaker: "builder" },
   "Correct! This triangle is scalene and obtuse-angled.": { id: "vo053", file: "vo053.m4a", ogg: "vo053.ogg", seconds: 5.3, speaker: "builder" },
-  "Make a right-angled isosceles triangle.": { id: "vo054", file: "vo054.m4a", ogg: "vo054.ogg", seconds: 3.2, speaker: "builder" },
-  "Satisfy both conditions in one shape.": { id: "vo070", file: "vo070.m4a", ogg: "vo070.ogg", seconds: 3.31, speaker: "builder" },
   "You can classify triangles by sides and angles!": { id: "vo055", file: "vo055.m4a", ogg: "vo055.ogg", seconds: 3.99, speaker: "builder" },
   "Scalene. All sides are different.": { id: "vo057", file: "vo057.m4a", ogg: "vo057.ogg", seconds: 3.56, speaker: "builder" },
   "Isosceles. Two sides are equal.": { id: "vo058", file: "vo058.m4a", ogg: "vo058.ogg", seconds: 3.3, speaker: "builder" },
@@ -1352,8 +1263,6 @@ const VO_LINES = {
   "Obtuse-angled. One angle is greater than 90°.": { id: "vo062", file: "vo062.m4a", ogg: "vo062.ogg", seconds: 5.92, speaker: "builder" },
   "Let's summarise what we learned.": { id: "vo056", file: "vo056.m4a", ogg: "vo056.ogg", seconds: 2.49, speaker: "builder" },
   "A triangle can be classified by both its sides and its angles.": { id: "vo063", file: "vo063.m4a", ogg: "vo063.ogg", seconds: 5.25, speaker: "builder" },
-  "Let's explore triangles!": { id: "vo071", file: "vo071.m4a", ogg: "vo071.ogg", seconds: 2.53, speaker: "builder" },
-  "You're ready!": { id: "vo064", file: "vo064.m4a", ogg: "vo064.ogg", seconds: 1.38, speaker: "builder" },
   "That's correct! All three sides are different.": { id: "vo072", file: "vo072.m4a", ogg: "vo072.ogg", seconds: 3.75, speaker: "builder" },
   "Not quite. Look at the three lengths again.": { id: "vo073", file: "vo073.m4a", ogg: "vo073.ogg", seconds: 3.86, speaker: "builder" },
   "A triangle with three unequal sides is called a scalene triangle.": { id: "vo074", file: "vo074.m4a", ogg: "vo074.ogg", seconds: 5.08, speaker: "builder" },
@@ -1380,7 +1289,6 @@ const VO_LINES = {
   "Great job! That angle is greater than 90°.": { id: "vo093", file: "vo093.m4a", ogg: "vo093.ogg", seconds: 4.67, speaker: "builder" },
   "Now one angle is greater than 90°.": { id: "vo094", file: "vo094.m4a", ogg: "vo094.ogg", seconds: 3.89, speaker: "builder" },
   "Based on its angles, a triangle can be acute-angled, right-angled or obtuse-angled.": { id: "vo095", file: "vo095.m4a", ogg: "vo095.ogg", seconds: 8.15, speaker: "builder" },
-  "Correct! These two have only acute angles.": { id: "vo096", file: "vo096.m4a", ogg: "vo096.ogg", seconds: 3.57, speaker: "builder" },
   "Not quite. An acute-angled triangle has all three angles less than 90°.": { id: "vo097", file: "vo097.m4a", ogg: "vo097.ogg", seconds: 7.09, speaker: "builder" },
   "Drag any vertex to make this a right-angled triangle.": { id: "vo098", file: "vo098.m4a", ogg: "vo098.ogg", seconds: 5.39, speaker: "builder" },
   "That's correct! A triangle with one 90° angle is a right-angled triangle.": { id: "vo099", file: "vo099.m4a", ogg: "vo099.ogg", seconds: 5.86, speaker: "builder" },
@@ -1394,7 +1302,6 @@ const VO_LINES = {
   "Not quite. Try again.": { id: "vo106", file: "vo106.m4a", ogg: "vo106.ogg", seconds: 2.31, speaker: "builder" },
   "Let me show you.": { id: "vo107", file: "vo107.m4a", ogg: "vo107.ogg", seconds: 1.26, speaker: "builder" },
   "That's correct! These two have only acute angles.": { id: "vo096", file: "vo096.m4a", ogg: "vo096.ogg", seconds: 4.43, speaker: "builder" },
-  "The plan is ready. Now let's build the bridge!": { id: "vo108", file: "vo108.m4a", ogg: "vo108.ogg", seconds: 4.14, speaker: "builder" },
   "I moved this vertex until two sides had the same length.": { id: "vo109", file: "vo109.m4a", ogg: "vo109.ogg", seconds: 3.89, speaker: "builder" },
   "I moved this vertex until all three sides had the same length.": { id: "vo110", file: "vo110.m4a", ogg: "vo110.ogg", seconds: 5.66, speaker: "builder" },
   "Two equal sides make it isosceles.": { id: "vo111", file: "vo111.m4a", ogg: "vo111.ogg", seconds: 3.39, speaker: "builder" },
@@ -1409,8 +1316,8 @@ const { VO_LINES } = __require('js/data/vo-lines.js');
 /**
  * Narration player in the Fishing Frenzy style: one reused <audio>, lines looked up by the exact
  * text on screen, unlocked by the Start tap, SFX ducked while a voice plays, every clip prefetched
- * quietly after Start. Without a clip (or with ?vo=0) the line falls back to the device's speech
- * voice, and without that it is simply shown for a reading-pace moment. Nothing ever blocks the game.
+ * quietly after Start. A line without a clip (or with ?vo=0) is shown at a reading pace; `?speech=1`
+ * lets the device voice read it. Nothing ever blocks the game.
  */
 const VO_DIR = 'assets/audio/vo/';
 /** A twentieth of a second of silence: unlocks audio on tablets without ever sounding a real line. */
@@ -1456,6 +1363,10 @@ function createVoiceManager({ audio }) {
   let muted = false;
   let prefetchStarted = false;
   let settleCurrent = null; // resolves the line that is playing, so stop() never leaves a promise hanging
+  // The page is hidden (bug sheet A-04): every line holds where it is and nothing moves on until the page is back;
+  // a line asked for meanwhile waits to start. Each line in progress registers how to hold and release itself.
+  let paused = false;
+  const holding = new Set();
 
   // The production build (dist/) ships every clip as small Ogg Opus too and marks <html data-vo-ogg>;
   // browsers that can play it (Chrome, Firefox, Edge, newer Safari) take the Ogg, the rest keep the MP3.
@@ -1487,14 +1398,45 @@ function createVoiceManager({ audio }) {
     return voices[0] ?? null;
   }
 
+  /** A reading-pace line (no clip): a countdown that stops while the page is hidden. */
+  function holdableWait(ms) {
+    return new Promise((resolve) => {
+      let left = ms;
+      let since = 0;
+      let timer = 0;
+      const line = {
+        hold() { if (!timer) return; clearTimeout(timer); timer = 0; left = Math.max(0, left - (performance.now() - since)); },
+        release() { if (timer) return; since = performance.now(); timer = setTimeout(() => { holding.delete(line); resolve(); }, left); },
+      };
+      holding.add(line);
+      if (!paused) line.release();
+    });
+  }
+
   function playClip(clip, myToken, onStart = () => {}) {
     return new Promise((resolve) => {
       let started = false;
       let settled = false;
+      let held = false;
       let watchdog = 0;
+      const line = {
+        hold() {
+          if (held || settled) return;
+          held = true;
+          clearTimeout(watchdog);
+          try { element.pause(); } catch { /* nothing to pause */ }
+        },
+        release() {
+          if (!held || settled) return;
+          held = false;
+          waitForSound();
+          start();
+        },
+      };
       const finish = (spoke) => {
         if (settled) return;
         settled = true;
+        holding.delete(line);
         clearTimeout(watchdog);
         onStart();                 // never leave a caption waiting for a voice that did not come
         if (myToken === token) {
@@ -1534,15 +1476,27 @@ function createVoiceManager({ audio }) {
       element.onwaiting = () => myToken === token && waitForSound();
       element.onended = () => myToken === token && finish(true);
       element.onerror = () => myToken === token && finish(started);
-      waitForSound();
+      function start() {
+        try {
+          const playing = element.play();
+          playing?.catch(() => myToken === token && !held && finish(false));   // (a hold interrupts play(): not a failure)
+        } catch {
+          finish(false);
+        }
+      }
+      holding.add(line);
       try {
         element.src = sourceFor(clip);
         element.playbackRate = rate;
         element.muted = muted;
-        const playing = element.play();
-        playing?.catch(() => myToken === token && finish(false));
       } catch {
         finish(false);
+        return;
+      }
+      if (paused) held = true;        // asked for while the page is hidden: it starts when the page is back
+      else {
+        waitForSound();
+        start();
       }
     });
   }
@@ -1566,16 +1520,24 @@ function createVoiceManager({ audio }) {
         }
         resolve(true);
       };
-      settleCurrent = finish;
-      utterance.onend = finish;
-      utterance.onerror = finish;
-      watchdog = setTimeout(finish, (estimateSeconds(text) / rate) * 1000 + 1500);
+      const line = {
+        hold() { clearTimeout(watchdog); try { speechSynthesis.pause(); } catch { /* not speaking */ } },
+        release() { try { speechSynthesis.resume(); } catch { /* not speaking */ } arm(); },
+      };
+      const done = () => { holding.delete(line); finish(); };
+      const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(done, (estimateSeconds(text) / rate) * 1000 + 1500); };
+      holding.add(line);
+      settleCurrent = done;
+      utterance.onend = done;
+      utterance.onerror = done;
+      arm();
       audio.duck(true);
       try {
         speechSynthesis.cancel();
         speechSynthesis.speak(utterance);
+        if (paused) line.hold();     // asked for while the page is hidden: it waits, like a clip, until the page is back
       } catch {
-        finish();
+        done();
       }
     });
   }
@@ -1620,7 +1582,12 @@ function createVoiceManager({ audio }) {
         return { seconds: estimateSeconds(text) / rate, spoke: true, rate, started: Promise.resolve(), finished: speakWithDevice(text, speaker, myToken).then(() => undefined) };
       }
       const seconds = estimateSeconds(text) / rate;
-      return { seconds, spoke: false, rate, started: Promise.resolve(), finished: new Promise((resolve) => setTimeout(resolve, seconds * 1000)) };
+      return { seconds, spoke: false, rate, started: Promise.resolve(), finished: holdableWait(seconds * 1000) };
+    },
+    /** The page went out of sight (true) or came back (false): the line in progress holds, then goes on. */
+    setPaused(value) {
+      paused = Boolean(value);
+      for (const line of [...holding]) paused ? line.hold() : line.release();
     },
     stop() {
       const interrupted = settleCurrent;
@@ -2046,7 +2013,7 @@ const COPY = Object.freeze({
       right: 'Move the hook right',
       pick: 'Pick up the frame under the hook',
       pickOff: 'Pick up a frame: first move the hook over a frame and lower it',
-      drop: 'Drop the frame here',
+      drop: 'Place the frame on the bridge',
       dropReady: 'Drop the frame on the glowing spot',
       keyboard: 'Keyboard: the arrow keys or W, A, S, D move the hook. Space picks up or drops.',
     },
@@ -2058,10 +2025,9 @@ const COPY = Object.freeze({
     lower: 'Lower the hook onto the frame.',
     raise: 'Raise the hook above the frame.',
     pick: 'Press PICK to lift this frame.',
-    align: 'Move the frame over the glowing spot.',
-    lowerFrame: 'Lower the frame onto the deck.',
+    align: 'Press DROP to place the frame on the bridge.',
+    lowerFrame: 'Press DROP to place the frame on the bridge.',
     drop: 'Press DROP to place the frame.',
-    missed: 'That was not on the spot. Line the frame up with the glowing spot, then press DROP.',
   },
   feedback: {
     correct: 'Great choice!',
@@ -2106,14 +2072,9 @@ __define('js/core/control-art.js', function () {
  *   ctl-action-orange  PICK, and DROP while the frame is not yet on its spot
  *   ctl-action-green   DROP when the frame stands on the spot (ready)
  *   ctl-action-grey    the action key while there is nothing it can do
- * On every cap the face (the part above the lip) is centred at FACE_Y of the art's height: icons sit there.
+ * The caps are drawn by styles/components.css. On every cap the face (the part above the lip) is centred at FACE_Y
+ * of the art's height: icons sit there.
  */
-const CONTROL_ART = Object.freeze({
-  key: 'assets/images/ui/ctl-key-yellow.png',
-  action: 'assets/images/ui/ctl-action-orange.png',
-  ready: 'assets/images/ui/ctl-action-green.png',
-  off: 'assets/images/ui/ctl-action-grey.png',
-});
 const FACE_Y = 0.46;
 
 /** An outlined icon: each shape twice, a wide navy edge under the white face. */
@@ -2134,7 +2095,7 @@ const ACTION_ICONS = Object.freeze({
   pick: outlined('0 0 48 48', '<circle class="ctl-icon__line" cx="27" cy="7" r="4.5"/><path class="ctl-icon__line" d="M27 11.5v19a9.5 9.5 0 0 1-19 0v-5"/>'),
   drop: outlined('0 0 48 48', '<path class="ctl-icon__line" d="M24 5v27M13.5 22 24 32.5 34.5 22"/><path class="ctl-icon__line icon-deck" d="M8.5 42.5h31"/>'),
 });
-  return { CONTROL_ART, FACE_Y, ARROW_ICON, ACTION_ICONS };
+  return { FACE_Y, ARROW_ICON, ACTION_ICONS };
 });
 __define('js/core/input-manager.js', function () {
 const { CONTROLS_LAYOUT } = __require('js/data/layout.js');
@@ -3323,17 +3284,28 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
     },
 
     /**
-     * DROP away from the spot: the claw opens where it is and lets the frame go (the level engine lets it fall).
-     * Resolves like placeOnSpot: { option, left, top, scale }, or null.
+     * DROP anywhere over the bridge, away from the spot: the crane takes the load the rest of the way itself,
+     * over its spot and down onto the deck, then places it as placeOnSpot does (and resolves the same way).
      */
-    dropHere({ signal } = {}) {
-      return withSequence(async () => {
-        if (!carried || !setState(S.RELEASING)) return null;
-        await settleSway(signal, 160);
-        audio.play('clawOpen');
-        await claw.open();
-        return release();
+    async deliverToSpot(target, { signal, onPhase } = {}) {
+      if (!carried) return null;
+      onPhase?.('guide');
+      await withSequence(async () => {
+        const seat = target(depthScale(motion.depth));
+        const spot = screenToFront({ x: seat.x, y: seat.y, z: motion.depth });
+        // Let down low away from the spot: up to the carrying height first, so the frame never slides across the
+        // deck through the panels already standing there.
+        const low = motion.y > (CRANE_LAYOUT.restY + spot.y) / 2;
+        if (low && Math.abs(spot.x - motion.x) > 24) {
+          audio.play('winchUp');
+          await hoistTo(CRANE_LAYOUT.restY, { signal, duration: 480, ease: easings.outCubic });
+        }
+        await glideTo(spot.x, { signal, ease: easings.inOutCubic });
+        await settleSway(signal, 300);
+        audio.play('winchDown');
+        await hoistTo(spot.y - 2, { signal, duration: 640, ease: easings.outCubic });
       });
+      return this.placeOnSpot(target, { signal, onPhase });
     },
 
     /** Cinematics (hook, how-to demo): the whole delivery played by itself: carry out, line up, lower, place.
@@ -3648,11 +3620,6 @@ function createTube(x1, y1, x2, y2, { width = 16, palette = TUBE_PALETTES.paint,
   return tube;
 }
 
-/** Move an existing beam's ends (used while a frame flies into the bridge). */
-function moveTube(tube, x1, y1, x2, y2) {
-  placeBeam(tube, x1, y1, x2, y2);
-}
-
 /** Kept for the SVGs that add it once; the painted joints need no gradients. */
 function gussetDefs() {
   return svgElement('defs');
@@ -3669,7 +3636,7 @@ function createGusset(x, y, { radius = 17 } = {}) {
   group.appendChild(svgElement('g', { class: 'truss-node__rivets' }));
   return group;
 }
-  return { SVG_NS, STEEL_IMAGES, TUBE_PALETTES, svgElement, createTube, moveTube, gussetDefs, createGusset };
+  return { SVG_NS, STEEL_IMAGES, TUBE_PALETTES, svgElement, createTube, gussetDefs, createGusset };
 });
 __define('js/gameplay/frame-labels.js', function () {
 /**
@@ -4508,8 +4475,6 @@ function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
         drawable: true,
       });
       group.dataset.id = memberId(from, to);
-      group.style.setProperty('--origin-x', `${x1}px`);
-      group.style.setProperty('--origin-y', `${y1}px`);
       if (outer) membersGroup.appendChild(group);
       else membersGroup.insertBefore(group, membersGroup.querySelector('.member--chord'));
       memberEls.set(memberId(from, to), group);
@@ -4963,32 +4928,6 @@ function fitBubble(svg, box, tail) {
 __define('js/data/vo-word-times.js', function () {
 /** Generated by tools/vo/word_times.py: when each word starts in each narration clip (ms, at 1x). */
 const VO_WORD_TIMES = Object.freeze({
-  "vo001": [
-    350,
-    542,
-    944,
-    1136,
-    1328,
-    2044,
-    2920,
-    3070,
-    3382,
-    3574,
-    4150,
-    4342,
-    4726,
-    4918
-  ],
-  "vo002": [
-    310,
-    504,
-    799,
-    1103,
-    1398,
-    1592,
-    1787,
-    1981
-  ],
   "vo003": [
     310,
     537,
@@ -5030,16 +4969,6 @@ const VO_WORD_TIMES = Object.freeze({
     867,
     1509,
     1794
-  ],
-  "vo009": [
-    330,
-    518,
-    707,
-    1224,
-    1412,
-    2088,
-    2656,
-    3183
   ],
   "vo010": [
     410,
@@ -5127,23 +5056,6 @@ const VO_WORD_TIMES = Object.freeze({
     4295,
     4470
   ],
-  "vo021": [
-    300,
-    516,
-    733,
-    1599,
-    2260,
-    2422,
-    2738,
-    2955,
-    3402,
-    3618,
-    3944,
-    4161,
-    4378,
-    4970,
-    5494
-  ],
   "vo022": [
     320,
     544,
@@ -5192,28 +5104,6 @@ const VO_WORD_TIMES = Object.freeze({
     1640,
     1820
   ],
-  "vo027": [
-    300,
-    610,
-    990,
-    1180,
-    1540,
-    1890,
-    2270,
-    3140,
-    3330,
-    3710,
-    4020,
-    4400
-  ],
-  "vo028": [
-    260,
-    409,
-    558,
-    936,
-    1334,
-    1482
-  ],
   "vo065": [
     290,
     473,
@@ -5223,38 +5113,6 @@ const VO_WORD_TIMES = Object.freeze({
     1923,
     2107,
     2723
-  ],
-  "vo029": [
-    280,
-    568,
-    944,
-    1132,
-    1559,
-    1935,
-    2311,
-    2499,
-    3015,
-    3293,
-    4044
-  ],
-  "vo030": [
-    330,
-    506,
-    681,
-    857,
-    1162,
-    1468,
-    1819
-  ],
-  "vo066": [
-    330,
-    534,
-    738,
-    1146,
-    1644,
-    2028,
-    2232,
-    2436
   ],
   "vo032": [
     250,
@@ -5284,25 +5142,12 @@ const VO_WORD_TIMES = Object.freeze({
     4010,
     5673
   ],
-  "vo034": [
-    320,
-    515,
-    710,
-    1210
-  ],
   "vo035": [
     340,
     1200,
     1392,
     1934,
     2266
-  ],
-  "vo036": [
-    330,
-    574,
-    1279,
-    1957,
-    2331
   ],
   "vo037": [
     320,
@@ -5416,43 +5261,6 @@ const VO_WORD_TIMES = Object.freeze({
     1440,
     2860
   ],
-  "vo045": [
-    320,
-    1910,
-    2000,
-    2260,
-    2450,
-    2640,
-    2980,
-    3360,
-    3920
-  ],
-  "vo046": [
-    320,
-    531,
-    1263,
-    1686
-  ],
-  "vo069": [
-    320,
-    553,
-    1189,
-    2044,
-    2277,
-    2860,
-    3093,
-    4164
-  ],
-  "vo047": [
-    330,
-    666,
-    1098,
-    1574,
-    1790,
-    2654,
-    3216,
-    3622
-  ],
   "vo048": [
     320,
     493,
@@ -5511,21 +5319,6 @@ const VO_WORD_TIMES = Object.freeze({
     2930,
     3136,
     3567
-  ],
-  "vo054": [
-    320,
-    515,
-    869,
-    1453,
-    2521
-  ],
-  "vo070": [
-    370,
-    1015,
-    1320,
-    2255,
-    2470,
-    2685
   ],
   "vo055": [
     320,
@@ -5604,15 +5397,6 @@ const VO_WORD_TIMES = Object.freeze({
     4078,
     4271,
     4574
-  ],
-  "vo071": [
-    320,
-    544,
-    1592
-  ],
-  "vo064": [
-    360,
-    600
   ],
   "vo072": [
     320,
@@ -5963,17 +5747,6 @@ const VO_WORD_TIMES = Object.freeze({
     592,
     765,
     938
-  ],
-  "vo108": [
-    370,
-    683,
-    886,
-    1089,
-    2560,
-    2658,
-    3131,
-    3334,
-    3537
   ],
   "vo109": [
     330,
@@ -6412,9 +6185,9 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  *     Nothing that has been built is ever taken down.
  *
  * Two predicates decide everything the player can do (placement-controller.js): `pickState` lights a frame and
- * enables PICK together; `placeState` turns the spot and DROP green together. DROP is live the whole time a
- * frame hangs over the bridge: pressed away from the spot, the frame is let go where it is, falls into the canal,
- * and the task starts again from its checkpoint (the bridge as it was).
+ * enables PICK together; `placeState` turns the spot and DROP green together. DROP works the whole time a frame
+ * hangs over the bridge: pressed anywhere away from the spot, the crane takes the frame onto its spot itself, and
+ * it is judged the same way. A wrong frame never undoes the bridge: the same task is asked again.
  */
 function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
   const scope = createSequenceScope();
@@ -6520,7 +6293,8 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
   }
 
   /** What DROP would do now, or null when the frame cannot be let go: the one predicate behind the green spot
-   *  and the DROP button. `ready`: it would be set down on the spot; otherwise it would fall where it hangs. */
+   *  and the DROP button. `ready`: it would be set down on the spot where it is; otherwise the crane first takes it
+   *  onto the spot (anywhere over the bridge). */
   function releasable() {
     const state = gameState.get();
     const carried = crane.carried;
@@ -6649,8 +6423,8 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     syncUi();
   }
 
-  /** DROP: on the spot, the frame is set down and judged; anywhere else, it is let go and falls. One press does
-   *  one thing: the controls are locked until the result has played. */
+  /** DROP: on the spot, the frame is set down and judged; anywhere else over the bridge, the crane first takes it
+   *  onto the spot. One press does one thing: the controls are locked until the result has played. */
   async function releaseLoad() {
     const place = releasable();
     if (!place) return;
@@ -6659,8 +6433,7 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     followingLoad = false;
     lockInput();
     try {
-      if (place.ready) await placeOnBridge(carried);
-      else await dropOutside(carried);
+      await placeOnBridge(carried, { guided: !place.ready });
     } catch (error) {
       if (!isAbortError(error)) await recover(error);
     } finally {
@@ -6669,12 +6442,15 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     syncUi();
   }
 
-  async function placeOnBridge(option) {
+  /** `guided`: DROP was pressed away from the spot, so the crane carries the frame onto it first. */
+  async function placeOnBridge(option, { guided = false } = {}) {
     const level = currentLevel();
     const socket = placement.activeStage.socket;
-    const released = await crane.placeOnSpot((scale) => placement.bridgeTarget(option, scale), {
+    const target = (scale) => placement.bridgeTarget(option, scale);
+    const steps = {
       signal: scope.signal,
       onPhase(step) {
+        if (step === 'guide') fireAndForget(cameraShots.focusBridgeTarget(socket));
         if (step === 'align') bridge.setSocketAligned(true);
         if (step === 'lower') {
           bridge.setSocketLanding(true);
@@ -6685,7 +6461,8 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
           audio.play('bolt');
         }
       },
-    });
+    };
+    const released = await (guided ? crane.deliverToSpot(target, steps) : crane.placeOnSpot(target, steps));
     if (!released) throw new Error('the crane could not set the frame down');
     triangles.placeInWorld(option, released.left, released.top, released.scale);
     await triangles.seat(option);
@@ -6792,29 +6569,6 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     await sinkFrame(option);
     crane.alarm(false);
     await explained;
-    await cameraShots.resetCamera(500);
-    await startLevel(currentLevelIndex);
-  }
-
-  /**
-   * DROP pressed away from the spot: the claw lets go where it is. Only the carried frame is lost (into the
-   * canal); the learner is told how to place it, and the task starts again from its checkpoint.
-   */
-  async function dropOutside(option) {
-    gameState.update({ transition: 'level:restore' });
-    const signal = scope.signal;
-    const released = await crane.dropHere({ signal });
-    if (!released) throw new Error('the claw could not let the frame go');
-    triangles.placeInWorld(option, released.left, released.top, released.scale);
-    bridge.setSocketAligned(false);
-    bridge.setSocketLanding(false);
-    placeReady = false;
-    builder.worry();
-    const hinted = feedback.explain([COPY.hints.missed], signal);
-    hinted.catch(() => {});
-    await sinkFrame(option);
-    homeTrip = crane.returnHome({ signal }).catch(() => {});
-    await hinted;
     await cameraShots.resetCamera(500);
     await startLevel(currentLevelIndex);
   }
@@ -8949,7 +8703,9 @@ function createGameplayScreen({ els, feedback, triangles, camera, builder, level
 __define('js/screens/screen-helpers.js', function () {
 const { playClassAnimation } = __require('js/core/motion.js');
 const ICONS = {
-  replay: '<svg class="round-key__icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5a11 11 0 1 1-10.4 7.4" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M3.2 5.6 5.6 13l7.2-2.6" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // A round arrow coming back to its start: the ring runs from the top, round the right and the bottom, and
+  // stops short at the upper left; a solid arrowhead at the top points back along it (to the left).
+  replay: '<svg class="round-key__icon" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 26A27 27 0 1 1 24.6 43.8" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><path d="M32 26 53 12.5V39.5Z" fill="currentColor" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/></svg>',
 };
 
 /** A round key like the title's Play (no text: `label` is only its accessible name), e.g. replay on the completion screen. */
@@ -8990,10 +8746,17 @@ async function zoomToCab({ camera, builder, signal, duration = 1300 }) {
 });
 __define('js/screens/completion-screen.js', function () {
 const { COPY } = __require('js/data/copy.js');
-const { wait, playClassAnimation, createSequenceScope } = __require('js/core/motion.js');
+const { wait, playClassAnimation, createSequenceScope, prefersReducedMotion } = __require('js/core/motion.js');
 const { createCtaButton } = __require('js/screens/screen-helpers.js');
 const { zoomToCab } = __require('js/screens/story-screens.js');
 const { createTownLife } = __require('js/gameplay/town-life.js');
+/** The ending's art (Figma AI): the sign hung on the jib and the replay disc. app.js fetches them while the title
+ *  plays, so the ending never waits for them. */
+const ENDING_SIGN = 'assets/images/ui/ending-sign-v1.webp';
+const ENDING_IMAGES = Object.freeze([ENDING_SIGN, 'assets/images/ui/round-button-v1.webp']);
+/** The sign's fall (ms) before it slams onto the jib: 46% of `ending-sign-drop` (animations.css, 1000 ms). */
+const ENDING_SIGN_FALL_MS = 460;
+
 /** PDF p18 "Excellent work!" state, then the side-view celebration (bug sheet C2-12: no road-level shots). */
 function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge, feedback, fx, input, triangles, builder, levelEngine, screenManager }) {
   const scope = createSequenceScope();
@@ -9001,13 +8764,14 @@ function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge
   let overlay = null;
   const town = createTownLife({ bridgeEl: els.bridge, fx, audio });
 
-  /** BRIDGE BUILT! in the title's wordmark (the subline as its amber tag); the replay key in the centre. */
+  /** The BRIDGE BUILT! sign (the title sign's letter girder) on the jib; the replay key in the centre. The headline
+   *  is in the art, so the picture carries it as its text; the subline is only spoken. */
   function buildOverlay() {
     overlay = document.createElement('section');
     overlay.className = 'completion';
     overlay.setAttribute('aria-label', `${copy.headline} ${copy.subline}`);
     overlay.innerHTML = `
-      <h2 class="completion__sign title-mark"><span class="title-mark__name">${copy.headline}</span><span class="title-mark__sub">${copy.subline}</span></h2>`;
+      <h2 class="completion__sign ending-sign"><img class="ending-sign__art" src="${ENDING_SIGN}" alt="${copy.headline}" width="1433" height="328" decoding="async"></h2>`;
     els.overlays.appendChild(overlay);
   }
 
@@ -9038,11 +8802,16 @@ function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge
       await feedback.hideBubble();
       builder.cheer();
       await camera.reset(1600, scope.signal).catch(() => {});
-      // The ending (bug sheet C2-12), all in the side view: BRIDGE BUILT! and GREAT WORK, ENGINEER! go up, a light
-      // shower of confetti, and a car drives across the finished bridge; then the town keeps using it.
+      // The ending (bug sheet C2-12), all in the side view: the BRIDGE BUILT! sign drops onto the jib (the title's
+      // slide whistle, then its clang), a light shower of confetti as it lands, and a car drives across the
+      // finished bridge; then the town keeps using it.
       buildOverlay();
-      const bannerEl = overlay.querySelector('.completion__sign');
-      playClassAnimation(bannerEl, 'is-entering', 800);
+      const signEl = overlay.querySelector('.completion__sign');
+      const still = prefersReducedMotion();
+      if (!still) audio.play('signFall', { seconds: ENDING_SIGN_FALL_MS / 1000 });
+      playClassAnimation(signEl, 'is-entering', 1100);
+      await wait(still ? 0 : ENDING_SIGN_FALL_MS, scope.signal);
+      audio.play('signClang', { size: 0.8 });
       fx.confetti(40);
       audio.play('celebration');
       const crossing = town.crossCar();
@@ -9073,7 +8842,7 @@ function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge
     },
   };
 }
-  return { createCompletionScreen };
+  return { ENDING_IMAGES, createCompletionScreen };
 });
 __define('js/learning/blueprint-sheet.js', function () {
 /**
@@ -14210,7 +13979,7 @@ const { createSiteCrew, CREW_IMAGES } = __require('js/gameplay/site-crew.js');
 const { createIntroScreen } = __require('js/screens/intro-screen.js');
 const { createHowToPlayScreen } = __require('js/screens/how-to-play-screen.js');
 const { createGameplayScreen } = __require('js/screens/gameplay-screen.js');
-const { createCompletionScreen } = __require('js/screens/completion-screen.js');
+const { createCompletionScreen, ENDING_IMAGES } = __require('js/screens/completion-screen.js');
 const { createLearningScreen } = __require('js/screens/learning-screen.js');
 const { createProgressStore } = __require('js/learning/progress-store.js');
 const { LEARNING_SCREENS } = __require('js/learning/learning-content.js');
@@ -14225,7 +13994,6 @@ const CRITICAL_IMAGES = [
   'assets/images/ui/ctl-action-orange.png',
   'assets/images/ui/ctl-action-green.png',
   'assets/images/ui/ctl-action-grey.png',
-  'assets/images/ui/round-amber.png',
   'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier-v2.png',
   'assets/images/bridge/deck-tile-v2.png',
@@ -14241,9 +14009,6 @@ const CRITICAL_IMAGES = [
   'assets/images/crane-kit/jib-underside-v2.png',
   ...CRANE_RIG.claw.states.map((state) => state.src),
   'assets/images/crane-kit/cable-tile-v2.png',
-  'assets/images/crane/bolt.png',
-  'assets/images/fx/sparkle-cluster.png',
-  'assets/images/fx/sparkle-big.png',
   'assets/images/fx/ripple-1.png',
   'assets/images/fx/ripple-2.png',
   ...STEEL_IMAGES,
@@ -14254,6 +14019,7 @@ const CRITICAL_IMAGES = [
 const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
+  ...ENDING_IMAGES,
   ...(LEARNING_SECTION ? [BOARD.backdrop, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
@@ -14514,10 +14280,10 @@ async function boot() {
   loop.start();
   document.addEventListener('visibilitychange', () => {
     audio.setMusicPaused(document.hidden);
+    voice.setPaused(document.hidden);          // the line holds and the story waits until the page is back (A-04)
     if (document.hidden) {
       input.releaseAll();
       audio.stopAllLoops();
-      voice.stop();
     }
   });
   wireMuteButton(els.mute, audio, voice);

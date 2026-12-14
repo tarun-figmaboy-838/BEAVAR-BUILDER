@@ -30,9 +30,9 @@ const FIT_SHOT = Object.freeze({ y: LOAD_SHOT.y, maxScale: LOAD_SHOT.scale, room
  *     Nothing that has been built is ever taken down.
  *
  * Two predicates decide everything the player can do (placement-controller.js): `pickState` lights a frame and
- * enables PICK together; `placeState` turns the spot and DROP green together. DROP is live the whole time a
- * frame hangs over the bridge: pressed away from the spot, the frame is let go where it is, falls into the canal,
- * and the task starts again from its checkpoint (the bridge as it was).
+ * enables PICK together; `placeState` turns the spot and DROP green together. DROP works the whole time a frame
+ * hangs over the bridge: pressed anywhere away from the spot, the crane takes the frame onto its spot itself, and
+ * it is judged the same way. A wrong frame never undoes the bridge: the same task is asked again.
  */
 export function createLevelEngine({ gameState, crane, claw, triangles, bridge, placement, feedback, camera, input, audio, voice, builder, crew, fx = null, onComplete, onCheckpoint }) {
   const scope = createSequenceScope();
@@ -138,7 +138,8 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
   }
 
   /** What DROP would do now, or null when the frame cannot be let go: the one predicate behind the green spot
-   *  and the DROP button. `ready`: it would be set down on the spot; otherwise it would fall where it hangs. */
+   *  and the DROP button. `ready`: it would be set down on the spot where it is; otherwise the crane first takes it
+   *  onto the spot (anywhere over the bridge). */
   function releasable() {
     const state = gameState.get();
     const carried = crane.carried;
@@ -267,8 +268,8 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     syncUi();
   }
 
-  /** DROP: on the spot, the frame is set down and judged; anywhere else, it is let go and falls. One press does
-   *  one thing: the controls are locked until the result has played. */
+  /** DROP: on the spot, the frame is set down and judged; anywhere else over the bridge, the crane first takes it
+   *  onto the spot. One press does one thing: the controls are locked until the result has played. */
   async function releaseLoad() {
     const place = releasable();
     if (!place) return;
@@ -277,8 +278,7 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     followingLoad = false;
     lockInput();
     try {
-      if (place.ready) await placeOnBridge(carried);
-      else await dropOutside(carried);
+      await placeOnBridge(carried, { guided: !place.ready });
     } catch (error) {
       if (!isAbortError(error)) await recover(error);
     } finally {
@@ -287,12 +287,15 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     syncUi();
   }
 
-  async function placeOnBridge(option) {
+  /** `guided`: DROP was pressed away from the spot, so the crane carries the frame onto it first. */
+  async function placeOnBridge(option, { guided = false } = {}) {
     const level = currentLevel();
     const socket = placement.activeStage.socket;
-    const released = await crane.placeOnSpot((scale) => placement.bridgeTarget(option, scale), {
+    const target = (scale) => placement.bridgeTarget(option, scale);
+    const steps = {
       signal: scope.signal,
       onPhase(step) {
+        if (step === 'guide') fireAndForget(cameraShots.focusBridgeTarget(socket));
         if (step === 'align') bridge.setSocketAligned(true);
         if (step === 'lower') {
           bridge.setSocketLanding(true);
@@ -303,7 +306,8 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
           audio.play('bolt');
         }
       },
-    });
+    };
+    const released = await (guided ? crane.deliverToSpot(target, steps) : crane.placeOnSpot(target, steps));
     if (!released) throw new Error('the crane could not set the frame down');
     triangles.placeInWorld(option, released.left, released.top, released.scale);
     await triangles.seat(option);
@@ -410,29 +414,6 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     await sinkFrame(option);
     crane.alarm(false);
     await explained;
-    await cameraShots.resetCamera(500);
-    await startLevel(currentLevelIndex);
-  }
-
-  /**
-   * DROP pressed away from the spot: the claw lets go where it is. Only the carried frame is lost (into the
-   * canal); the learner is told how to place it, and the task starts again from its checkpoint.
-   */
-  async function dropOutside(option) {
-    gameState.update({ transition: 'level:restore' });
-    const signal = scope.signal;
-    const released = await crane.dropHere({ signal });
-    if (!released) throw new Error('the claw could not let the frame go');
-    triangles.placeInWorld(option, released.left, released.top, released.scale);
-    bridge.setSocketAligned(false);
-    bridge.setSocketLanding(false);
-    placeReady = false;
-    builder.worry();
-    const hinted = feedback.explain([COPY.hints.missed], signal);
-    hinted.catch(() => {});
-    await sinkFrame(option);
-    homeTrip = crane.returnHome({ signal }).catch(() => {});
-    await hinted;
     await cameraShots.resetCamera(500);
     await startLevel(currentLevelIndex);
   }

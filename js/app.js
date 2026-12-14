@@ -29,7 +29,7 @@ import { createSiteCrew, CREW_IMAGES } from './gameplay/site-crew.js';
 import { createIntroScreen } from './screens/intro-screen.js';
 import { createHowToPlayScreen } from './screens/how-to-play-screen.js';
 import { createGameplayScreen } from './screens/gameplay-screen.js';
-import { createCompletionScreen } from './screens/completion-screen.js';
+import { createCompletionScreen, ENDING_IMAGES } from './screens/completion-screen.js';
 import { createLearningScreen } from './screens/learning-screen.js';
 import { createProgressStore } from './learning/progress-store.js';
 import { LEARNING_SCREENS } from './learning/learning-content.js';
@@ -45,7 +45,6 @@ const CRITICAL_IMAGES = [
   'assets/images/ui/ctl-action-orange.png',
   'assets/images/ui/ctl-action-green.png',
   'assets/images/ui/ctl-action-grey.png',
-  'assets/images/ui/round-amber.png',
   'assets/images/ui/round-navy.png',
   'assets/images/bridge/pier-v2.png',
   'assets/images/bridge/deck-tile-v2.png',
@@ -61,9 +60,6 @@ const CRITICAL_IMAGES = [
   'assets/images/crane-kit/jib-underside-v2.png',
   ...CRANE_RIG.claw.states.map((state) => state.src),
   'assets/images/crane-kit/cable-tile-v2.png',
-  'assets/images/crane/bolt.png',
-  'assets/images/fx/sparkle-cluster.png',
-  'assets/images/fx/sparkle-big.png',
   'assets/images/fx/ripple-1.png',
   'assets/images/fx/ripple-2.png',
   ...STEEL_IMAGES,
@@ -74,6 +70,7 @@ const CRITICAL_IMAGES = [
 const LATER_IMAGES = [
   ...CREW_IMAGES,
   ...TOWN_LIFE_IMAGES,
+  ...ENDING_IMAGES,
   ...(LEARNING_SECTION ? [BOARD.backdrop, ...WIDGET_IMAGES] : []),
 ].map((src) => ({ key: src, src }));
 
@@ -334,10 +331,10 @@ async function boot() {
   loop.start();
   document.addEventListener('visibilitychange', () => {
     audio.setMusicPaused(document.hidden);
+    voice.setPaused(document.hidden);          // the line holds and the story waits until the page is back (A-04)
     if (document.hidden) {
       input.releaseAll();
       audio.stopAllLoops();
-      voice.stop();
     }
   });
   wireMuteButton(els.mute, audio, voice);

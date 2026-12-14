@@ -58,7 +58,6 @@
    bare steel and the road, ribbon and traffic behind it stay visible. */
 .panel.is-installed { fill-opacity: 0; stroke-opacity: 0; transition: fill-opacity 1100ms ease-out, stroke-opacity 1100ms ease-out; }
 .panel.is-installed.is-lit { fill-opacity: 0.72; stroke-opacity: 1; transition: fill-opacity 260ms ease-out, stroke-opacity 260ms ease-out; animation: plate-pop 520ms var(--ease-back) 1, plate-shine 700ms ease-in-out 3 alternate; }
-.truss-root.is-collapsing .panel.is-installed { animation: node-fall 900ms var(--ease-in) forwards; animation-delay: var(--fall-delay, 0ms); }
 
 .truss { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 /* The far truss (a <use> copy of this one, js/gameplay/bridge-controller.js): in the bridge's own shade and a little
@@ -66,8 +65,6 @@
 .truss--back { filter: brightness(0.58) saturate(0.85) blur(0.4px); }
 .truss-panels { opacity: var(--truss-panels, 1); }
 .truss-root { transform-box: view-box; transform-origin: 960px 600px; }
-.truss-root.is-warning { animation: truss-warning 720ms linear 1; }
-.truss-root.is-swaying { animation: truss-sway 1500ms ease-in-out 1 forwards; }
 .truss-root.is-settling { animation: truss-settle 560ms var(--ease-out) 1; }
 .truss-root.is-proud { animation: truss-proud 1000ms var(--ease-out) 1; }
 
@@ -86,16 +83,6 @@
 .truss-node.is-bolted .truss-node__rivets { opacity: 1; transform: scale(1); }
 .truss-node.is-bolted .truss-node__plate { animation: plate-bolted 420ms var(--ease-out) 1; }
 .truss-node.is-instant .truss-node__rivets { transition: none; }
-
-.truss-root.is-collapsing .member {
-  animation: member-fall 980ms var(--ease-in) forwards;
-  animation-delay: var(--fall-delay, 0ms);
-  transform-origin: var(--origin-x) var(--origin-y);
-}
-.truss-root.is-collapsing .truss-node {
-  animation: node-fall 900ms var(--ease-in) forwards;
-  animation-delay: var(--fall-delay, 0ms);
-}
 
 /* ---------- Option platform & triangles ---------- */
 .platform__deck {
@@ -173,7 +160,6 @@
 .flight-frame { filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.3)); }
 
 /* ---------- FX ---------- */
-.fx-spark { position: absolute; width: 96px; transform: translate(-50%, -50%); animation: spark-burst 640ms var(--ease-out) forwards; }
 .fx-puff { position: absolute; width: 0; height: 0; pointer-events: none; }
 .fx-puff i {
   position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
@@ -367,9 +353,7 @@
   filter: brightness(0.82);
 }
 .crane-arm .trolley { transform: translateZ(31px); }
-.crane-tower, .crane-jib-tip { position: absolute; }
-.crane-tower { display: flex; flex-direction: column; }
-.crane-tower__part { display: block; width: 100%; }
+.crane-jib-tip { position: absolute; }
 .crane-tower__mast { background-repeat: repeat-y; background-position: 0 0; }
 .crane-jib { position: absolute; background-repeat: repeat-x; }
 .trolley-rig { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
@@ -453,7 +437,6 @@
 .townie.is-moving.townie--ride img { animation: townie-ride 340ms ease-in-out infinite alternate; }
 .townie.is-moving.townie--pedal img { animation: townie-pedal 520ms ease-in-out infinite alternate; }
 .townie.is-moving.townie--walk img { animation: townie-walk 420ms ease-in-out infinite alternate; transform-origin: 50% 100%; }
-.townie.is-cheering img { animation: townie-cheer 360ms var(--ease-out) 3 alternate; transform-origin: 50% 100%; }
 /* A walk cycle: a strip of 4 frames side by side, stepped through (no in-betweens: each frame is a pose). */
 .walk-strip { display: block; background-repeat: no-repeat; background-size: 400% 100%; animation: walk-frames var(--cycle, 600ms) steps(4, end) infinite; }
 .townie.is-moving.townie--cycle .walk-strip { animation-play-state: running; }

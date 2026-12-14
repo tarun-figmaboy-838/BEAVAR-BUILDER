@@ -98,11 +98,6 @@ export function createTube(x1, y1, x2, y2, { width = 16, palette = TUBE_PALETTES
   return tube;
 }
 
-/** Move an existing beam's ends (used while a frame flies into the bridge). */
-export function moveTube(tube, x1, y1, x2, y2) {
-  placeBeam(tube, x1, y1, x2, y2);
-}
-
 /** Kept for the SVGs that add it once; the painted joints need no gradients. */
 export function gussetDefs() {
   return svgElement('defs');

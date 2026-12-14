@@ -68,13 +68,6 @@ const SOUNDS = {
       tone({ t0: t0 + 0.09, type: 'sine', freq: 1975, duration: 0.8, gain: 0.06, release: 0.7 });
     },
   },
-  paperRoll: {
-    minInterval: 1,
-    play: ({ noise, t0 }) => {
-      noise({ t0, duration: 0.85, gain: 0.08, filter: 'bandpass', freq: 2600, freqEnd: 700, q: 0.7, attack: 0.05, release: 0.3 });
-      noise({ t0: t0 + 0.86, duration: 0.1, gain: 0.1, filter: 'lowpass', freq: 500 });
-    },
-  },
   paperUnfold: {
     minInterval: 1,
     play: ({ noise, tone, t0 }) => {
@@ -193,16 +186,6 @@ const SOUNDS = {
       tone({ t0: t0 + 0.09, type: 'sine', freq: 520, freqEnd: 300, duration: 0.22, gain: 0.06, release: 0.18 });
     },
   },
-  /** Wrong frame: a comic sad trombone (wah-wah-waaah), soft. */
-  wahwah: {
-    minInterval: 1,
-    play: ({ tone, t0 }) => {
-      [[0, 311, 294], [0.28, 294, 277], [0.56, 277, 220]].forEach(([at, f0, f1], i) => {
-        tone({ t0: t0 + at, type: 'sawtooth', freq: f0, freqEnd: f1, duration: i === 2 ? 0.6 : 0.24, gain: 0.03, release: i === 2 ? 0.35 : 0.08 });
-        tone({ t0: t0 + at, type: 'triangle', freq: f0 / 2, freqEnd: f1 / 2, duration: i === 2 ? 0.6 : 0.24, gain: 0.04, release: i === 2 ? 0.35 : 0.08 });
-      });
-    },
-  },
   /** A part of the bridge is finished: a tiny ta-da. */
   tada: {
     minInterval: 1,
@@ -213,15 +196,6 @@ const SOUNDS = {
     },
   },
   /* ---- The opening ceremony and the town on the new bridge ---- */
-  /** Scissors: two quick metallic shears (open, then the blades closing with a ring). */
-  snip: {
-    minInterval: 0.2,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.05, gain: 0.16, filter: 'highpass', freq: 5200 });
-      noise({ t0: t0 + 0.11, duration: 0.07, gain: 0.26, filter: 'bandpass', freq: 3800, q: 3 });
-      tone({ t0: t0 + 0.11, type: 'triangle', freq: 2600, freqEnd: 2200, duration: 0.18, gain: 0.05, release: 0.15 });
-    },
-  },
   /** A soft footstep (pitch varies a little, so a walk does not sound like a metronome). */
   step: {
     minInterval: 0.12,
@@ -270,17 +244,6 @@ const SOUNDS = {
     },
   },
   /* ---- Triangle Workshop (js/learning): quiet, short, never over the narration ---- */
-  /** The drafting board rising on its hydraulics: a low hum that settles with a click. */
-  panelRise: {
-    minInterval: 0.5,
-    play: ({ tone, noise, t0 }) => {
-      tone({ t0, type: 'sawtooth', freq: 70, freqEnd: 120, duration: 0.8, gain: 0.04, release: 0.3 });
-      noise({ t0, duration: 0.8, gain: 0.03, filter: 'lowpass', freq: 500, release: 0.3 });
-      noise({ t0: t0 + 0.82, duration: 0.04, gain: 0.16, filter: 'bandpass', freq: 1800, q: 2 });
-    },
-  },
-  /** A side being drawn or traced: a soft pencil sweep. */
-  drawLine: { minInterval: 0.2, play: ({ noise, t0 }) => noise({ t0, duration: 0.42, gain: 0.07, filter: 'bandpass', freq: 1800, freqEnd: 2600, q: 1.2, attack: 0.03, release: 0.25 }) },
   /** A measurement lands on its tag: a tape click and a small bright tone. */
   measure: {
     minInterval: 0.15,
@@ -315,22 +278,6 @@ const SOUNDS = {
     play: ({ tone, t0 }) => {
       tone({ t0, type: 'sine', freq: 392, freqEnd: 370, duration: 0.14, gain: 0.07 });
       tone({ t0: t0 + 0.16, type: 'sine', freq: 330, freqEnd: 311, duration: 0.2, gain: 0.07, release: 0.15 });
-    },
-  },
-  /** A category is named: a two-note chime. */
-  badge: {
-    minInterval: 0.3,
-    play: ({ tone, t0 }) => {
-      tone({ t0, type: 'sine', freq: 880, duration: 0.18, gain: 0.07 });
-      tone({ t0: t0 + 0.12, type: 'sine', freq: 1319, duration: 0.42, gain: 0.07, release: 0.35 });
-      tone({ t0: t0 + 0.12, type: 'triangle', freq: 1760, duration: 0.3, gain: 0.02, release: 0.25 });
-    },
-  },
-  controlPress: {
-    minInterval: 0.05,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 0.04, gain: 0.18, freq: 900 });
-      tone({ t0, type: 'sine', freq: 170, freqEnd: 120, duration: 0.07, gain: 0.12 });
     },
   },
   /** An arrow key: a short plastic click, pitched per direction so the four keys sound distinct. */
@@ -500,22 +447,6 @@ const SOUNDS = {
     play: ({ tone, t0 }) => {
       tone({ t0, type: 'triangle', freq: 330, freqEnd: 300, duration: 0.26, gain: 0.16 });
       tone({ t0: t0 + 0.26, type: 'triangle', freq: 262, freqEnd: 236, duration: 0.36, gain: 0.16 });
-    },
-  },
-  creak: {
-    minInterval: 0.4,
-    play: ({ tone, noise, t0 }) => {
-      tone({ t0, type: 'sawtooth', freq: 95, freqEnd: 68, duration: 0.9, gain: 0.05, release: 0.6 });
-      noise({ t0, duration: 0.9, gain: 0.07, filter: 'bandpass', freq: 420, freqEnd: 260, q: 3, release: 0.6 });
-    },
-  },
-  collapse: {
-    loud: true,
-    minInterval: 1,
-    play: ({ tone, noise, t0 }) => {
-      noise({ t0, duration: 1.3, gain: 0.45, freq: 320, freqEnd: 110, release: 0.9 });
-      tone({ t0, type: 'sine', freq: 62, freqEnd: 40, duration: 0.9, gain: 0.3, release: 0.7 });
-      [0.18, 0.36, 0.6, 0.82].forEach((offset, index) => noise({ t0: t0 + offset, duration: 0.08, gain: 0.26 - index * 0.04, freq: 900 }));
     },
   },
   splash: {

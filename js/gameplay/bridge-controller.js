@@ -168,8 +168,6 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
         drawable: true,
       });
       group.dataset.id = memberId(from, to);
-      group.style.setProperty('--origin-x', `${x1}px`);
-      group.style.setProperty('--origin-y', `${y1}px`);
       if (outer) membersGroup.appendChild(group);
       else membersGroup.insertBefore(group, membersGroup.querySelector('.member--chord'));
       memberEls.set(memberId(from, to), group);

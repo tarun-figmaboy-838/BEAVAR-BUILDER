@@ -6,14 +6,9 @@
  *   ctl-action-orange  PICK, and DROP while the frame is not yet on its spot
  *   ctl-action-green   DROP when the frame stands on the spot (ready)
  *   ctl-action-grey    the action key while there is nothing it can do
- * On every cap the face (the part above the lip) is centred at FACE_Y of the art's height: icons sit there.
+ * The caps are drawn by styles/components.css. On every cap the face (the part above the lip) is centred at FACE_Y
+ * of the art's height: icons sit there.
  */
-export const CONTROL_ART = Object.freeze({
-  key: 'assets/images/ui/ctl-key-yellow.png',
-  action: 'assets/images/ui/ctl-action-orange.png',
-  ready: 'assets/images/ui/ctl-action-green.png',
-  off: 'assets/images/ui/ctl-action-grey.png',
-});
 export const FACE_Y = 0.46;
 
 /** An outlined icon: each shape twice, a wide navy edge under the white face. */

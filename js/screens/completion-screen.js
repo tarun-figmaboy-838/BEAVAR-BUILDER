@@ -1,8 +1,15 @@
 import { COPY } from '../data/copy.js';
-import { wait, playClassAnimation, createSequenceScope } from '../core/motion.js';
+import { wait, playClassAnimation, createSequenceScope, prefersReducedMotion } from '../core/motion.js';
 import { createCtaButton } from './screen-helpers.js';
 import { zoomToCab } from './story-screens.js';
 import { createTownLife } from '../gameplay/town-life.js';
+
+/** The ending's art (Figma AI): the sign hung on the jib and the replay disc. app.js fetches them while the title
+ *  plays, so the ending never waits for them. */
+const ENDING_SIGN = 'assets/images/ui/ending-sign-v1.webp';
+export const ENDING_IMAGES = Object.freeze([ENDING_SIGN, 'assets/images/ui/round-button-v1.webp']);
+/** The sign's fall (ms) before it slams onto the jib: 46% of `ending-sign-drop` (animations.css, 1000 ms). */
+const ENDING_SIGN_FALL_MS = 460;
 
 /** PDF p18 "Excellent work!" state, then the side-view celebration (bug sheet C2-12: no road-level shots). */
 export function createCompletionScreen({ els, audio, voice, camera, crane, claw, bridge, feedback, fx, input, triangles, builder, levelEngine, screenManager }) {
@@ -11,13 +18,14 @@ export function createCompletionScreen({ els, audio, voice, camera, crane, claw,
   let overlay = null;
   const town = createTownLife({ bridgeEl: els.bridge, fx, audio });
 
-  /** BRIDGE BUILT! in the title's wordmark (the subline as its amber tag); the replay key in the centre. */
+  /** The BRIDGE BUILT! sign (the title sign's letter girder) on the jib; the replay key in the centre. The headline
+   *  is in the art, so the picture carries it as its text; the subline is only spoken. */
   function buildOverlay() {
     overlay = document.createElement('section');
     overlay.className = 'completion';
     overlay.setAttribute('aria-label', `${copy.headline} ${copy.subline}`);
     overlay.innerHTML = `
-      <h2 class="completion__sign title-mark"><span class="title-mark__name">${copy.headline}</span><span class="title-mark__sub">${copy.subline}</span></h2>`;
+      <h2 class="completion__sign ending-sign"><img class="ending-sign__art" src="${ENDING_SIGN}" alt="${copy.headline}" width="1433" height="328" decoding="async"></h2>`;
     els.overlays.appendChild(overlay);
   }
 
@@ -48,11 +56,16 @@ export function createCompletionScreen({ els, audio, voice, camera, crane, claw,
       await feedback.hideBubble();
       builder.cheer();
       await camera.reset(1600, scope.signal).catch(() => {});
-      // The ending (bug sheet C2-12), all in the side view: BRIDGE BUILT! and GREAT WORK, ENGINEER! go up, a light
-      // shower of confetti, and a car drives across the finished bridge; then the town keeps using it.
+      // The ending (bug sheet C2-12), all in the side view: the BRIDGE BUILT! sign drops onto the jib (the title's
+      // slide whistle, then its clang), a light shower of confetti as it lands, and a car drives across the
+      // finished bridge; then the town keeps using it.
       buildOverlay();
-      const bannerEl = overlay.querySelector('.completion__sign');
-      playClassAnimation(bannerEl, 'is-entering', 800);
+      const signEl = overlay.querySelector('.completion__sign');
+      const still = prefersReducedMotion();
+      if (!still) audio.play('signFall', { seconds: ENDING_SIGN_FALL_MS / 1000 });
+      playClassAnimation(signEl, 'is-entering', 1100);
+      await wait(still ? 0 : ENDING_SIGN_FALL_MS, scope.signal);
+      audio.play('signClang', { size: 0.8 });
       fx.confetti(40);
       audio.play('celebration');
       const crossing = town.crossCar();
