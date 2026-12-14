@@ -339,6 +339,26 @@ const SOUNDS = {
     minInterval: 0.2,
     play: ({ noise, t0 }) => noise({ t0, duration: 0.38, gain: 0.2, filter: 'bandpass', freq: 500, freqEnd: 2600, q: 0.9, release: 0.2 }),
   },
+  /** The pontoon surfaces: a run of rising bubbles, then the water breaks. */
+  surface: {
+    loud: true,
+    minInterval: 0.8,
+    play: ({ tone, noise, t0 }) => {
+      [0, 0.07, 0.14, 0.2, 0.27].forEach((dt, i) => tone({ t0: t0 + dt, type: 'sine', freq: 300 + i * 70, freqEnd: 620 + i * 90, duration: 0.08, gain: 0.05, release: 0.06 }));
+      noise({ t0: t0 + 0.28, duration: 0.6, gain: 0.26, filter: 'bandpass', freq: 600, freqEnd: 1600, q: 1, release: 0.4 });
+      noise({ t0: t0 + 0.33, duration: 0.35, gain: 0.1, filter: 'highpass', freq: 3000 });
+    },
+  },
+  /** A frame lands on the pontoon: a cartoon plonk (a low knock and a springy twang). */
+  plonk: {
+    minInterval: 0.06,
+    play: ({ tone, noise, t0 }) => {
+      tone({ t0, type: 'sine', freq: 150, freqEnd: 70, duration: 0.16, gain: 0.22 });
+      noise({ t0, duration: 0.05, gain: 0.1, freq: 900 });
+      tone({ t0: t0 + 0.03, type: 'triangle', freq: 660, freqEnd: 880, duration: 0.07, gain: 0.05 });
+      tone({ t0: t0 + 0.1, type: 'triangle', freq: 880, freqEnd: 520, duration: 0.16, gain: 0.04, release: 0.12 });
+    },
+  },
   thud: {
     loud: true,
     minInterval: 0.2,

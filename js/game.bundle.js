@@ -694,6 +694,26 @@ const SOUNDS = {
     minInterval: 0.2,
     play: ({ noise, t0 }) => noise({ t0, duration: 0.38, gain: 0.2, filter: 'bandpass', freq: 500, freqEnd: 2600, q: 0.9, release: 0.2 }),
   },
+  /** The pontoon surfaces: a run of rising bubbles, then the water breaks. */
+  surface: {
+    loud: true,
+    minInterval: 0.8,
+    play: ({ tone, noise, t0 }) => {
+      [0, 0.07, 0.14, 0.2, 0.27].forEach((dt, i) => tone({ t0: t0 + dt, type: 'sine', freq: 300 + i * 70, freqEnd: 620 + i * 90, duration: 0.08, gain: 0.05, release: 0.06 }));
+      noise({ t0: t0 + 0.28, duration: 0.6, gain: 0.26, filter: 'bandpass', freq: 600, freqEnd: 1600, q: 1, release: 0.4 });
+      noise({ t0: t0 + 0.33, duration: 0.35, gain: 0.1, filter: 'highpass', freq: 3000 });
+    },
+  },
+  /** A frame lands on the pontoon: a cartoon plonk (a low knock and a springy twang). */
+  plonk: {
+    minInterval: 0.06,
+    play: ({ tone, noise, t0 }) => {
+      tone({ t0, type: 'sine', freq: 150, freqEnd: 70, duration: 0.16, gain: 0.22 });
+      noise({ t0, duration: 0.05, gain: 0.1, freq: 900 });
+      tone({ t0: t0 + 0.03, type: 'triangle', freq: 660, freqEnd: 880, duration: 0.07, gain: 0.05 });
+      tone({ t0: t0 + 0.1, type: 'triangle', freq: 880, freqEnd: 520, duration: 0.16, gain: 0.04, release: 0.12 });
+    },
+  },
   thud: {
     loud: true,
     minInterval: 0.2,
@@ -3809,7 +3829,16 @@ const { buildFrameSvg } = __require('js/gameplay/frame-shapes.js');
 const { PLATFORM_LAYOUT } = __require('js/data/layout.js');
 const { wait, tween, easings, playClassAnimation, prefersReducedMotion } = __require('js/core/motion.js');
 /** Renders the option frames on the platform and tracks where each one lives. */
-function createTriangleController({ platformEl, placedLayerEl }) {
+/** The frames fall onto the pontoon from above the screen (CSS option-drop-in); they land this far into it. */
+const DROP_MS = 950;
+const LAND_AT = 0.62;
+const SURFACE_MS = 1100;
+
+/**
+ * `onSurface()` fires as the pontoon breaks the water, `onLand(x, y)` as each frame lands on it (stage px): the
+ * app adds the splash, the puff and the sounds.
+ */
+function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand }) {
   const deck = new Image();
   deck.className = 'platform__deck';
   deck.src = PLATFORM_LAYOUT.src;
@@ -3847,9 +3876,10 @@ function createTriangleController({ platformEl, placedLayerEl }) {
     optionsLayer.insertBefore(option.element, next ?? null);
   }
 
-  function enter(element, delayMs) {
+  function enter(element, delayMs, option = null) {
     if (prefersReducedMotion()) return;
     element.style.animationDelay = `${delayMs}ms`;
+    if (option && onLand) setTimeout(() => onLand(option.homeCenterX, option.baseY), delayMs + DROP_MS * LAND_AT);
     element.classList.add('is-entering');
     element.addEventListener('animationend', () => {
       element.classList.remove('is-entering');
@@ -3867,6 +3897,20 @@ function createTriangleController({ platformEl, placedLayerEl }) {
       await wait(400 + elements.length * 60);
     }
     elements.forEach((element) => element.remove());
+  }
+
+  /** The pontoon comes up out of the canal (the user: "platform come from inside the water"): put back under the
+   *  surface at once, then it rises through it with a splash, overshoots and bobs to rest. Resolves as it settles,
+   *  so the frames can start falling onto it. */
+  function surface() {
+    platformEl.classList.add('is-snapping');
+    platformEl.classList.remove('is-away', 'is-receding');
+    void platformEl.offsetWidth;                                 // no slide back up from where it went
+    platformEl.classList.remove('is-snapping');
+    if (prefersReducedMotion()) return Promise.resolve();
+    playClassAnimation(platformEl, 'is-surfacing', SURFACE_MS);
+    onSurface?.();
+    return wait(700);
   }
 
   function createOption(id, slotIndex) {
@@ -3899,10 +3943,10 @@ function createTriangleController({ platformEl, placedLayerEl }) {
         const option = createOption(id, slotIndex);
         options.set(id, option);
         insertInSlotOrder(option);
-        enter(option.element, added * 110);
+        enter(option.element, added * 170, option);            // each falls from the sky and lands with a plonk
         added += 1;
       });
-      if (added && !prefersReducedMotion()) await wait(560 + added * 110);
+      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * 170 + 120);
     },
     async clearOptions() {
       const elements = [...options.values()].map((option) => option.element);
@@ -4043,10 +4087,9 @@ function createTriangleController({ platformEl, placedLayerEl }) {
     },
     showPlatform() {
       if (!platformEl.classList.contains('is-away') && !platformEl.classList.contains('is-receding')) return Promise.resolve();
-      platformEl.classList.remove('is-away', 'is-receding');
-      return new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 460));
+      return surface();
     },
-    enterPlatform: () => playClassAnimation(platformEl, 'is-entering', 800),
+    enterPlatform: () => surface(),
 
     /* ---- Intro yard: decorative frames lying around (PDF p4-6) ---- */
     showIntroPile() {
@@ -8051,7 +8094,20 @@ async function boot() {
   const fx = createConstructionFx({ fxLayer: els.fx });
   const claw = createClawController({ clawEl: els.crane.querySelector('.claw') });
   const crane = createCraneController({ craneEl: els.crane, dom: craneDom, claw, gameState, audio });
-  const triangles = createTriangleController({ platformEl: els.platform, placedLayerEl: els.placed });
+  // The pontoon surfaces with a splash along its hull; each frame lands on it with a plonk and a puff of dust.
+  const triangles = createTriangleController({
+    platformEl: els.platform,
+    placedLayerEl: els.placed,
+    onSurface() {
+      audio.play('surface');
+      [500, 760, 960, 1160, 1420].forEach((x, i) => setTimeout(() => fx.splash(x, 1046), 260 + i * 60));
+    },
+    onLand(x, y) {
+      audio.play('plonk');
+      fx.puff(x - 46, y + 4, { drift: -18 });
+      fx.puff(x + 46, y + 4, { drift: 18 });
+    },
+  });
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
   // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
   const placement = createPlacementController({ triangles, cssScale: () => stageScale });

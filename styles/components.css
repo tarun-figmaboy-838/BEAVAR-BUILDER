@@ -238,7 +238,7 @@
 .dpad-dock { position: absolute; left: 10px; bottom: 12px; transform-origin: 0 100%; scale: var(--control-boost, 1); }
 .controls.is-entering .dpad-dock { animation: dock-enter-left 620ms var(--ease-out) both; }
 .controls.is-entering .action-dock { animation: dock-enter-right 620ms var(--ease-out) both; }
-.dpad { position: relative; width: 360px; height: 360px; touch-action: none; --ink: #14305c; --key-face: #ffc928; --key-lip: #c88a00; }
+.dpad { position: relative; width: 360px; height: 360px; touch-action: none; --ink: #14305c; --key-face: #ffc928; --key-lip: #b06f00; }
 .dpad__key {
   position: absolute; width: 124px; height: 124px; padding: 0; margin: 0;
   border: 0; background: none; border-radius: 30px; cursor: pointer; touch-action: none;
@@ -248,7 +248,7 @@
 /* The lip: the key's darker underside, which stays put while the face sinks into it. */
 .dpad__key::after {
   content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 110px; border-radius: 30px;
-  background: var(--key-lip); box-shadow: 0 8px 12px rgba(6, 24, 48, 0.3);
+  background: var(--key-lip); box-shadow: 0 10px 16px rgba(6, 24, 48, 0.5);   /* a firm shadow lifts the key off the busy quay */
 }
 .dpad__key--up { left: 118px; top: 2px; }
 .dpad__key--down { left: 118px; top: 234px; }
@@ -271,7 +271,6 @@
 .dpad__key:focus-visible { outline: none; }
 .dpad__key:focus-visible .dpad__cap { translate: 0 3px; }
 .dpad.is-locked .dpad__key { cursor: default; }
-.dpad.is-locked { --key-face: #f2cf6a; --key-lip: #b99343; }   /* the crane is busy: still yellow, just quieter */
 /* An idle invitation: the side keys bob once in a while until one is pressed (never the whole pad). */
 .dpad.is-inviting .dpad__key--left { animation: key-invite-left 2.2s ease-in-out infinite; }
 .dpad.is-inviting .dpad__key--right { animation: key-invite-right 2.2s ease-in-out infinite; }
@@ -293,10 +292,11 @@
   position: relative; display: block; width: 220px; height: 226px; padding: 0;
   border: 0; border-radius: 48px; background: none; cursor: pointer; touch-action: manipulation;
   perspective: 900px; -webkit-tap-highlight-color: transparent;
-  --face: #ff8a1f; --lip: #c55f00; --ink: #14305c;
+  --face: #ff8a1f; --lip: #b04f00; --ink: #14305c;
 }
 .action-button[data-ready="true"] .action-button__face--drop { --face: #3ccf6e; --lip: #1f8f45; --ink: #0d2c4f; }
-.action-button[aria-disabled="true"] { --face: #d7dde5; --lip: #9aa6b5; --ink: #46546a; }
+/* Off: a clean white key with full navy ink (user: "buttons look dull"), sunk into its lip; orange or green when it works. */
+.action-button[aria-disabled="true"] { --face: #f3f6fa; --lip: #8f9cb2; --ink: #14305c; }
 /* The whole dock is the target, a little beyond the drawn key, so a thumb that lands on its edge still counts. */
 .action-button::before { content: ''; position: absolute; inset: -14px; border-radius: 56px; }
 .action-button__face {
@@ -307,7 +307,7 @@
 /* The lip under each face's key: it stays put while the key sinks into it. */
 .action-button__face::before {
   content: ''; position: absolute; left: 2px; top: 22px; width: 216px; height: 196px; border-radius: 48px;
-  background: var(--lip); box-shadow: 0 12px 16px rgba(6, 24, 48, 0.32);
+  background: var(--lip); box-shadow: 0 12px 18px rgba(6, 24, 48, 0.5);
 }
 .action-button__face--drop { transform: rotateY(180deg); }
 .action-button[data-mode="drop"] .action-button__face--pick { transform: rotateY(-180deg); }

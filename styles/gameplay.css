@@ -103,7 +103,11 @@
 /* Depth transport: the yard is the foreground, so as the load travels away from the camera the yard
    slides out of the bottom of the frame faster than anything else moves (parallax). */
 .platform.is-receding { transform: translateY(380px); opacity: 0; transition: transform 1500ms cubic-bezier(0.45, 0, 0.2, 1), opacity 900ms ease 500ms; }
-.platform.is-entering .platform__deck { animation: platform-enter 700ms var(--ease-out) both; }
+/* Surfacing: the pontoon rises out of the canal. The layer is clipped at the hull's waterline (stage y 1052) while
+   the deck and its frames rise through it, so it comes up out of the water rather than up from the screen edge. */
+.platform.is-snapping, .platform.is-snapping .platform__deck { transition: none !important; }
+.platform.is-surfacing { clip-path: inset(-800px -200px 28px -200px); }
+.platform.is-surfacing .platform__deck, .platform.is-surfacing .platform__options { animation: platform-surface 1100ms both; }
 .claw-shadow {
   position: absolute; left: 0; top: 0;
   width: 170px; height: 34px;
@@ -138,7 +142,7 @@
   transform-origin: 50% 100%;
   animation: frame-glow 1s ease-in-out infinite;
 }
-.triangle--option.is-entering { animation: option-drop-in 560ms var(--ease-out) both; }
+.triangle--option.is-entering { animation: option-drop-in 950ms both; }   /* falls from the sky, squashes, bounces */
 .triangle--option.is-leaving { animation: option-slide-out 380ms var(--ease-in) forwards; }
 .triangle--option.is-focus-pulse { animation: option-focus 720ms var(--ease-out) 1; }
 .triangle--option.is-returning { animation: option-settle 420ms var(--ease-out) 1; }

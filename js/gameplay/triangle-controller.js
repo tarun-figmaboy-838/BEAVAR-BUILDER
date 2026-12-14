@@ -5,7 +5,16 @@ import { PLATFORM_LAYOUT } from '../data/layout.js';
 import { wait, tween, easings, playClassAnimation, prefersReducedMotion } from '../core/motion.js';
 
 /** Renders the option frames on the platform and tracks where each one lives. */
-export function createTriangleController({ platformEl, placedLayerEl }) {
+/** The frames fall onto the pontoon from above the screen (CSS option-drop-in); they land this far into it. */
+const DROP_MS = 950;
+const LAND_AT = 0.62;
+const SURFACE_MS = 1100;
+
+/**
+ * `onSurface()` fires as the pontoon breaks the water, `onLand(x, y)` as each frame lands on it (stage px): the
+ * app adds the splash, the puff and the sounds.
+ */
+export function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand }) {
   const deck = new Image();
   deck.className = 'platform__deck';
   deck.src = PLATFORM_LAYOUT.src;
@@ -43,9 +52,10 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
     optionsLayer.insertBefore(option.element, next ?? null);
   }
 
-  function enter(element, delayMs) {
+  function enter(element, delayMs, option = null) {
     if (prefersReducedMotion()) return;
     element.style.animationDelay = `${delayMs}ms`;
+    if (option && onLand) setTimeout(() => onLand(option.homeCenterX, option.baseY), delayMs + DROP_MS * LAND_AT);
     element.classList.add('is-entering');
     element.addEventListener('animationend', () => {
       element.classList.remove('is-entering');
@@ -63,6 +73,20 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
       await wait(400 + elements.length * 60);
     }
     elements.forEach((element) => element.remove());
+  }
+
+  /** The pontoon comes up out of the canal (the user: "platform come from inside the water"): put back under the
+   *  surface at once, then it rises through it with a splash, overshoots and bobs to rest. Resolves as it settles,
+   *  so the frames can start falling onto it. */
+  function surface() {
+    platformEl.classList.add('is-snapping');
+    platformEl.classList.remove('is-away', 'is-receding');
+    void platformEl.offsetWidth;                                 // no slide back up from where it went
+    platformEl.classList.remove('is-snapping');
+    if (prefersReducedMotion()) return Promise.resolve();
+    playClassAnimation(platformEl, 'is-surfacing', SURFACE_MS);
+    onSurface?.();
+    return wait(700);
   }
 
   function createOption(id, slotIndex) {
@@ -95,10 +119,10 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
         const option = createOption(id, slotIndex);
         options.set(id, option);
         insertInSlotOrder(option);
-        enter(option.element, added * 110);
+        enter(option.element, added * 170, option);            // each falls from the sky and lands with a plonk
         added += 1;
       });
-      if (added && !prefersReducedMotion()) await wait(560 + added * 110);
+      if (added && !prefersReducedMotion()) await wait(DROP_MS + (added - 1) * 170 + 120);
     },
     async clearOptions() {
       const elements = [...options.values()].map((option) => option.element);
@@ -239,10 +263,9 @@ export function createTriangleController({ platformEl, placedLayerEl }) {
     },
     showPlatform() {
       if (!platformEl.classList.contains('is-away') && !platformEl.classList.contains('is-receding')) return Promise.resolve();
-      platformEl.classList.remove('is-away', 'is-receding');
-      return new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 460));
+      return surface();
     },
-    enterPlatform: () => playClassAnimation(platformEl, 'is-entering', 800),
+    enterPlatform: () => surface(),
 
     /* ---- Intro yard: decorative frames lying around (PDF p4-6) ---- */
     showIntroPile() {

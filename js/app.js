@@ -269,7 +269,20 @@ async function boot() {
   const fx = createConstructionFx({ fxLayer: els.fx });
   const claw = createClawController({ clawEl: els.crane.querySelector('.claw') });
   const crane = createCraneController({ craneEl: els.crane, dom: craneDom, claw, gameState, audio });
-  const triangles = createTriangleController({ platformEl: els.platform, placedLayerEl: els.placed });
+  // The pontoon surfaces with a splash along its hull; each frame lands on it with a plonk and a puff of dust.
+  const triangles = createTriangleController({
+    platformEl: els.platform,
+    placedLayerEl: els.placed,
+    onSurface() {
+      audio.play('surface');
+      [500, 760, 960, 1160, 1420].forEach((x, i) => setTimeout(() => fx.splash(x, 1046), 260 + i * 60));
+    },
+    onLand(x, y) {
+      audio.play('plonk');
+      fx.puff(x - 46, y + 4, { drift: -18 });
+      fx.puff(x + 46, y + 4, { drift: 18 });
+    },
+  });
   const bridge = createBridgeController({ bridgeEl: els.bridge, fxEl: els.fx, fx, audio });
   // CSS px per stage px, so the crane's reach is never fussier on a small screen than on a large one.
   const placement = createPlacementController({ triangles, cssScale: () => stageScale });
