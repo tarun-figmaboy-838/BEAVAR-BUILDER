@@ -4057,10 +4057,13 @@ function createTriangleController({ platformEl, placedLayerEl, onSurface, onLand
       return changed;
     },
     /** Detach from the platform (the crane now owns the element). */
+    /** The claw takes the frame: from here on it is bare steel (its ticks and numbers go: they are for choosing). */
     lift(option) {
       option.element.classList.remove('is-hovered');
+      option.element.classList.add('is-picked');
     },
     returnToSlot(option) {
+      option.element.classList.remove('is-picked');                // back among the choices: its marks again
       option.element.style.transform = '';
       option.placedScale = 1;
       option.element.style.width = `${option.width}px`;

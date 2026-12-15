@@ -153,7 +153,11 @@
 /* The numbers and marks are for choosing: on the hook (small, far off over the bridge) they would only be specks, so
    they rest; they come back the moment the frame stands again, and read big once it has grown into its place. */
 .frame__marks, .frame__labels { transition: opacity 200ms var(--ease-out); }
-.triangle.is-carried .frame__marks, .triangle.is-carried .frame__labels { opacity: 0; }
+/* Once picked from the pontoon a frame is bare steel: its ticks and numbers are for choosing, so they go as the claw
+   takes it and stay gone on the bridge (and as a wrong frame falls into the canal). Back among the choices they return. */
+.triangle.is-picked .frame__marks, .triangle.is-picked .frame__labels,
+.triangle.is-carried .frame__marks, .triangle.is-carried .frame__labels,
+.placed-layer .frame__marks, .placed-layer .frame__labels { opacity: 0; }
 .placed-layer .triangle { pointer-events: none; }
 .triangle.is-scaled .frame { width: 100%; height: 100%; }   /* a frame placed in depth: drawn at the bridge's scale */
 .triangle.is-seated { animation: triangle-seat 520ms var(--ease-out) 1; }
