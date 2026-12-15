@@ -1310,6 +1310,9 @@ const VO_LINES = {
   "Excellent work! Our bridge is complete.": { id: "vo018", file: "vo018.mp3", seconds: 3.53, speaker: "narrator" },
   "BRIDGE BUILT! Great work, Engineer!": { id: "vo019", file: "vo019.mp3", seconds: 3.5, speaker: "narrator" },
   "The bridge is complete! Now the people of both towns can visit each other!": { id: "vo020", file: "vo020.mp3", seconds: 5.18, speaker: "builder" },
+  "We've got a bridge to build!": { id: "vo115", file: "vo115.m4a", ogg: "vo115.ogg", seconds: 1.88, speaker: "builder" },
+  "We'll use these triangular frames to build it.": { id: "vo116", file: "vo116.m4a", ogg: "vo116.ogg", seconds: 4.13, speaker: "builder" },
+  "Choose the isosceles triangle.": { id: "vo021", file: "vo021.m4a", ogg: "vo021.ogg", seconds: 2.33, speaker: "narrator" },
 };
   return { VO_LINES };
 });
@@ -4944,6 +4947,30 @@ const VO_WORD_TIMES = Object.freeze({
     4016,
     4338,
     4498
+  ],
+  "vo115": [
+    350,
+    537,
+    723,
+    1030,
+    1217,
+    1403
+  ],
+  "vo116": [
+    320,
+    558,
+    796,
+    1035,
+    2079,
+    2705,
+    2944,
+    3402
+  ],
+  "vo021": [
+    330,
+    548,
+    765,
+    1635
   ]
 });
   return { VO_WORD_TIMES };

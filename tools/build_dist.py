@@ -204,6 +204,9 @@ def main():
     vo_dir = "assets/audio/vo"
     mp3_total = ogg_total = 0
     for name in sorted(os.listdir(os.path.join(ROOT, vo_dir))):
+        if name.endswith((".m4a", ".ogg")):       # clips recorded on this Mac (AAC with its own Ogg twin): copied as they are
+            shutil.copy2(os.path.join(ROOT, vo_dir, name), out_path(f"{vo_dir}/{name}", name[-4:]))
+            continue
         if not name.endswith(".mp3"):
             continue
         path = f"{vo_dir}/{name}"

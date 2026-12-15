@@ -36,7 +36,7 @@ Title (BRIDGE BUILDER, ▶ Play) → the opening on site (the operator: "We've g
 
 | Level | Instruction (PDF wording) | Frames offered | Correct | What gets built (PDF page) |
 |---|---|---|---|---|
-| 1 | Choose a triangle with exactly 2 equal sides. | isosceles, scalene, equilateral | isosceles | outer frame (p12) |
+| 1 | Choose the isosceles triangle. | isosceles, scalene, equilateral | isosceles | outer frame (p12) |
 | 2 | Choose an equilateral triangle. | same | equilateral | both apex diagonals (p13) |
 | 3 | Choose a triangle where all 3 sides have different lengths. | same | scalene | side struts (p15) |
 | 4 | Choose an acute-angled triangle. | acute, obtuse, right | acute | the crown bar and the middle bar (p16) |

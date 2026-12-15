@@ -6,6 +6,8 @@ Every line the game speaks has a recorded clip in `assets/audio/vo/`. The clips 
 - Narrator: Female Teacher (Standard). Builder: Male Teacher (Formal).
 - Numbers and symbols are written out in the spoken form ("2" → "two", "90°" → "ninety degrees"); the screen keeps the PDF wording.
 
+Three clips were recorded later on this Mac with the lesson's local voice tool (`tools/vo/clone.py` in the lesson repo: Chatterbox, open source, no online service), cloned from the studio clips above so they match: vo021 "Choose the isosceles triangle." (narrator), vo115 "We've got a bridge to build!" and vo116 "We'll use these triangular frames to build it." (builder, the same clips as the lesson's). They are AAC (`.m4a`) with an Ogg Opus twin (`ogg` in the map) and are listed in `js/data/vo-lines.js` by hand, so `vo-record.py build`, which writes MP3 entries only, must not be run without carrying them over. `tools/build_dist.py` copies them as they are.
+
 | File | What it is |
 |---|---|
 | `tools/vo/vo_script.json` | every line: `id`, `speaker`, `line` (as shown), `spoken` (as said) |
