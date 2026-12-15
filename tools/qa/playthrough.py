@@ -25,10 +25,10 @@ GROUPS = {"sides": ["isosceles", "scalene", "equilateral"], "angles": ["acute", 
 INSTRUCTIONS = [
     "Choose the isosceles triangle.",                     # bug sheet C2-04
     "Choose an equilateral triangle.",
-    "Choose a triangle where all 3 sides have different lengths.",
+    "Choose a scalene triangle.",
     "Choose an acute-angled triangle.",
-    "Choose a triangle with one 90° angle.",
-    "Choose a triangle with one angle greater than 90°.",
+    "Choose a right-angled triangle.",
+    "Choose an obtuse-angled triangle.",
 ]
 
 STATE_JS = """(() => {

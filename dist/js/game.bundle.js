@@ -6244,18 +6244,16 @@ __define('js/gameplay/wildlife.js', function () {
 /**
  * City wildlife around the site, pure ambience (no input, no sound, off under reduced motion):
  *  - a dog on each bank's walkway, trotting away into the distance and back, pausing at each end;
- *  - the odd fish leaping out of the near water with a splash;
  *  - a far flock of pigeons crossing the sky now and then;
  *  - two pigeons that live on the crane: they sit on the cab roof and on the jib's lower beam, peck and turn round,
  *    flap off when the trolley comes near or the jib swings out, and land again somewhere safe.
  * Perspective: a point on the water or the quays at screen row y is drawn at depth(y) times its size on the bridge's
  * road (y 665, where the crew stand at their nominal size); everything recedes toward the vanishing point (960, 486).
- * Layers: the far animals and the flock sit over the moving water (its canvas) and under the bridge, so they pass
- * behind deck, piers and truss; the near water's animals sit over the bridge, cut off at the quay blocks' faces; the
- * crane's pigeons are the crane layer's last child, so they sit on the crane and hide with it.
+ * Layers: the dogs and the flock sit over the moving water (its canvas) and under the bridge, so they pass behind
+ * deck, piers and truss; the crane's pigeons are the crane layer's last child, so they sit on the crane and hide with
+ * it. (No ducks and no fish since 15 Dec 2026, at the user's request.)
  */
 const { prefersReducedMotion } = __require('js/core/motion.js');
-const { PIER_LAYOUT } = __require('js/data/layout.js');
 const HORIZON = 486;
 const VANISH_X = 960;
 const ROAD = 665;
@@ -6266,18 +6264,16 @@ const depth = (y) => (y - HORIZON) / (ROAD - HORIZON);
 const ART = Object.freeze({
   dogAway: { src: 'assets/images/wildlife/dog-away.webp', w: 118, h: 141, frames: 4 },
   dogToward: { src: 'assets/images/wildlife/dog-toward.webp', w: 110, h: 157, frames: 4 },
-  fish: { src: 'assets/images/wildlife/fish.webp', w: 98, h: 122, frames: 1 },
   /** tools/make_bird_sprites.py: every frame has its anchor (between the feet, or where they would be in flight)
    *  on the same point of the cell, (ax, ay). */
   pigeon: { src: 'assets/images/wildlife/pigeon.webp', w: 108, h: 117, frames: 6, ax: 63.6, ay: 112.4 },
 });
-const SIZE = Object.freeze({ dog: 66 / 141, fish: 42 / 122, pigeon: 0.56 });
+const SIZE = Object.freeze({ dog: 66 / 141, pigeon: 0.56 });
 const POSE = Object.freeze({ perched: 0, pecking: 1, landing: 2, up: 3, glide: 4, down: 5 });
 const FLAP = Object.freeze([POSE.up, POSE.glide, POSE.down, POSE.glide]);
 
 /** The walkway path (left bank; the right bank is its mirror image): along the quay toward the vanishing point. */
 const WALK = Object.freeze({ nearY: 612, farY: 547, nearX: 300, seconds: 13, stepMs: 140 });
-const PIERS = PIER_LAYOUT.xs;
 /** Where the crane's pigeons can sit (stage px, the feet's line): the cab roof, and the jib's lower beam. */
 const ROOF_Y = 132;
 const JIB_Y = 91;
@@ -6360,53 +6356,6 @@ function createDog(layer, side, startAway) {
     // The art heads up-right (away) and down-left (toward): right for the left bank, mirrored for the right bank.
     place(el, art, x, y, SIZE.dog * d, side > 0);
   };
-}
-
-/** A ring spreading on the water and a few drops. */
-function splash(layer, x, y, d) {
-  const ring = document.createElement('i');
-  ring.className = 'wl-ring';
-  Object.assign(ring.style, { left: `${x}px`, top: `${y}px`, width: `${46 * d}px`, height: `${12 * d}px` });
-  layer.appendChild(ring);
-  setTimeout(() => ring.remove(), 900);
-  for (let i = 0; i < 4; i += 1) {
-    const drop = document.createElement('i');
-    drop.className = 'fx-drop wl-drop';
-    drop.style.left = `${x + random(-10, 10) * d}px`;
-    drop.style.top = `${y - 4}px`;
-    drop.style.setProperty('--dx', `${random(-18, 18) * d}px`);
-    layer.appendChild(drop);
-    setTimeout(() => drop.remove(), 800);
-  }
-}
-
-/** Every so often a fish leaps out of the near water: up in an arc, over, and back in. */
-function scheduleFish(layer) {
-  const leap = () => {
-    if (!document.hidden && layer.isConnected) {
-      let x;
-      do { x = random(300, 1620); } while (PIERS.some((px) => Math.abs(px - x) < 80));
-      const y = random(772, 860);
-      const d = depth(y);
-      const k = SIZE.fish * d;
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const el = sprite(layer, ART.fish, 'wl-fish');
-      const reach = 64 * d * dir;
-      const rise = 74 * d;
-      const at = (dx, dy, deg, opacity) => ({
-        transform: `translate(${(x + dx - ART.fish.w / 2).toFixed(1)}px, ${(y + dy - ART.fish.h / 2).toFixed(1)}px) rotate(${deg * dir}deg) scale(${(k * dir).toFixed(4)}, ${k.toFixed(4)})`,
-        opacity,
-      });
-      el.style.transformOrigin = '50% 50%';
-      const ms = 820;
-      el.animate([at(0, 10 * d, -40, 0), at(reach * 0.2, -rise * 0.7, -25, 1), at(reach * 0.5, -rise, 5, 1), at(reach * 0.8, -rise * 0.65, 35, 1), at(reach, 8 * d, 55, 0)],
-        { duration: ms, easing: 'linear' }).onfinish = () => el.remove();
-      splash(layer, x, y, d);
-      setTimeout(() => splash(layer, x + reach, y, d), ms - 80);
-    }
-    setTimeout(leap, random(6000, 13000));
-  };
-  setTimeout(leap, random(2500, 5000));
 }
 
 /** Wing beats: each bird has its own beat length and phase, and glides now and then. */
@@ -6583,16 +6532,13 @@ function buildWildlife({ bridgeEl }) {
     return el;
   };
   const far = layer('far');
-  const near = layer('near');
   bridgeEl.before(far);
-  bridgeEl.after(near);
 
   const actors = [
     createFlock(far),
     createDog(far, -1, true),
     createDog(far, 1, false),
   ];
-  scheduleFish(near);
   let last = performance.now();
   const tick = (now) => {
     const dt = Math.min(100, now - last);
