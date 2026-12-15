@@ -1,8 +1,6 @@
 /**
  * City wildlife around the site, pure ambience (no input, no sound, off under reduced motion):
  *  - a dog on each bank's walkway, trotting away into the distance and back, pausing at each end;
- *  - a mallard family paddling laps of the far canal behind the bridge, turning round short of the walls, and a
- *    pair on the near water now and then, slipping in and out from behind the stone quay blocks;
  *  - the odd fish leaping out of the near water with a splash;
  *  - a far flock of pigeons crossing the sky now and then;
  *  - two pigeons that live on the crane: they sit on the cab roof and on the jib's lower beam, peck and turn round,
@@ -26,23 +24,17 @@ const depth = (y) => (y - HORIZON) / (ROAD - HORIZON);
 const ART = Object.freeze({
   dogAway: { src: 'assets/images/wildlife/dog-away.png', w: 118, h: 141, frames: 4 },
   dogToward: { src: 'assets/images/wildlife/dog-toward.png', w: 110, h: 157, frames: 4 },
-  duck: { src: 'assets/images/wildlife/duck.png', w: 129, h: 71, frames: 2 },
-  duckling: { src: 'assets/images/wildlife/duckling.png', w: 100, h: 62, frames: 1 },
   fish: { src: 'assets/images/wildlife/fish.png', w: 98, h: 122, frames: 1 },
   /** tools/make_bird_sprites.py: every frame has its anchor (between the feet, or where they would be in flight)
    *  on the same point of the cell, (ax, ay). */
   pigeon: { src: 'assets/images/wildlife/pigeon.png', w: 108, h: 117, frames: 6, ax: 63.6, ay: 112.4 },
 });
-const SIZE = Object.freeze({ dog: 66 / 141, duck: 62 / 129, duckling: 31 / 100, fish: 42 / 122, pigeon: 0.56 });
+const SIZE = Object.freeze({ dog: 66 / 141, fish: 42 / 122, pigeon: 0.56 });
 const POSE = Object.freeze({ perched: 0, pecking: 1, landing: 2, up: 3, glide: 4, down: 5 });
 const FLAP = Object.freeze([POSE.up, POSE.glide, POSE.down, POSE.glide]);
 
 /** The walkway path (left bank; the right bank is its mirror image): along the quay toward the vanishing point. */
 const WALK = Object.freeze({ nearY: 612, farY: 547, nearX: 300, seconds: 13, stepMs: 140 });
-/** The far canal: laps out along one lane and back along a nearer one, with a tight turn short of each wall. */
-const FAR_WATER = Object.freeze({ y: 604, laneGap: 12, left: 692, right: 1228, turnX: 14, speed: 26 });
-/** The near water between the stone quay blocks, whose inner faces stand at x 224 and 1696. */
-const NEAR_WATER = Object.freeze({ y: 778, left: 224, right: 1696, speed: 26 });
 const PIERS = PIER_LAYOUT.xs;
 /** Where the crane's pigeons can sit (stage px, the feet's line): the cab roof, and the jib's lower beam. */
 const ROOF_Y = 132;
@@ -125,98 +117,6 @@ function createDog(layer, side, startAway) {
     // Both strips are cut at one scale, so one size factor keeps the dog the same size when he turns round.
     // The art heads up-right (away) and down-left (toward): right for the left bank, mirrored for the right bank.
     place(el, art, x, y, SIZE.dog * d, side > 0);
-  };
-}
-
-/** A mallard and her ducklings; draw() puts each at its point ({ x, y, dir }) on the water, bobbing. */
-function duckFamily(layer, ducklings) {
-  const mother = sprite(layer, ART.duck, 'wl-duck');
-  const young = Array.from({ length: ducklings }, () => sprite(layer, ART.duckling, 'wl-duck wl-duck--young'));
-  let quackUntil = 0;
-  let nextQuack = performance.now() + random(3000, 7000);
-  return {
-    count: ducklings,
-    draw(now, lead, trail) {
-      if (now >= nextQuack) { quackUntil = now + 320; nextQuack = now + random(4000, 9000); }
-      const d = depth(lead.y);
-      frame(mother, ART.duck, now < quackUntil ? 1 : 0);
-      place(mother, ART.duck, lead.x, lead.y + Math.sin(now / 420) * 0.9 * d, SIZE.duck * d, lead.dir < 0);
-      young.forEach((el, i) => {
-        const p = trail[i];
-        const dy = depth(p.y);
-        place(el, ART.duckling, p.x, p.y + Math.sin(now / 300 + i * 1.7) * 0.8 * dy, SIZE.duckling * dy, p.dir < 0);
-      });
-    },
-  };
-}
-
-/**
- * The far family's laps: out along the far lane, a tight half-turn short of the wall, back along a nearer lane,
- * a half-turn at the other end, and round again; a rest after each turn. The ducklings follow her own track, so they
- * swing round the turns behind her instead of vanishing into the walls.
- */
-function createDuckLaps(layer, water, ducklings) {
-  const family = duckFamily(layer, ducklings);
-  const ry = water.laneGap / 2;
-  const yc = water.y + ry;
-  const straight = water.right - water.left;
-  const turn = Math.PI * Math.sqrt((water.turnX ** 2 + ry ** 2) / 2);
-  const lap = 2 * (straight + turn);
-  /** The point s px round the lap (0 = the far lane's left end), with its heading. */
-  const at = (s) => {
-    let t = ((s % lap) + lap) % lap;
-    if (t < straight) return { x: water.left + t, y: water.y, dir: 1 };
-    t -= straight;
-    if (t < turn) {
-      const a = -Math.PI / 2 + Math.PI * (t / turn);
-      return { x: water.right + water.turnX * Math.cos(a), y: yc + ry * Math.sin(a), dir: a < 0 ? 1 : -1 };
-    }
-    t -= turn;
-    if (t < straight) return { x: water.right - t, y: water.y + water.laneGap, dir: -1 };
-    t -= straight;
-    const a = Math.PI / 2 + Math.PI * (t / turn);
-    return { x: water.left + water.turnX * Math.cos(a), y: yc + ry * Math.sin(a), dir: a < Math.PI ? -1 : 1 };
-  };
-  const spacing = 52 * depth(water.y);
-  let s = spacing * (ducklings + 1) + 30;
-  let restUntil = 0;
-  let restAt = straight + turn;              // the end of the next turn
-  return (now, dt) => {
-    if (now >= restUntil) {
-      s += water.speed * depth(water.y) * dt / 1000;
-      if (s >= restAt) {
-        restUntil = now + random(2500, 6000);
-        restAt += straight + turn;
-      }
-    }
-    family.draw(now, at(s), Array.from({ length: ducklings }, (_, i) => at(s - spacing * (i + 1))));
-  };
-}
-
-/**
- * The near pair: they swim out from behind one quay block, across the canal and in behind the other, wait out of
- * sight, and come back. The layer is cut off at the blocks' faces, so they pass behind the stone.
- */
-function createDuckCrossing(layer, water, ducklings, { restMs, firstDelay }) {
-  const family = duckFamily(layer, ducklings);
-  const d = depth(water.y);
-  const spacing = 52 * d;
-  const half = (ART.duck.w * SIZE.duck * d) / 2 + 6;
-  let dir = -1;
-  let x = water.right + half;                  // just out of sight behind the right-hand block
-  let restUntil = performance.now() + firstDelay;
-  return (now, dt) => {
-    if (now >= restUntil) {
-      x += dir * water.speed * d * dt / 1000;
-      const lastX = x - dir * spacing * ducklings;
-      if (dir < 0 ? lastX + half <= water.left : lastX - half >= water.right) {
-        dir = -dir;                            // turn round out of sight, and wait
-        x = dir > 0 ? water.left - half : water.right + half;
-        restUntil = now + random(...restMs);
-      }
-    }
-    const trail = Array.from({ length: ducklings }, (_, i) => ({ x: x - dir * spacing * (i + 1), y: water.y, dir }));
-    family.draw(now, { x, y: water.y, dir }, trail);
   };
 }
 
@@ -449,8 +349,6 @@ export function buildWildlife({ bridgeEl }) {
     createFlock(far),
     createDog(far, -1, true),
     createDog(far, 1, false),
-    createDuckLaps(far, FAR_WATER, 3),
-    createDuckCrossing(near, NEAR_WATER, 1, { restMs: [18000, 32000], firstDelay: 9000 }),
   ];
   scheduleFish(near);
   let last = performance.now();

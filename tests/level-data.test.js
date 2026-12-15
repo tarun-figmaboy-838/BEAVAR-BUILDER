@@ -31,14 +31,15 @@ function seatedOnSpot(frame, stage) {
   };
 }
 
-// Task 1 names its triangle (bug sheet C2-04, 14 Dec 2026); the others keep the deck's wording.
+// Every task names its triangle as the lesson's recap does (task 1: bug sheet C2-04, 14 Dec 2026; tasks 3, 5, 6:
+// review of 15 Dec 2026, "use the shape name, not 'two sides equal'").
 const PDF_INSTRUCTIONS = [
   'Choose the isosceles triangle.',
   'Choose an equilateral triangle.',
-  'Choose a triangle where all 3 sides have different lengths.',
+  'Choose a scalene triangle.',
   'Choose an acute-angled triangle.',
-  'Choose a triangle with one 90° angle.',
-  'Choose a triangle with one angle greater than 90°.',
+  'Choose a right-angled triangle.',
+  'Choose an obtuse-angled triangle.',
 ];
 
 test('six levels, one per triangle type of the PDF p7 legend, in the deck order with the exact PDF wording', () => {
@@ -362,18 +363,20 @@ test('DROP: the spot is ready only when x, y and depth all agree; anywhere else 
   assert.ok(!createPlacementController({ triangles: yard([]) }).placeState(null, { x: 0, y: 0, depth: 1 }).overBridge, 'nothing on the hook');
 });
 
-test('a wrong frame gets a reason from its own measurements, for every wrong choice', () => {
+test('a wrong frame gets a reason by shape name, for every wrong choice: what it is, and what the task needs', () => {
+  const article = (name) => (/^[aeiou]/.test(name) ? 'an' : 'a');
   for (const level of LEVELS) {
-    assert.ok(COPY.feedback.need[level.correctTriangleId], `task ${level.id}: what the task needs`);
+    const needed = TRIANGLES[level.correctTriangleId].kind;
+    assert.equal(COPY.feedback.need[level.correctTriangleId], `We need ${article(level.focus)} ${level.focus} triangle.`, `task ${level.id}`);
+    assert.ok(level.instruction.includes(level.focus), `task ${level.id} says its shape name`);
     for (const id of OPTION_GROUPS[level.optionGroup].filter((other) => !frameAnswers(other, level))) {
-      const { evidence, kind } = TRIANGLES[id];
-      const line = COPY.feedback.observe[kind](evidence.labels);
-      assert.ok(typeof line === 'string' && line.length > 10 && line.length < 70, `${id}: "${line}"`);
-      assert.ok(kind === 'right' || evidence.labels.some((label) => line.includes(label)), `${id}: "${line}" names none of ${evidence.labels}`);
+      const { kind } = TRIANGLES[id];
+      assert.ok(kind !== needed, `${id} is not the ${needed} triangle`);
+      assert.ok(/^This is an? [a-z-]+ triangle\.$/.test(COPY.feedback.observe[kind]), `${id}: "${COPY.feedback.observe[kind]}"`);
     }
   }
-  assert.equal(COPY.feedback.observe.isosceles(['7.2 m', '7.2 m', '4.2 m']), 'Two sides are 7.2 m and one is 4.2 m.');
-  assert.equal(COPY.feedback.observe.obtuse(['26°', '124°', '30°']), 'This triangle has an angle of 124°: greater than 90°.');
+  assert.equal(COPY.feedback.observe.scalene, 'This is a scalene triangle.');
+  assert.equal(COPY.feedback.observe.obtuse, 'This is an obtuse-angled triangle.');
 });
 
 test('controls are named by what they do (up raises the hook, down lowers it), and every step has its hint', () => {

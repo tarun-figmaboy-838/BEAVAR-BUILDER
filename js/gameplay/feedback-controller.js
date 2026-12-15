@@ -80,9 +80,9 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
     return spoken.finished;
   }
 
-  // The task plate's words (the plate itself is styled in components.css), and under them one short line
-  // for the step the learner is on, shown only when it is needed (level-engine.js).
-  instructionEl.innerHTML = '<p class="instruction__text"></p><p class="instruction__hint" hidden></p>';
+  // The task plate's words (the plate itself is styled in components.css). The step's hint is not shown under them
+  // (the plate keeps one line; the ghost hand shows the control to use): screen readers still hear it (live region).
+  instructionEl.innerHTML = '<p class="instruction__text"></p><p class="instruction__hint visually-hidden" hidden></p>';
   const signText = instructionEl.querySelector('.instruction__text');
   const hintText = instructionEl.querySelector('.instruction__hint');
 
@@ -112,13 +112,12 @@ export function createFeedbackController({ hudEl, overlaysEl, voice, builder }) 
       signText.textContent = '';
       this.setHint(null);
     },
-    /** The step's hint under the task (null hides it). The strip is a live region, so it is also announced. */
+    /** The step's hint, for screen readers only (null clears it): the strip is a live region, so it is announced. */
     setHint(text) {
       const next = text ?? '';
       if (hintText.textContent === next && hintText.hidden === !next) return;
       hintText.textContent = next;
       hintText.hidden = !next;
-      if (next) playClassAnimation(hintText, 'is-entering', 420);
     },
     /** Shows `lines` on the task strip one after another, each for as long as it takes to say or read. */
     async explain(lines, signal) {

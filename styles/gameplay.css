@@ -44,20 +44,9 @@
 
 /* Deck girder lying on the pillars */
 
-/* Triangle panels light up where the chosen triangle belongs */
-/* Colour plates: each placed triangle keeps its PDF p7 legend colour inside the beams */
-.panel { --panel: 255, 196, 40; fill: rgb(var(--panel)); fill-opacity: 0; stroke: rgba(255, 255, 255, 0.55); stroke-opacity: 0; stroke-width: 3; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; transition: fill-opacity 420ms, stroke-opacity 420ms; }
-.panel--equilateral { --panel: 67, 160, 71; }
-.panel--isosceles { --panel: 30, 136, 229; }
-.panel--scalene { --panel: 142, 36, 170; }
-.panel--right { --panel: 229, 57, 53; }
-.panel--obtuse { --panel: 253, 216, 53; }
-.panel--acute { --panel: 251, 140, 0; }
-/* A real steel bridge, no painted panels: while a frame is being fitted, every place that triangle type
-   appears lights up in its PDF p7 colour (the lesson), then fades back to clear so the finished bridge is
-   bare steel and the road, ribbon and traffic behind it stay visible. */
-.panel.is-installed { fill-opacity: 0; stroke-opacity: 0; transition: fill-opacity 1100ms ease-out, stroke-opacity 1100ms ease-out; }
-.panel.is-installed.is-lit { fill-opacity: 0.72; stroke-opacity: 1; transition: fill-opacity 260ms ease-out, stroke-opacity 260ms ease-out; animation: plate-pop 520ms var(--ease-back) 1, plate-shine 700ms ease-in-out 3 alternate; }
+/* Triangle panels: no colour fill. A dropped frame stays bare steel like the rest of the bridge (the panels only
+   track which places are built, js/gameplay/bridge-controller.js). */
+.panel { fill: none; stroke: none; }
 
 .truss { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 /* The far truss (a <use> copy of this one, js/gameplay/bridge-controller.js): in the bridge's own shade and a little
@@ -463,19 +452,14 @@
   background: radial-gradient(closest-side, rgba(20, 28, 40, 0.45), rgba(20, 28, 40, 0.2) 60%, rgba(20, 28, 40, 0));
 }
 
-/* ---------- City wildlife (js/gameplay/wildlife.js): dogs on the walkways, ducks on the canal, a leaping fish ---------- */
+/* ---------- City wildlife (js/gameplay/wildlife.js): dogs on the walkways, a leaping fish ---------- */
 .wildlife { position: absolute; inset: 0; pointer-events: none; }
 /* Far: over the moving water's canvas (z 1, earlier in the page), under the bridge. Near: over the bridge, cut off at
-   the stone quay blocks' inner faces (x 224 and 1696), so the near ducks slip behind them. */
+   the stone quay blocks' inner faces (x 224 and 1696), so the near water's fish stay between them. */
 .wildlife--far { z-index: 1; }
 .wildlife--near { z-index: 2; clip-path: inset(0 224px 0 224px); }
 .wl { position: absolute; left: 0; top: 0; background-repeat: no-repeat; transform-origin: 50% 100%; will-change: transform; }
 .wl-dog { filter: drop-shadow(0 3px 2px rgba(40, 30, 20, 0.28)); }
-/* A soft wake trailing from the waterline behind each duck (mirrors with the duck). */
-.wl-duck::after {
-  content: ''; position: absolute; right: 62%; bottom: -5%; width: 75%; height: 22%; border-radius: 50%;
-  background: radial-gradient(ellipse at right, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
-}
 .wl-fish { position: absolute; left: 0; top: 0; }
 .wl-ring {
   position: absolute; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 50%;

@@ -28,10 +28,6 @@
 }
 .instruction-banner { flex-direction: column; gap: 6px; }
 .instruction__text { margin: 0; }
-/* The step's hint: one short quiet line under the task, only while it is needed (level-engine.js). */
-.instruction__hint { margin: 0; font-size: 26px; font-weight: 600; color: #cfe3ff; text-shadow: none; }
-.instruction__hint[hidden] { display: none; }
-.instruction__hint.is-entering { animation: strip-in 360ms var(--ease-out) both; }
 .instruction-banner .reveal-line .w.key { color: var(--bp-amber); font-weight: 700; text-shadow: none; }
 .instruction-banner.is-entering { animation: strip-in 420ms var(--ease-out) both; }
 .instruction-banner.is-swapping .instruction__text { animation: strip-swap 360ms var(--ease-out) both; }

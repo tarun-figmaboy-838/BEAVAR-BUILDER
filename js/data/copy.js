@@ -66,27 +66,23 @@ export const COPY = Object.freeze({
   feedback: {
     correct: 'Great choice!',
     incorrect: 'That frame does not fit.',
-    /** Why a frame is not the one asked for, from its own measurements: what this frame shows (by its kind)… */
+    /** Why a frame is not the one asked for, by shape name (the names of the lesson's recap): what this frame is… */
     observe: {
-      equilateral: ([a]) => `All three sides are ${a}.`,
-      isosceles: (labels) => {
-        const equal = labels.find((label, i) => labels.indexOf(label) !== i);
-        const other = labels.find((label) => label !== equal);
-        return `Two sides are ${equal} and one is ${other}.`;
-      },
-      scalene: ([a, b, c]) => `The sides are ${a}, ${b} and ${c}: all different.`,
-      acute: ([a, b, c]) => `The angles are ${a}, ${b} and ${c}: all smaller than 90°.`,
-      right: () => 'This triangle has a 90° angle.',
-      obtuse: (labels) => `This triangle has an angle of ${labels.reduce((big, label) => (parseFloat(label) > parseFloat(big) ? label : big))}: greater than 90°.`,
+      equilateral: 'This is an equilateral triangle.',
+      isosceles: 'This is an isosceles triangle.',
+      scalene: 'This is a scalene triangle.',
+      acute: 'This is an acute-angled triangle.',
+      right: 'This is a right-angled triangle.',
+      obtuse: 'This is an obtuse-angled triangle.',
     },
     /** …and what the task needs (by the kind it asks for). */
     need: {
-      isosceles: 'We need exactly two equal sides.',
-      equilateral: 'We need three equal sides.',
-      scalene: 'We need three different sides.',
-      acute: 'We need every angle smaller than 90°.',
-      right: 'We need one 90° angle.',
-      obtuse: 'We need one angle greater than 90°.',
+      isosceles: 'We need an isosceles triangle.',
+      equilateral: 'We need an equilateral triangle.',
+      scalene: 'We need a scalene triangle.',
+      acute: 'We need an acute-angled triangle.',
+      right: 'We need a right-angled triangle.',
+      obtuse: 'We need an obtuse-angled triangle.',
     },
   },
   frames: {

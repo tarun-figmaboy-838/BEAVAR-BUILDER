@@ -230,7 +230,7 @@ export function createBridgeController({ bridgeEl, fxEl, fx, audio }) {
     });
   }
 
-  /** Lock a panel's beams and corner plates in place, and show its colour plate (PDF p7). */
+  /** Lock a panel's beams and corner plates in place (the panel itself is not painted: bare steel). */
   function installPanel(panel, { lit = true } = {}) {
     for (const [from, to] of panel.covers) memberEls.get(memberId(from, to)).classList.add('is-instant', 'is-built');
     for (const name of panel.names) nodeEls.get(name).classList.add('is-instant', 'is-built');

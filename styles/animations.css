@@ -192,17 +192,6 @@
   50% { transform: translateY(16px); }
 }
 
-/* ----- Colour plates ----- */
-@keyframes plate-pop {
-  0% { transform: scale(0.6); }
-  70% { transform: scale(1.06); }
-  100% { transform: scale(1); }
-}
-@keyframes plate-shine {
-  0% { fill-opacity: 0.82; }
-  100% { fill-opacity: 1; }
-}
-
 @keyframes puff-burst {
   0% { opacity: 0.95; transform: translate(0, 0) scale(0.3); }
   45% { opacity: 1; transform: translate(calc(var(--dx) * 0.8 + var(--drift, 0px)), calc(var(--dy) * 0.8)) scale(1.1); }

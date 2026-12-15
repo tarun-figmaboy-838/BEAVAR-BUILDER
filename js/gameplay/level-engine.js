@@ -454,17 +454,16 @@ export function createLevelEngine({ gameState, crane, claw, triangles, bridge, p
     await startLevel(currentLevelIndex + 1);
   }
 
-  /** Why this frame is not the one asked for, read from its own measurements (the same data it was judged on). */
+  /** Why this frame is not the one asked for, by shape name: what it is (its kind), and what the task needs. */
   function reasonFor(option, level) {
-    const frame = TRIANGLES[option.id];
-    const observe = COPY.feedback.observe[frame?.kind];
+    const observe = COPY.feedback.observe[TRIANGLES[option.id]?.kind];
     const need = COPY.feedback.need[level.correctTriangleId];
-    return [COPY.feedback.incorrect, observe?.(frame.evidence.labels), need].filter(Boolean);
+    return [COPY.feedback.incorrect, observe, need].filter(Boolean);
   }
 
   /**
    * A wrong frame. The bridge is not touched: every panel already installed stays. Only this frame is rejected
-   * (it shakes on the spot and goes into the canal), the reason is given in two short lines, and the same task
+   * (it shakes on the spot and goes into the canal), the reason is given in short lines (what this frame is, what the task needs), and the same task
    * is asked again from its checkpoint.
    */
   async function handleIncorrect(option, level) {

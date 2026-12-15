@@ -34,8 +34,8 @@ export const LEVELS = Object.freeze([
   }),
   Object.freeze({
     id: 3,
-    instruction: 'Choose a triangle where all 3 sides have different lengths.',
-    focus: 'all 3 sides have different lengths',   // key words, shown in the highlight colour
+    instruction: 'Choose a scalene triangle.',
+    focus: 'scalene',   // key words, shown in the highlight colour
     optionGroup: 'sides',
     correctTriangleId: 'scalene',
     rule: 'allSidesDifferent',
@@ -52,8 +52,8 @@ export const LEVELS = Object.freeze([
   }),
   Object.freeze({
     id: 5,
-    instruction: 'Choose a triangle with one 90° angle.',
-    focus: 'one 90° angle',   // key words, shown in the highlight colour
+    instruction: 'Choose a right-angled triangle.',
+    focus: 'right-angled',   // key words, shown in the highlight colour
     optionGroup: 'angles',
     correctTriangleId: 'right',
     rule: 'rightAngle',
@@ -61,8 +61,8 @@ export const LEVELS = Object.freeze([
   }),
   Object.freeze({
     id: 6,
-    instruction: 'Choose a triangle with one angle greater than 90°.',
-    focus: 'one angle greater than 90°',   // key words, shown in the highlight colour
+    instruction: 'Choose an obtuse-angled triangle.',
+    focus: 'obtuse-angled',   // key words, shown in the highlight colour
     optionGroup: 'angles',
     correctTriangleId: 'obtuse',
     rule: 'obtuseAngle',
