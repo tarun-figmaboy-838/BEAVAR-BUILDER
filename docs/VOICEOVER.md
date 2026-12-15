@@ -44,7 +44,6 @@ How the game uses them: one reused `<audio>` element, unlocked by the Start tap;
 | vo133 | narrator | Move the crane | 1.37 |
 | vo134 | narrator | Pick the triangle | 1.51 |
 | vo135 | narrator | Place it on the bridge | 1.7 |
-| vo136 | builder | Let's do a practice round first! | 2.87 |
 | vo137 | narrator | Choose an equilateral triangle. | 2.77 |
 | vo138 | narrator | Choose an acute-angled triangle. | 3.1 |
 | vo139 | narrator | Great choice! | 1.39 |

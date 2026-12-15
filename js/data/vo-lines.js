@@ -6,7 +6,6 @@ export const VO_LINES = {
   "Move the crane": { id: "vo133", file: "vo133.m4a", ogg: "vo133.ogg", seconds: 1.37, speaker: "narrator" },
   "Pick the triangle": { id: "vo134", file: "vo134.m4a", ogg: "vo134.ogg", seconds: 1.51, speaker: "narrator" },
   "Place it on the bridge": { id: "vo135", file: "vo135.m4a", ogg: "vo135.ogg", seconds: 1.7, speaker: "narrator" },
-  "Let's do a practice round first!": { id: "vo136", file: "vo136.m4a", ogg: "vo136.ogg", seconds: 2.87, speaker: "builder" },
   "Choose an equilateral triangle.": { id: "vo137", file: "vo137.m4a", ogg: "vo137.ogg", seconds: 2.77, speaker: "narrator" },
   "Choose an acute-angled triangle.": { id: "vo138", file: "vo138.m4a", ogg: "vo138.ogg", seconds: 3.1, speaker: "narrator" },
   "Great choice!": { id: "vo139", file: "vo139.m4a", ogg: "vo139.ogg", seconds: 1.39, speaker: "narrator" },

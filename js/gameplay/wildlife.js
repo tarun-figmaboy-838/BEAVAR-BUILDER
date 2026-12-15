@@ -30,8 +30,9 @@ const SIZE = Object.freeze({ dog: 66 / 141, pigeon: 0.56 });
 const POSE = Object.freeze({ perched: 0, pecking: 1, landing: 2, up: 3, glide: 4, down: 5 });
 const FLAP = Object.freeze([POSE.up, POSE.glide, POSE.down, POSE.glide]);
 
-/** The walkway path (left bank; the right bank is its mirror image): along the quay toward the vanishing point. */
-const WALK = Object.freeze({ nearY: 612, farY: 547, nearX: 300, seconds: 13, stepMs: 140 });
+/** The walkway path (left bank; the right bank is its mirror image): down the middle of the paved walkway, between the
+ *  kerb and the barriers, toward the vanishing point (it ran along the kerb before the 15 Dec review). */
+const WALK = Object.freeze({ nearY: 600, farY: 541, nearX: 300, seconds: 13, stepMs: 140 });
 /** Where the crane's pigeons can sit (stage px, the feet's line): the cab roof, and the jib's lower beam. */
 const ROOF_Y = 132;
 const JIB_Y = 91;

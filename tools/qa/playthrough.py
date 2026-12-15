@@ -221,10 +221,8 @@ def run():
         game.shot("how-to-play-demo-move")
         page.pump(4.0)
         game.shot("how-to-play-demo-pick")
-        footer = game.wait(lambda s: page.evaluate("window.__howtoFooter || null", await_promise=False), 60, "practice-round line after the demos")
-        game.shot("how-to-play-done")
-        check(page.evaluate("window.__howtoFooter", await_promise=False) == "Let's do a practice round first!", "PDF practice-round line, shown as text")
-        check(not page.evaluate("[...document.querySelectorAll('.cta-button')].some(b => b.textContent.includes('practice'))", await_promise=False), "no practice-round button")
+        game.wait(lambda s: s["controlsVisible"] and s["instruction"] == INSTRUCTIONS[0], 60, "task 1 after the demos")
+        check(not page.evaluate("window.__howtoFooter || null", await_promise=False), "no practice-round line or button (there is no practice round)")
 
         # ---- Gameplay: task 1 (starts on its own after the line) ----
         state = game.wait(lambda s: s["controlsVisible"] and s["instruction"] == INSTRUCTIONS[0] and s["crane"] in ("idle", "moving", "alignedWithTriangle") and len(s["options"]) == 3, 40, "task 1 ready")

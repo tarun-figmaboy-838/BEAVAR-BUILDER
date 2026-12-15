@@ -1300,7 +1300,6 @@ const VO_LINES = {
   "Move the crane": { id: "vo133", file: "vo133.m4a", ogg: "vo133.ogg", seconds: 1.37, speaker: "narrator" },
   "Pick the triangle": { id: "vo134", file: "vo134.m4a", ogg: "vo134.ogg", seconds: 1.51, speaker: "narrator" },
   "Place it on the bridge": { id: "vo135", file: "vo135.m4a", ogg: "vo135.ogg", seconds: 1.7, speaker: "narrator" },
-  "Let's do a practice round first!": { id: "vo136", file: "vo136.m4a", ogg: "vo136.ogg", seconds: 2.87, speaker: "builder" },
   "Choose an equilateral triangle.": { id: "vo137", file: "vo137.m4a", ogg: "vo137.ogg", seconds: 2.77, speaker: "narrator" },
   "Choose an acute-angled triangle.": { id: "vo138", file: "vo138.m4a", ogg: "vo138.ogg", seconds: 3.1, speaker: "narrator" },
   "Great choice!": { id: "vo139", file: "vo139.m4a", ogg: "vo139.ogg", seconds: 1.39, speaker: "narrator" },
@@ -1864,7 +1863,6 @@ const COPY = Object.freeze({
       title: 'How to Play',
       intro: 'Use the crane to pick the triangle we need and place it on the bridge.',
       steps: ['Move the crane', 'Pick the triangle', 'Place it on the bridge'],
-      cta: "Let's do a practice round first!",
     },
   },
   /** The opening (js/screens/intro-screen.js): the operator in his cab tells the job, then how to play. */
@@ -4869,14 +4867,6 @@ const VO_WORD_TIMES = Object.freeze({
     966,
     1148
   ],
-  "vo136": [
-    320,
-    524,
-    729,
-    1203,
-    1821,
-    2026
-  ],
   "vo137": [
     350,
     546,
@@ -6272,8 +6262,9 @@ const SIZE = Object.freeze({ dog: 66 / 141, pigeon: 0.56 });
 const POSE = Object.freeze({ perched: 0, pecking: 1, landing: 2, up: 3, glide: 4, down: 5 });
 const FLAP = Object.freeze([POSE.up, POSE.glide, POSE.down, POSE.glide]);
 
-/** The walkway path (left bank; the right bank is its mirror image): along the quay toward the vanishing point. */
-const WALK = Object.freeze({ nearY: 612, farY: 547, nearX: 300, seconds: 13, stepMs: 140 });
+/** The walkway path (left bank; the right bank is its mirror image): down the middle of the paved walkway, between the
+ *  kerb and the barriers, toward the vanishing point (it ran along the kerb before the 15 Dec review). */
+const WALK = Object.freeze({ nearY: 600, farY: 541, nearX: 300, seconds: 13, stepMs: 140 });
 /** Where the crane's pigeons can sit (stage px, the feet's line): the cab roof, and the jib's lower beam. */
 const ROOF_Y = 132;
 const JIB_Y = 91;
@@ -7708,16 +7699,9 @@ function createHowToPlayScreen({ els, voice, camera, crane, triangles, bridge, i
         input.setActionState({ mode: 'pick', enabled: false });
       }
       highlightStep(copy.steps.length);
-      // PDF p6: the card closes with this line; the builder says it and the practice round begins.
-      const footer = document.createElement('p');
-      footer.className = 'howto-card__footer';
-      footer.textContent = copy.cta;
-      card.querySelector('.howto-card__body').appendChild(footer);
-      playClassAnimation(footer, 'is-entering', 600);
-      // Not awaited: this screen finishes entering first, then the line plays and the round begins.
-      voice.say(copy.cta, { speaker: 'builder' }).finished
-        .then(() => wait(700))
-        .then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
+      // The card closes on its three steps, then task 1 begins (no practice round: the user's review, 15 Dec 2026).
+      // Not awaited: this screen finishes entering first.
+      wait(1600).then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
     },
     async exit() {
       bridge.hideDemoSpots();

@@ -163,16 +163,9 @@ export function createHowToPlayScreen({ els, voice, camera, crane, triangles, br
         input.setActionState({ mode: 'pick', enabled: false });
       }
       highlightStep(copy.steps.length);
-      // PDF p6: the card closes with this line; the builder says it and the practice round begins.
-      const footer = document.createElement('p');
-      footer.className = 'howto-card__footer';
-      footer.textContent = copy.cta;
-      card.querySelector('.howto-card__body').appendChild(footer);
-      playClassAnimation(footer, 'is-entering', 600);
-      // Not awaited: this screen finishes entering first, then the line plays and the round begins.
-      voice.say(copy.cta, { speaker: 'builder' }).finished
-        .then(() => wait(700))
-        .then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
+      // The card closes on its three steps, then task 1 begins (no practice round: the user's review, 15 Dec 2026).
+      // Not awaited: this screen finishes entering first.
+      wait(1600).then(() => { if (screenManager.currentName === 'how-to-play') screenManager.go('gameplay'); });
     },
     async exit() {
       bridge.hideDemoSpots();

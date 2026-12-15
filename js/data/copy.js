@@ -15,7 +15,6 @@ export const COPY = Object.freeze({
       title: 'How to Play',
       intro: 'Use the crane to pick the triangle we need and place it on the bridge.',
       steps: ['Move the crane', 'Pick the triangle', 'Place it on the bridge'],
-      cta: "Let's do a practice round first!",
     },
   },
   /** The opening (js/screens/intro-screen.js): the operator in his cab tells the job, then how to play. */

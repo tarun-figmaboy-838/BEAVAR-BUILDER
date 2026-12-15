@@ -167,12 +167,6 @@
 .howto-chip--move[data-dir="left"] .howto-pad__key--left, .howto-chip--move[data-dir="right"] .howto-pad__key--right,
 .howto-chip--move[data-dir="up"] .howto-pad__key--up, .howto-chip--move[data-dir="down"] .howto-pad__key--down { translate: 0 2px; }
 /* The builder's line under the steps: a note (the lesson's assist tone), not a button. */
-.howto-card__footer {
-  margin: 16px 0 0; padding: 12px 18px 13px; border-radius: 6px; border-left: 6px solid var(--bp-amber);
-  background: #fff6dc; color: var(--bp-navy-deep); text-align: center;
-  font-size: 25px; font-weight: 700; line-height: 1.25;
-}
-.howto-card__footer.is-entering { animation: strip-in 420ms var(--ease-out) both; }
 
 /* ---------- Round key: Replay (completion), the title's Play disc with its own icon ----------
    round-button-v1 is play-button-v3 (Figma AI) with the triangle painted out: the same safety-yellow disc,
