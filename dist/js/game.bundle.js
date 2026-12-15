@@ -2122,7 +2122,12 @@ function createInputManager({ controlsEl, audio }) {
       return;
     }
     if (event.code === 'Space' || event.code === 'Enter') {
-      if (event.repeat) return;
+      if (event.repeat) {
+        // A held key acts once. On the focused action button the browser would click again on every repeat of a
+        // held Enter, and the first repeat after a carry would let the frame go on its own.
+        if (event.target === actionButton) event.preventDefault();
+        return;
+      }
       const focusedButton = event.target.closest?.('button, a');
       // Enter keeps native activation of a focused control; Space is always the action during play,
       // except on the screen-advancing buttons.
@@ -3059,6 +3064,7 @@ function createCraneController({ craneEl, dom, claw, gameState, audio }) {
         await wait(90, signal);
         audio.play('clawClose');
         await claw.close();
+        await wait(0, signal);                                            // reset while the claw closed: take nothing
         attach(option);
         audio.play('pickup');
         audio.play('boing');
@@ -5403,15 +5409,24 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     clearTimeout(hintTimer);
     feedback.setHint(null);
     stopGhost();
-    if (next && COPY.hints[next]) {
-      hintTimer = setTimeout(() => {
-        if (phase === next && active && !busy) { feedback.setHint(COPY.hints[next]); showGhost(next); }
-      }, HINT_AFTER_MS);
-    }
+    armHint(next);
+  }
+  /** The step's hint (and the ghost hand) after HINT_AFTER_MS without a touch: every press or release of a direction
+   *  starts the wait again, and nothing shows while a key is held (the learner is busy, not stuck). */
+  function armHint(step) {
+    clearTimeout(hintTimer);
+    if (!step || !COPY.hints[step]) return;
+    hintTimer = setTimeout(() => {
+      if (phase !== step || !active || busy) return;
+      if (steering) { armHint(step); return; }
+      feedback.setHint(COPY.hints[step]);
+      showGhost(step);
+    }, HINT_AFTER_MS);
   }
 
   /* ---- The ghost hand: with the step's hint, a see-through hand shows the control to use (js/gameplay/ghost-hand.js) ---- */
   let ghostTimer = 0;
+  let steering = false;                 // a direction is held down right now
   const GHOST_EVERY_MS = 4500;          // shown again while the learner stays on the step
   const keyEl = (direction) => document.querySelector(`.dpad__key[data-direction="${direction}"]`);
   /** The key a step needs: which way to move (towards the nearest frame, or the glowing spot), up or down, or the action. */
@@ -5443,16 +5458,12 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
     clearTimeout(ghostTimer);
     ghost?.stop();
   }
-  /** After a touch, the hand comes back only if the learner is still on the same step a while later. */
-  function showGhostLater(step) {
-    clearTimeout(ghostTimer);
-    ghostTimer = setTimeout(() => showGhost(step), HINT_AFTER_MS);
-  }
-  /** The action button was pressed before it could do anything: say what to do first, at once. */
+  /** The action button was pressed before it could do anything: say what to do first, and show the control, at once. */
   function hintNow() {
     if (!active || busy || !phase || !COPY.hints[phase]) return;
     clearTimeout(hintTimer);
     feedback.setHint(COPY.hints[phase]);
+    showGhost(phase);
   }
 
   function lockInput() {
@@ -5548,14 +5559,15 @@ function createLevelEngine({ gameState, crane, claw, triangles, bridge, placemen
   crane.setHoverResolver((position) => ({ option: active && !busy ? placement.pickState(position).option : null }));
   crane.setFloorResolver(floorAt);
   input.on('axis', (axis) => {
+    steering = Boolean(axis.x || axis.y);  // (a lock releases every key, so this is never left on)
     if (inputLocked()) return;
     crane.setAxis(axis);
-    if (axis.x || axis.y) {
+    if (steering) {
       input.invite(false);
       clearTimeout(inviteTimer);
       stopGhost();                        // the learner is at it: the hand goes (it comes back if they stay stuck)
-      if (phase) showGhostLater(phase);
     }
+    if (phase) armHint(phase);            // the hint and the hand wait for a quiet spell again
   });
   input.on('pick', () => { stopGhost(); beginPickupSequence(); });
   input.on('drop', () => { stopGhost(); releaseLoad(); });

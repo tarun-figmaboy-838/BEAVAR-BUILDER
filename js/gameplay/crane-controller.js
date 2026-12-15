@@ -514,6 +514,7 @@ export function createCraneController({ craneEl, dom, claw, gameState, audio }) 
         await wait(90, signal);
         audio.play('clawClose');
         await claw.close();
+        await wait(0, signal);                                            // reset while the claw closed: take nothing
         attach(option);
         audio.play('pickup');
         audio.play('boing');

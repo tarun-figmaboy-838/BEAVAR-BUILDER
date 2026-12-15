@@ -161,7 +161,12 @@ export function createInputManager({ controlsEl, audio }) {
       return;
     }
     if (event.code === 'Space' || event.code === 'Enter') {
-      if (event.repeat) return;
+      if (event.repeat) {
+        // A held key acts once. On the focused action button the browser would click again on every repeat of a
+        // held Enter, and the first repeat after a carry would let the frame go on its own.
+        if (event.target === actionButton) event.preventDefault();
+        return;
+      }
       const focusedButton = event.target.closest?.('button, a');
       // Enter keeps native activation of a focused control; Space is always the action during play,
       // except on the screen-advancing buttons.
