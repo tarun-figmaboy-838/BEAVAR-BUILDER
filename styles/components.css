@@ -186,7 +186,7 @@
   position: absolute; width: 170px; height: 174px; padding: 0; translate: -50% -50%;   /* centred by `translate`, so every scale is about its own centre */
   border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
   background: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat; color: #10245a;
-  filter: drop-shadow(0 16px 20px rgba(12, 32, 60, 0.38));
+  box-shadow: 0 16px 20px rgba(12, 32, 60, 0.38);
   transition: transform var(--t-micro) var(--ease-out);
   animation: play-breathe 2.4s ease-in-out 0.6s infinite;
 }
@@ -194,12 +194,11 @@
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.62) 47%, rgba(255, 255, 255, 0.18) 53%, transparent 60%) no-repeat;
   background-size: 300% 100%; background-position: 85% 0;
-  -webkit-mask: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat;
-  mask: url("../assets/images/ui/round-button-v1.webp") center / 100% 100% no-repeat;
+  inset: 0.7%; border-radius: 50%;   /* the disc art is an ellipse 4 px inside its 572 x 586 image */
   animation: play-shine 3.6s ease-in-out 1.4s infinite;
 }
 .round-key__icon { width: 80px; height: 80px; translate: 0 -2px; }   /* the disc's face sits a little above its lip */
-@media (hover: hover) { .round-key:hover { transform: scale(1.06); filter: drop-shadow(0 20px 22px rgba(12, 32, 60, 0.42)) brightness(1.08) saturate(1.08); } }
+@media (hover: hover) { .round-key:hover { transform: scale(1.06); box-shadow: 0 20px 22px rgba(12, 32, 60, 0.42); } }
 .round-key:active { transform: scale(0.95); }
 .round-key:focus-visible { outline: none; transform: scale(1.05); }
 .round-key.is-entering { animation: title-play-pop 520ms var(--ease-back) both; }
@@ -392,11 +391,11 @@
    and a pressable lip; no ring, no bolts. At the foot of the screen, over the water. */
 .title-scene .start-button {
   position: absolute; left: 960px; top: 930px; width: 170px; height: 174px; padding: 0; translate: -50% -50%;   /* centred by `translate`, so every scale (hover, breathe, press) is about its own centre */
-  border: 0; border-radius: 0; cursor: pointer; background: url("../assets/images/ui/play-button-v3.webp") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 16px 20px rgba(12, 32, 60, 0.38));
+  border: 0; border-radius: 50%; cursor: pointer; background: url("../assets/images/ui/play-button-v3.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 16px 20px rgba(12, 32, 60, 0.38);
   transition: transform var(--t-micro) var(--ease-out);
 }
-@media (hover: hover) { .title-scene .start-button:hover { transform: scale(1.06); filter: drop-shadow(0 20px 22px rgba(12, 32, 60, 0.42)) brightness(1.08) saturate(1.08); } }
+@media (hover: hover) { .title-scene .start-button:hover { transform: scale(1.06); box-shadow: 0 20px 22px rgba(12, 32, 60, 0.42); } }
 .title-scene .start-button:active { transform: scale(0.95); }
 /* Play is alive (never a ring): it breathes, and a glossy shine sweeps across its own shape now and then. */
 .title-scene .start-button { animation: play-breathe 2.4s ease-in-out 0.3s infinite; }
@@ -404,8 +403,7 @@
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.62) 47%, rgba(255, 255, 255, 0.18) 53%, transparent 60%) no-repeat;
   background-size: 300% 100%; background-position: 85% 0;
-  -webkit-mask: url("../assets/images/ui/play-button-v3.webp") center / 100% 100% no-repeat;
-  mask: url("../assets/images/ui/play-button-v3.webp") center / 100% 100% no-repeat;
+  inset: 0.7%; border-radius: 50%;   /* the disc art is an ellipse 4 px inside its 572 x 586 image */
   animation: play-shine 3.6s ease-in-out 1.2s infinite;
 }
 /* Pressed: a squash, a spring past full size and a bright flash, then it steps aside for the push in. */

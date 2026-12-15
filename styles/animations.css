@@ -332,5 +332,5 @@
 @keyframes play-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.045; } }
 @keyframes play-shine { 0%, 50% { background-position: 85% 0; } 80%, 100% { background-position: 10% 0; } }
 @keyframes play-shine-now { from { background-position: 85% 0; } to { background-position: 10% 0; } }
-@keyframes play-press { 0% { scale: 1; filter: drop-shadow(0 16px 20px rgba(12, 32, 60, 0.38)); } 28% { scale: 0.84 0.9; filter: drop-shadow(0 8px 10px rgba(12, 32, 60, 0.3)) brightness(1.05); } 62% { scale: 1.16; filter: drop-shadow(0 22px 24px rgba(12, 32, 60, 0.4)) brightness(1.25); } 100% { scale: 1.08; filter: drop-shadow(0 18px 22px rgba(12, 32, 60, 0.38)) brightness(1.1); } }
+@keyframes play-press { 0% { scale: 1; } 28% { scale: 0.84 0.9; } 62% { scale: 1.16; } 100% { scale: 1.08; } }   /* scale only: a filter here drew seams round the disc */
 @keyframes title-play-pop { 0% { opacity: 0; transform: scale(0.5); } 100% { opacity: 1; transform: scale(1); } }   /* the title's Play (placed by `translate`) */

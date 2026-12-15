@@ -42,7 +42,7 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
   outline-offset: 3px;
 }
 /* Art buttons (Play, the round keys) are not boxes: keyboard focus lifts them instead of framing them (no rings). */
-.start-button:focus-visible, .round-key:focus-visible { outline: none; box-shadow: none; }
+.start-button:focus-visible, .round-key:focus-visible { outline: none; }   /* keeps its own soft shadow, never a ring */
 
 .visually-hidden {
   position: absolute !important;
